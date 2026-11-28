@@ -117,8 +117,9 @@ pub(super) fn start(engine: EngineLink, session: mpsc::UnboundedSender<Command>)
         });
 }
 
-/// How much sound the client keeps waiting: enough to ride out the
-/// network's jitter, from 20 to 40 ms. The jitter is the running average of
+/// How much sound the client keeps waiting for the network, on top of the
+/// output's own start-up reserve: enough to ride out the jitter, from 20 to
+/// 40 ms. The jitter is the running average of
 /// how much the gaps between packets differ from their 10 ms (as RFC 3550
 /// estimates it); the target is twice that, within the bounds. When more than
 /// the target plus one packet waits, an arriving packet is dropped, so a
@@ -217,8 +218,12 @@ impl Player {
         };
         #[cfg(windows)]
         {
+            // The output keeps its own start-up reserve; the network's
+            // share comes on top of it.
+            let device_ms =
+                crate::audio_output::windows::PRIME_FRAMES as f32 * 1000.0 / RATE as f32;
             let waiting_ms = (self.queue.len() / CHANNELS) as f32 * 1000.0 / RATE as f32;
-            if self.buffer.too_much(waiting_ms) {
+            if self.buffer.too_much(waiting_ms - device_ms) {
                 self.dropped += 1;
                 return;
             }

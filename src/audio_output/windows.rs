@@ -300,7 +300,7 @@ impl Queue {
 }
 
 /// Frames buffered before playback starts or resumes after running dry.
-const PRIME_FRAMES: usize = (RATE / 1000 * 40) as usize;
+pub(crate) const PRIME_FRAMES: usize = (RATE / 1000 * 40) as usize;
 /// Queue plus device buffer above this means the engine ran ahead of the
 /// device clock; drop the oldest samples back to `PRIME_FRAMES`.
 const MAX_FRAMES: usize = (RATE / 1000 * 160) as usize;
