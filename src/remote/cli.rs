@@ -47,10 +47,25 @@ fn saved_options(state: &Path) -> HostOptions {
     options
 }
 
+/// The profile the panel uses with `state`: the one its settings file names,
+/// or `state` itself.
+fn profile(state: &Path) -> std::path::PathBuf {
+    std::fs::read(state.join("launcher.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|saved| saved.get("state")?.as_str().map(str::to_owned))
+        .map(|path| path.trim().to_owned())
+        .filter(|path| !path.is_empty())
+        .map(std::path::PathBuf::from)
+        .and_then(|path| std::path::absolute(path).ok())
+        .unwrap_or_else(|| state.to_owned())
+}
+
 pub(crate) fn host(state: &Path, avd: Option<&Path>, l: Locale) -> crate::Result<()> {
+    let profile = profile(state);
     let avd = match avd {
         Some(avd) => std::path::absolute(avd)?,
-        None => state.join("avd").join("RustEmuDroid.avd"),
+        None => profile.join("avd").join("RustEmuDroid.avd"),
     };
     let Some((console, rpc)) = engine_rpc::running(&avd) else {
         return Err(format!(
@@ -66,7 +81,7 @@ pub(crate) fn host(state: &Path, avd: Option<&Path>, l: Locale) -> crate::Result
     };
     let host = RemoteHost::start(
         EngineLink::Avd { console, rpc, avd },
-        devices::directory(state),
+        devices::directory(&profile),
         saved_options(state),
         Arc::new(|| {}),
     );
@@ -237,7 +252,7 @@ pub(crate) fn host(state: &Path, avd: Option<&Path>, l: Locale) -> crate::Result
 }
 
 pub(crate) fn list_devices(state: &Path, l: Locale) -> crate::Result<()> {
-    let devices = Devices::load(&devices::directory(state));
+    let devices = Devices::load(&devices::directory(&profile(state)));
     if devices.list().is_empty() {
         println!(
             "{}",
@@ -264,7 +279,7 @@ pub(crate) fn list_devices(state: &Path, l: Locale) -> crate::Result<()> {
 }
 
 pub(crate) fn revoke(state: &Path, id: &str, l: Locale) -> crate::Result<()> {
-    let mut devices = Devices::load(&devices::directory(state));
+    let mut devices = Devices::load(&devices::directory(&profile(state)));
     match devices.revoke(id)? {
         Some(device) => {
             println!(
@@ -316,6 +331,19 @@ mod tests {
                 .list()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn the_profile_follows_the_panel_settings() {
+        let temp = tempfile::tempdir().unwrap();
+        assert_eq!(profile(temp.path()), temp.path());
+        let elsewhere = temp.path().join("profile");
+        std::fs::write(
+            temp.path().join("launcher.json"),
+            serde_json::to_vec(&serde_json::json!({"state": elsewhere})).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(profile(temp.path()), elsewhere);
     }
 
     #[test]
