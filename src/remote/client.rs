@@ -170,6 +170,8 @@ impl Shared {
 
 enum ClientCommand {
     Send(Body),
+    /// Asked for by the tests; the session asks by itself after a loss.
+    #[cfg_attr(not(test), allow(dead_code))]
     Keyframe,
     Close,
 }
@@ -251,6 +253,7 @@ impl RemoteClient {
         let _ = self.commands.send(ClientCommand::Send(body));
     }
 
+    #[cfg_attr(not(test), allow(dead_code))]
     pub(crate) fn request_keyframe(&self) {
         let _ = self.commands.send(ClientCommand::Keyframe);
     }
