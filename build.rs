@@ -1,4 +1,8 @@
-use std::{env, fs, path::PathBuf, process::Command};
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    process::Command,
+};
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/rustemudroid.ico");
@@ -14,6 +18,83 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
         build_userptr_guard();
     }
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        build_vulkan_guard();
+    }
+}
+
+/// Windows: the library the client gives to the engine in place of the Vulkan
+/// loader (`src/android/vulkan_guard.rs`).
+///
+/// Built with the C compiler of the Windows build tools that the Rust
+/// toolchain for Windows already needs to link; the `cc` crate finds it. A
+/// build for Windows from another system, or without that compiler, embeds an
+/// empty file: the client then starts the engine as before and the boot
+/// details say so.
+const VULKAN_GUARD_SOURCE: &str = "native/windows/vulkan_guard.c";
+
+fn vulkan_guard_library() -> PathBuf {
+    println!("cargo:rerun-if-changed={VULKAN_GUARD_SOURCE}");
+    PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR")).join("vulkan_guard.dll")
+}
+
+fn empty_vulkan_guard(library: &Path, reason: &str) {
+    fs::write(library, b"").expect("write the empty Vulkan compatibility library");
+    println!(
+        "cargo:warning=RustEmuDroid for Windows is being built without the Vulkan compatibility \
+         library ({VULKAN_GUARD_SOURCE}): {reason}"
+    );
+}
+
+#[cfg(windows)]
+fn build_vulkan_guard() {
+    let library = vulkan_guard_library();
+    let out = library.parent().expect("OUT_DIR is a folder").to_owned();
+    let compiler = cc::Build::new().cargo_metadata(false).get_compiler();
+    if !compiler.is_like_msvc() {
+        return empty_vulkan_guard(
+            &library,
+            "the C compiler of the Windows build tools was not found",
+        );
+    }
+    // The compiler's own environment (include and library folders), but only
+    // the flags below: the library must not depend on how Rust code is built.
+    let mut command = Command::new(compiler.path());
+    command
+        .envs(compiler.get_envs())
+        .env_remove("CL")
+        .env_remove("_CL_");
+    command
+        .args(["/nologo", "/O2", "/W4", "/WX", "/MT", "/LD", "/GS"])
+        .arg(VULKAN_GUARD_SOURCE)
+        .arg(format!("/Fo{}\\", out.display()))
+        .arg(format!("/Fe{}", library.display()))
+        .args([
+            "/link",
+            "/NOLOGO",
+            "/DYNAMICBASE",
+            "/NXCOMPAT",
+            "kernel32.lib",
+        ]);
+    match command.status() {
+        Ok(status) if status.success() => {}
+        Ok(status) => panic!(
+            "could not compile {VULKAN_GUARD_SOURCE} ({status}); see the compiler output above"
+        ),
+        Err(error) => empty_vulkan_guard(
+            &library,
+            &format!("the C compiler could not be started: {error}"),
+        ),
+    }
+}
+
+/// Building for Windows on another system: the Windows C compiler is not here.
+#[cfg(not(windows))]
+fn build_vulkan_guard() {
+    empty_vulkan_guard(
+        &vulkan_guard_library(),
+        "it can only be compiled on Windows",
+    );
 }
 
 /// Linux: the preload library the client embeds and gives to the engine on

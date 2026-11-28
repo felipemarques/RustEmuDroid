@@ -5,6 +5,7 @@ mod engine_folder;
 mod performance;
 mod power;
 mod refresh;
+mod vulkan_guard;
 
 #[cfg(test)]
 pub(crate) use engine_faults::exit_code_reason as exit_code_reason_for_tests;
@@ -1351,6 +1352,14 @@ pub fn boot(
     // lookup on the profile's normal root, including relative image.sysdir.1.
     let sdk_root = runtime.unwrap_or(&sdk.root);
     hardware.apply(&mut command, gpu);
+    // Windows, the stock engine or a build of it: the Vulkan compatibility
+    // layer between the engine and the Vulkan loader (`vulkan_guard`).
+    let vulkan_guard_note = vulkan_guard::apply(
+        &mut command,
+        runtime.is_none(),
+        &profile.root.join("lib"),
+        sdk.locale,
+    );
     command
         .env("ANDROID_HOME", sdk_root)
         .env("ANDROID_SDK_ROOT", sdk_root)
@@ -1563,6 +1572,9 @@ pub fn boot(
     }
     if let Some(applied) = amd_applied {
         notify(BootEvent::Message(applied.note));
+    }
+    if let Some(note) = vulkan_guard_note {
+        notify(BootEvent::Message(note));
     }
     let start = Instant::now();
     let mut guest_graphics_ready = !compat_egl;
