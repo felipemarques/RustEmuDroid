@@ -4,6 +4,12 @@
 
 Last updated 2026-11-28. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
+### Handoff · 2026-11-28, Vulkan compatibility layer, v0.27.3
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| A Vulkan game for ARM64 devices ended the engine 20 to 26 seconds after it started on Windows, with a division by zero inside the graphics driver (v0.27.3) | Branch `fix/texture-compat` from `main` (`fa32860`, v0.27.2 with the license and workspace groundwork): the fix commit (`native/windows/vulkan_guard.c`, built by `build.rs` with `cc` and embedded in the executable; `src/android/vulkan_guard.rs` writes it to the profile's `lib` folder under a content hash name, removes other versions' copies unused for 30 days and points `ANDROID_EMU_VK_LOADER_PATH` at it for the stock engine and its builds, unless the user set that variable or `RUSTEMUDROID_VULKAN_GUARD=0`; a failed write is a boot details note), the notes and the delivering commit (0.27.3, [notes](docs/releases/v0.27.3.md), READMEs). The layer passes every call on to the engine's real Vulkan loader except two: the memory question for an image in a compressed format the engine decodes and the card cannot sample (the driver is asked about an uncompressed image of the same size, whose answer the engine discards anyway), and a pipeline requested only if no compilation is needed (the request is dropped, since Android's driver in the system image hands the game a pipeline handle for the "compile required" answer and the game stops). No switch of the stock engine avoids the first problem: with `VulkanAstcLdrEmulation` off the engine still ends at the same place in the driver. | Not verified: an uncapped frame-rate comparison (a Vulkan racing replay ran at about 60 FPS with and without the layer), a card that can sample these formats, a client started without administrator rights. The Linux client is unchanged. Lab scripts and run logs on the test PC: `C:/radev/claude-lab/astc-compat/`. |
+
 ### Handoff · 2026-11-28, black engine surface in the panel, v0.27.2
 
 | Work item | State | Where to continue |
