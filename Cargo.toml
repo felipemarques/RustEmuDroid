@@ -1,7 +1,8 @@
-# The root package is the workspace's first member; crates under `crates/` join
-# it through `members` once they exist. A `members` entry of "." would cover
-# every directory below the root and override `exclude`.
+# The root package is the workspace's first member; the crates under `crates/`
+# join it through `members`. A `members` entry of "." would cover every
+# directory below the root and override `exclude`.
 [workspace]
+members = ["crates/*"]
 # The experiments build on their own, and the private work area holds other
 # checkouts of this repository with their own manifests.
 exclude = ["experiments", ".rustemudroid"]

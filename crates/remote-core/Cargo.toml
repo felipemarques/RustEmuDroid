@@ -1,0 +1,17 @@
+[package]
+name = "remote-core"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Remote play for RustEmuDroid: protocol, identity, pairing, signaling and media session"
+
+[dependencies]
+# The DTLS and SRTP code of the media session is built from source with the
+# crate (no system library), on every platform the clients run on.
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+
+# Windows x86-64 without an assembler installed uses the assembly objects that
+# ship with the crypto library's sources.
+[target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
+aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
