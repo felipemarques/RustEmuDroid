@@ -75,6 +75,9 @@ const RESIZE_SETTLE: Duration = Duration::from_millis(250);
 const RETRY_AFTER: Duration = Duration::from_secs(60);
 const RETRIES: u8 = 3;
 const ENGINE_EXE: &str = "qemu-system-x86_64.exe";
+/// How often a surface the engine sized while the panel held it is sized
+/// again for the same panel size.
+const REFRESHES: u8 = 3;
 /// A surface still in another shape than the panel this long after the panel
 /// learnt the geometry asks for it again.
 const TURN_RECHECK: Duration = Duration::from_secs(4);
@@ -528,7 +531,9 @@ pub(crate) struct EngineWindow {
     /// When a stale surface is tried again, and how often it was.
     retry_at: Option<Instant>,
     retries: u8,
-    /// The slot the render surface should match, since when, and what was asked.
+    /// The slot the render surface should match, since when, and what was
+    /// asked: the size and how often the surface was sized again for it
+    /// after the engine had sized it meanwhile.
     resize: Option<(PreviewRect, Instant)>,
     resize_asked: Option<((i32, i32), u8)>,
     /// When the surface was last found in another shape than the panel
@@ -822,18 +827,29 @@ impl EngineWindow {
             && let Some(inside) = found.surface
             && answers
         {
-            // Placed first, so the surface lands where it is shown.
+            // Placed first, so the surface lands where it is shown, and sized
+            // like the panel while it is still inside the engine's window.
             holder.place(slot);
             self.keeper
                 .ui_thread
                 .store(unsafe { GetCurrentThreadId() }, Ordering::Release);
-            if let Err(fault) = holder.adopt(inside, found.main) {
+            let wanted = (slot.right - slot.left, slot.bottom - slot.top);
+            if let Err(fault) = holder.adopt(inside, found.main, Some(wanted)) {
                 return self.fail(fault, now);
             }
+            self.resize_asked = Some((wanted, 0));
         }
         self.keeper
             .adopted
             .store(surface.unwrap_or(0), Ordering::Release);
+        if surface.is_none() && holder.resizing() {
+            // Away for a moment to be sized inside the engine's window: the
+            // panel keeps its place, and its content is judged afresh after.
+            holder.place(slot);
+            self.waiting = Some(now);
+            self.liveness.reset();
+            return Shown::Child(slot);
+        }
         let Some(surface) = surface else {
             if !holder.taking() {
                 // A rotation replaces the surface inside the engine's window.
@@ -861,7 +877,9 @@ impl EngineWindow {
             self.turned_at = Some(now);
             self.geometry_wanted = true;
         }
-        self.match_size(slot, size, now);
+        if let Err(fault) = self.match_size(slot, size, now) {
+            return self.fail(fault, now);
+        }
         self.report(PanelPath::EngineChild);
         if self.shown_at != Some(slot) {
             self.liveness.reset();
@@ -887,8 +905,15 @@ impl EngineWindow {
     }
 
     /// Asks the engine for a render surface of the size shown, so that the
-    /// picture is not scaled.
-    fn match_size(&mut self, slot: PreviewRect, source: (i32, i32), now: Instant) {
+    /// picture is not scaled, and sizes again a surface the engine sized by
+    /// itself while the panel held it. The surface is sized inside the
+    /// engine's window (see `child`).
+    fn match_size(
+        &mut self,
+        slot: PreviewRect,
+        source: (i32, i32),
+        now: Instant,
+    ) -> Result<(), Fault> {
         let wanted = (slot.right - slot.left, slot.bottom - slot.top);
         if self.trace != Some((slot, source)) {
             self.trace = Some((slot, source));
@@ -899,9 +924,13 @@ impl EngineWindow {
                 );
             }
         }
-        if (source.0 - wanted.0).abs() <= 2 && (source.1 - wanted.1).abs() <= 2 {
+        let Some(holder) = self.holder.as_mut() else {
+            return Ok(());
+        };
+        let refresh = holder.sized_meanwhile(source);
+        if !refresh && (source.0 - wanted.0).abs() <= 2 && (source.1 - wanted.1).abs() <= 2 {
             self.resize = None;
-            return;
+            return Ok(());
         }
         let since = match self.resize {
             Some((previous, since)) if previous == slot => since,
@@ -911,19 +940,43 @@ impl EngineWindow {
             }
         };
         if now.duration_since(since) < RESIZE_SETTLE {
-            return;
+            return Ok(());
         }
-        // The engine rounds the size its own way: the same size is asked a
-        // few times at most.
-        let attempts = match self.resize_asked {
-            Some((asked, attempts)) if asked == wanted => attempts,
-            _ => 0,
+        // The engine rounds the size its own way: a size is asked once (each
+        // round trip leaves the panel black for a moment), and a surface the
+        // engine sized meanwhile is sized again a few times at most; should
+        // it still not show, the content check notices.
+        let refreshed = match self.resize_asked {
+            Some((asked, refreshed)) if asked == wanted => Some(refreshed),
+            _ => None,
         };
-        if attempts < 3 {
-            self.resize_asked = Some((wanted, attempts + 1));
+        let again = match refreshed {
+            None => true,
+            Some(refreshed) => refresh && refreshed < REFRESHES,
+        };
+        if again {
+            self.resize_asked = Some((wanted, refreshed.map_or(0, |n| n + u8::from(refresh))));
             self.resize = Some((slot, now + Duration::from_secs(2)));
-            *self.keeper.wanted.lock().unwrap() = Some(wanted);
+            // A surface the engine only rounded its own way meanwhile gets
+            // the size it chose: asked the panel's size again, the engine
+            // would round once more after the surface is back.
+            let size = if refresh
+                && (source.0 - wanted.0).abs() <= 4
+                && (source.1 - wanted.1).abs() <= 4
+            {
+                source
+            } else {
+                wanted
+            };
+            if std::env::var_os("RUSTEMUDROID_FRAME_STATS").is_some() {
+                println!(
+                    "engine_child resize from={}x{} to={}x{} refresh={refresh}",
+                    source.0, source.1, size.0, size.1
+                );
+            }
+            holder.resize(size, refresh)?;
         }
+        Ok(())
     }
 }
 

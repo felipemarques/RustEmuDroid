@@ -1,6 +1,6 @@
 //! The threads that look after the engine's own windows: one keeps the main
-//! window off the desktop, out of the taskbar and sized like the panel, and
-//! brings the engine's dialogs into view; one pings the main window and,
+//! window off the desktop and out of the taskbar (the panel sizes it, see
+//! `child`), and brings the engine's dialogs into view; one pings the main window and,
 //! when it stops answering while the client holds its surface, detaches the
 //! input queues and gives the surface back, without any drawing of the
 //! client being needed. Everything they do to the engine's windows is
@@ -22,18 +22,17 @@ use std::{
     time::{Duration, Instant},
 };
 use windows_sys::Win32::{
-    Foundation::{HWND, RECT},
+    Foundation::HWND,
     System::Threading::{AttachThreadInput, GetCurrentThreadId},
     UI::{
         HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetThreadDpiAwarenessContext},
         WindowsAndMessaging::{
-            GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetClientRect, GetForegroundWindow, GetWindow,
-            GetWindowLongPtrW, GetWindowTextW, GetWindowThreadProcessId, HWND_TOP, IsIconic,
-            IsWindow, SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SW_HIDE, SW_SHOWMINNOACTIVE,
-            SW_SHOWNOACTIVATE, SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE,
-            SWP_NOZORDER, SendMessageTimeoutW, SetForegroundWindow, SetWindowLongPtrW,
-            SetWindowPos, ShowWindowAsync, WM_NULL, WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE,
-            WS_EX_TOOLWINDOW,
+            GW_OWNER, GWL_EXSTYLE, GWL_STYLE, GetForegroundWindow, GetWindow, GetWindowLongPtrW,
+            GetWindowTextW, GetWindowThreadProcessId, HWND_TOP, IsIconic, IsWindow,
+            SMTO_ABORTIFHUNG, SMTO_ERRORONEXIT, SW_HIDE, SW_SHOWMINNOACTIVE, SW_SHOWNOACTIVATE,
+            SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SendMessageTimeoutW,
+            SetForegroundWindow, SetWindowLongPtrW, SetWindowPos, ShowWindowAsync, WM_NULL,
+            WS_CAPTION, WS_EX_APPWINDOW, WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
         },
     },
 };
@@ -100,8 +99,6 @@ pub(super) struct Keeper {
     /// The client's own window, to give the keyboard back to.
     pub(super) host: AtomicIsize,
     pub(super) found: Mutex<Option<Found>>,
-    /// Size wanted for the render surface, taken by the thread.
-    pub(super) wanted: Mutex<Option<(i32, i32)>>,
     /// The render surface the client's window holds (set by the UI thread)
     /// and the client's UI thread, whose input queue it joins.
     pub(super) adopted: AtomicIsize,
@@ -128,7 +125,6 @@ impl Keeper {
             stop: AtomicBool::new(false),
             host: AtomicIsize::new(0),
             found: Mutex::new(None),
-            wanted: Mutex::new(None),
             adopted: AtomicIsize::new(0),
             ui_thread: AtomicU32::new(0),
             epoch: Instant::now(),
@@ -297,9 +293,6 @@ impl Keeper {
                         if restyled < 3 && self.keep_out_of_the_taskbar(window) {
                             restyled += 1;
                         }
-                        if !quiet {
-                            self.resize(window, surface);
-                        }
                         hidden = window_rect(window).is_some_and(|rect| !on_desktop(rect));
                     }
                 }
@@ -387,39 +380,6 @@ impl Keeper {
             ShowWindowAsync(window, SW_SHOWNOACTIVATE);
         }
         true
-    }
-
-    fn resize(&self, window: HWND, surface: Option<isize>) {
-        let Some((width, height)) = self.wanted.lock().unwrap().take() else {
-            return;
-        };
-        // The surface is held by the client's window.
-        let adopted = self.adopted.load(Ordering::Acquire);
-        let surface = surface.or_else(|| {
-            (adopted != 0 && unsafe { IsWindow(adopted as HWND) } != 0).then_some(adopted)
-        });
-        let (Some(outer), Some(surface)) = (window_rect(window), surface) else {
-            return;
-        };
-        let mut inner = RECT::default();
-        if unsafe { GetClientRect(surface as HWND, &mut inner) } == 0 {
-            return;
-        }
-        // The engine keeps the aspect of the Android screen and scales its
-        // render surface to the window.
-        let extra_width = (outer.right - outer.left) - (inner.right - inner.left);
-        let extra_height = (outer.bottom - outer.top) - (inner.bottom - inner.top);
-        unsafe {
-            SetWindowPos(
-                window,
-                ptr::null_mut(),
-                0,
-                0,
-                width + extra_width.max(0),
-                height + extra_height.max(0),
-                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
-            )
-        };
     }
 
     /// A new engine window takes the keyboard; the client gets it back.

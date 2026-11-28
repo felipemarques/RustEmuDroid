@@ -3,9 +3,17 @@
 //!
 //! The surface is the engine's own `subWin` (a disabled child of its Qt
 //! window, presented by gfxstream's swapchain). It is moved into this window
-//! with `SetParent`; the engine keeps sizing it, and this window keeps it
-//! centred. What the client draws over the panel is shown above it by the
-//! overlay window.
+//! with `SetParent`, and this window keeps it centred. What the client draws
+//! over the panel is shown above it by the overlay window.
+//!
+//! The surface changes size only while it is inside the engine's window: when
+//! a graphics card without a monitor of its own renders the engine's picture,
+//! a surface that changes size while it is a child of this window stops
+//! reaching the screen for good (the engine still presents, the panel stays
+//! black), while one sized inside the engine's window and taken again keeps
+//! working. So the panel gives the surface back, has the engine size its
+//! window there and takes the surface again; a surface the engine sized by
+//! itself while it was held (Android turned) makes the same round trip.
 //!
 //! A child window of another thread joins the input queues of the two threads,
 //! as `AttachThreadInput` does. That is what sends a click on the disabled
@@ -25,22 +33,25 @@ use std::{
     ptr,
     sync::{Arc, Mutex},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::{
     Foundation::{HWND, LPARAM, LRESULT, RECT, WPARAM},
     Graphics::Gdi::{BLACK_BRUSH, GetStockObject, MapWindowPoints},
     System::LibraryLoader::GetModuleHandleW,
     UI::{
-        HiDpi::{GetAwarenessFromDpiAwarenessContext, GetWindowDpiAwarenessContext},
+        HiDpi::{
+            DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, GetAwarenessFromDpiAwarenessContext,
+            GetWindowDpiAwarenessContext, SetThreadDpiAwarenessContext,
+        },
         WindowsAndMessaging::{
             CreateWindowExW, DefWindowProcW, DestroyWindow, GW_CHILD, GetClientRect, GetParent,
             GetWindow, GetWindowThreadProcessId, HTTRANSPARENT, HWND_TOP, IsWindow,
             IsWindowVisible, MA_NOACTIVATE, PostMessageW, RegisterClassW, SW_HIDE,
-            SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
-            SetParent, SetWindowPos, ShowWindow, ShowWindowAsync, WM_CLOSE, WM_MOUSEACTIVATE,
-            WM_NCHITTEST, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS, WS_DISABLED,
-            WS_EX_NOACTIVATE, WS_EX_NOPARENTNOTIFY,
+            SWP_ASYNCWINDOWPOS, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER,
+            SWP_SHOWWINDOW, SetParent, SetWindowPos, ShowWindow, ShowWindowAsync, WM_CLOSE,
+            WM_MOUSEACTIVATE, WM_NCHITTEST, WNDCLASSW, WS_CHILD, WS_CLIPCHILDREN, WS_CLIPSIBLINGS,
+            WS_DISABLED, WS_EX_NOACTIVATE, WS_EX_NOPARENTNOTIFY,
         },
     },
 };
@@ -73,6 +84,10 @@ pub(super) struct Holder {
     /// give it back to.
     surface: Option<(isize, isize)>,
     taking: Option<(Taking, thread::JoinHandle<()>)>,
+    /// The surface was given back to be sized and is being taken again.
+    resizing: bool,
+    /// The size the surface had when this window last took it.
+    sized: Option<(i32, i32)>,
 }
 
 impl Holder {
@@ -114,6 +129,8 @@ impl Holder {
                 placed: None,
                 surface: None,
                 taking: None,
+                resizing: false,
+                sized: None,
             })
         }
     }
@@ -151,10 +168,15 @@ impl Holder {
                 None => return Ok(None),
                 Some(Err(fault)) => {
                     self.taking = None;
+                    self.resizing = false;
                     self.surface = None;
                     return Err(fault);
                 }
-                Some(Ok(())) => self.taking = None,
+                Some(Ok(())) => {
+                    self.taking = None;
+                    self.resizing = false;
+                    self.sized = self.surface.and_then(|(surface, _)| client_size(surface));
+                }
             }
         }
         let Some((surface, _)) = self.surface else {
@@ -174,10 +196,40 @@ impl Holder {
         self.taking.is_some()
     }
 
+    /// Whether the held surface is away being sized by the engine.
+    pub(super) fn resizing(&self) -> bool {
+        self.taking.is_some() && self.resizing
+    }
+
+    /// Whether the held surface, now of `size`, was sized by the engine while
+    /// this window held it (its picture then no longer reaches the screen).
+    pub(super) fn sized_meanwhile(&self, size: (i32, i32)) -> bool {
+        self.sized.is_some_and(|sized| sized != size)
+    }
+
+    /// Gives the held surface back to the engine's window, has the engine
+    /// size it to `size` there (first to another size when it has that one
+    /// already and `refresh` is set) and takes it again, from a thread of its
+    /// own; `held` tells when it is back.
+    pub(super) fn resize(&mut self, size: (i32, i32), refresh: bool) -> Result<(), Fault> {
+        let (Some((surface, main)), None) = (self.surface, &self.taking) else {
+            return Ok(());
+        };
+        self.start(surface, main, Some(size), true, refresh)?;
+        self.resizing = true;
+        Ok(())
+    }
+
     /// Starts making the engine's render surface `surface`, found in the
     /// engine's window `main`, a child of this window, from a thread of its
-    /// own; `held` tells when it is.
-    pub(super) fn adopt(&mut self, surface: isize, main: isize) -> Result<(), Fault> {
+    /// own, once the engine sized it to `size` inside its own window; `held`
+    /// tells when it is.
+    pub(super) fn adopt(
+        &mut self,
+        surface: isize,
+        main: isize,
+        size: Option<(i32, i32)>,
+    ) -> Result<(), Fault> {
         let (surface_thread, main_thread) = unsafe {
             (
                 GetWindowThreadProcessId(surface as HWND, ptr::null_mut()),
@@ -189,29 +241,58 @@ impl Holder {
         if surface_thread == 0 || surface_thread != main_thread {
             return Err(Fault::Lost(Lost::OtherThread));
         }
+        self.start(surface, main, size, false, false)
+    }
+
+    /// The thread that sizes the surface inside the engine's window (given
+    /// back first when `give_back_first`) and then takes it.
+    fn start(
+        &mut self,
+        surface: isize,
+        main: isize,
+        size: Option<(i32, i32)>,
+        give_back_first: bool,
+        refresh: bool,
+    ) -> Result<(), Fault> {
         let result: Taking = Arc::default();
         let report = result.clone();
         let holder = self.window;
         let taker = thread::Builder::new()
             .name("engine surface take".into())
             .spawn(move || {
-                let previous = unsafe { SetParent(surface as HWND, holder as HWND) };
-                let outcome = if previous.is_null() {
-                    Err(Fault::System(format!(
-                        "SetParent: {}",
-                        std::io::Error::last_os_error()
-                    )))
-                } else {
-                    Ok(())
+                // Window coordinates of another process are physical pixels.
+                unsafe { SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
+                let set_parent = |parent: isize| {
+                    if unsafe { SetParent(surface as HWND, parent as HWND) }.is_null() {
+                        Err(Fault::System(format!(
+                            "SetParent: {}",
+                            std::io::Error::last_os_error()
+                        )))
+                    } else {
+                        Ok(())
+                    }
                 };
+                let mut outcome = Ok(());
+                if give_back_first {
+                    outcome = set_parent(main);
+                }
+                if outcome.is_ok()
+                    && let Some(size) = size
+                {
+                    fit(surface, main, size, refresh);
+                }
+                if outcome.is_ok() {
+                    outcome = set_parent(holder);
+                }
                 if outcome.is_ok() && std::env::var_os("RUSTEMUDROID_FRAME_STATS").is_some() {
                     let awareness = |window: isize| unsafe {
                         GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(
                             window as HWND,
                         ))
                     };
+                    let (width, height) = client_size(surface).unwrap_or_default();
                     println!(
-                        "engine_child adopted surface=0x{surface:x} from=0x{main:x} dpi_awareness surface={} panel={}",
+                        "engine_child adopted surface=0x{surface:x} from=0x{main:x} size={width}x{height} resized={give_back_first} dpi_awareness surface={} panel={}",
                         awareness(surface),
                         awareness(holder)
                     );
@@ -293,6 +374,102 @@ impl Holder {
                 unsafe { PostMessageW(holder as HWND, WM_CLOSE, 0, 0) };
             });
     }
+}
+
+/// How long the engine gets to size its window, per step.
+const FIT_TIMEOUT: Duration = Duration::from_millis(1500);
+/// A changed size that stays this long is the one the engine chose (it may
+/// correct its first size once more).
+const FIT_SETTLED: Duration = Duration::from_millis(500);
+/// A surface that keeps its size this long after the engine's window took
+/// the size asked keeps it (the engine rounds to the same size).
+const FIT_KEPT: Duration = Duration::from_millis(800);
+
+fn client_size(window: isize) -> Option<(i32, i32)> {
+    let mut rect = RECT::default();
+    (unsafe { GetClientRect(window as HWND, &mut rect) } != 0).then_some((rect.right, rect.bottom))
+}
+
+/// Whether `size` is `wanted`, give or take the engine's rounding.
+fn near(size: (i32, i32), wanted: (i32, i32)) -> bool {
+    (size.0 - wanted.0).abs() <= 2 && (size.1 - wanted.1).abs() <= 2
+}
+
+/// Has the engine size its render surface `surface`, inside its window
+/// `main`, to `size` (it keeps the shape of the Android screen and may round),
+/// first to another size when the surface has that one already and `refresh`
+/// is set.
+fn fit(surface: isize, main: isize, size: (i32, i32), refresh: bool) {
+    let Some(mut current) = client_size(surface) else {
+        return;
+    };
+    if refresh && near(current, size) {
+        current = ask(
+            surface,
+            main,
+            current,
+            ((size.0 - 32).max(64), (size.1 - 18).max(36)),
+        );
+    }
+    if !near(current, size) {
+        ask(surface, main, current, size);
+    }
+}
+
+/// Asks the engine's window `main` for the size that gives its render surface
+/// `wanted` and returns the surface's size once it settled (see
+/// `FIT_SETTLED` and `FIT_KEPT`), or after `FIT_TIMEOUT`.
+fn ask(surface: isize, main: isize, current: (i32, i32), wanted: (i32, i32)) -> (i32, i32) {
+    let Some(outer) = window_rect(main as HWND) else {
+        return current;
+    };
+    // The engine scales its render surface to the window, inside the
+    // window's frame.
+    let extra = (
+        ((outer.right - outer.left) - current.0).max(0),
+        ((outer.bottom - outer.top) - current.1).max(0),
+    );
+    let asked = (wanted.0 + extra.0, wanted.1 + extra.1);
+    unsafe {
+        SetWindowPos(
+            main as HWND,
+            ptr::null_mut(),
+            0,
+            0,
+            asked.0,
+            asked.1,
+            SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+        )
+    };
+    let started = Instant::now();
+    let mut last = (current, started);
+    let mut window_sized: Option<Instant> = None;
+    while started.elapsed() < FIT_TIMEOUT {
+        thread::sleep(Duration::from_millis(15));
+        let Some(size) = client_size(surface) else {
+            return current;
+        };
+        if size != last.0 {
+            last = (size, Instant::now());
+            continue;
+        }
+        if size != current {
+            if last.1.elapsed() >= FIT_SETTLED {
+                return size;
+            }
+            continue;
+        }
+        if window_sized.is_none()
+            && window_rect(main as HWND)
+                .is_some_and(|rect| (rect.right - rect.left, rect.bottom - rect.top) == asked)
+        {
+            window_sized = Some(Instant::now());
+        }
+        if window_sized.is_some_and(|at| at.elapsed() >= FIT_KEPT) {
+            return size;
+        }
+    }
+    last.0
 }
 
 fn holds_a_child(window: isize) -> bool {
@@ -459,12 +636,15 @@ pub(super) mod tests {
     }
 
     /// Windows of another thread of this process, like the engine's: a main
-    /// window with a disabled child as its render surface. Its thread can be
-    /// told to stop reading messages for a while, as a hung engine does.
+    /// window with a disabled child as its render surface, which it sizes to
+    /// its own client area, as the engine does. Its thread can be told to
+    /// stop reading messages for a while, as a hung engine does.
     pub(in super::super) struct Engine {
         pub(in super::super) main: isize,
         pub(in super::super) surface: isize,
         pub(in super::super) thread: u32,
+        /// The surface's parent each time the engine sized the surface.
+        pub(in super::super) sized_in: Arc<Mutex<Vec<isize>>>,
         stall: mpsc::Sender<Duration>,
         handle: Option<thread::JoinHandle<()>>,
     }
@@ -473,6 +653,8 @@ pub(super) mod tests {
         pub(in super::super) fn start() -> Self {
             let (ready, windows) = mpsc::channel();
             let (stall, stalls) = mpsc::channel::<Duration>();
+            let sized_in = Arc::new(Mutex::new(Vec::new()));
+            let record = sized_in.clone();
             let handle = thread::spawn(move || {
                 let main = window(WS_POPUP, ptr::null_mut());
                 let surface = window(WS_CHILD | WS_DISABLED, main);
@@ -493,6 +675,27 @@ pub(super) mod tests {
                             DispatchMessageW(&message);
                         }
                     }
+                    let (inside, size) =
+                        (client_size(main as isize), client_size(surface as isize));
+                    if let (Some(inside), Some(size)) = (inside, size)
+                        && inside != size
+                    {
+                        record
+                            .lock()
+                            .unwrap()
+                            .push(unsafe { GetParent(surface) } as isize);
+                        unsafe {
+                            SetWindowPos(
+                                surface,
+                                ptr::null_mut(),
+                                0,
+                                0,
+                                inside.0,
+                                inside.1,
+                                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE,
+                            )
+                        };
+                    }
                     thread::sleep(Duration::from_millis(2));
                 }
                 unsafe { DestroyWindow(main) };
@@ -502,6 +705,7 @@ pub(super) mod tests {
                 main,
                 surface,
                 thread,
+                sized_in,
                 stall,
                 handle: Some(handle),
             }
@@ -536,7 +740,7 @@ pub(super) mod tests {
         // returns at once and the surface arrives once it reads them again.
         engine.stall(Duration::from_millis(500));
         let started = Instant::now();
-        holder.adopt(engine.surface, engine.main).unwrap();
+        holder.adopt(engine.surface, engine.main, None).unwrap();
         assert!(started.elapsed() < Duration::from_millis(100));
         assert!(holder.taking());
         pump_until(
@@ -565,11 +769,81 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_surface_changes_size_only_inside_the_engine_window() {
+        let host = window(WS_OVERLAPPEDWINDOW, ptr::null_mut());
+        let engine = Engine::start();
+        let mut holder = Holder::create(host).unwrap();
+        holder.place(rect(0, 0, 640, 360));
+        let held = |holder: &mut Holder| {
+            pump_until(
+                || holder.held() == Ok(Some(engine.surface)),
+                Duration::from_secs(5),
+            );
+            assert_eq!(holder.held(), Ok(Some(engine.surface)));
+        };
+        // Taken once the engine sized it inside its own window.
+        holder
+            .adopt(engine.surface, engine.main, Some((320, 180)))
+            .unwrap();
+        held(&mut holder);
+        assert_eq!(client_size(engine.surface), Some((320, 180)));
+        assert!(!holder.sized_meanwhile((320, 180)));
+        // Sized again: given back, sized there, taken again.
+        holder.resize((480, 270), false).unwrap();
+        assert!(holder.resizing());
+        held(&mut holder);
+        assert!(!holder.resizing());
+        assert_eq!(client_size(engine.surface), Some((480, 270)));
+        assert!(
+            engine
+                .sized_in
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|parent| *parent == engine.main)
+        );
+        // The engine sizes the held surface by itself (Android turned): it
+        // goes back once more, through another size, and is taken again.
+        engine.sized_in.lock().unwrap().clear();
+        unsafe {
+            SetWindowPos(
+                engine.main as HWND,
+                ptr::null_mut(),
+                0,
+                0,
+                270,
+                480,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+            )
+        };
+        pump_until(
+            || client_size(engine.surface) == Some((270, 480)),
+            Duration::from_secs(5),
+        );
+        assert_eq!(*engine.sized_in.lock().unwrap(), [holder.window]);
+        assert!(holder.sized_meanwhile((270, 480)));
+        engine.sized_in.lock().unwrap().clear();
+        holder.resize((270, 480), true).unwrap();
+        held(&mut holder);
+        assert_eq!(client_size(engine.surface), Some((270, 480)));
+        assert!(!holder.sized_meanwhile((270, 480)));
+        let sized_in = engine.sized_in.lock().unwrap().clone();
+        assert_eq!(sized_in.len(), 2, "{sized_in:?}");
+        assert!(sized_in.iter().all(|parent| *parent == engine.main));
+        holder.release();
+        pump_until(
+            || unsafe { GetParent(engine.surface as HWND) } == engine.main as HWND,
+            Duration::from_secs(5),
+        );
+        unsafe { DestroyWindow(host) };
+    }
+
+    #[test]
     fn a_holder_whose_engine_window_is_gone_never_destroys_the_surface() {
         let host = window(WS_OVERLAPPEDWINDOW, ptr::null_mut());
         let engine = Engine::start();
         let mut holder = Holder::create(host).unwrap();
-        holder.adopt(engine.surface, engine.main).unwrap();
+        holder.adopt(engine.surface, engine.main, None).unwrap();
         pump_until(
             || holder.held() == Ok(Some(engine.surface)),
             Duration::from_secs(5),
@@ -600,7 +874,7 @@ pub(super) mod tests {
         let other = window(WS_POPUP, ptr::null_mut());
         let mut holder = Holder::create(host).unwrap();
         assert_eq!(
-            holder.adopt(engine.surface, other as isize),
+            holder.adopt(engine.surface, other as isize, None),
             Err(Fault::Lost(Lost::OtherThread))
         );
         drop(holder);
