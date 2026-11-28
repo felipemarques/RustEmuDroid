@@ -103,7 +103,7 @@
   }
  },
  "background": {
-  "owners_everyday_android_vm": "closed for the whole session; the BlueStacks and Kemu operators, which close and reopen it in final2, ran with a stand-in that only checked, at each hand-over point, that no emulator VM process was running (it never was)",
+  "owners_everyday_android_vm": "closed for the whole session; the BlueStacks and Kemu operators, which close and reopen it in final2, ran with a stand-in that only checked, at each hand-over point, that no emulator VM process was running (it never was); for the Kemu operator, an operator helper was replaced by a stub that only skips the owner-emulator check",
   "owners_ldplayer_instance": "not running during the session",
   "other_agents": "nothing else under test: the session held the benchmark lock for its whole length"
  },
@@ -8510,7 +8510,7 @@
  "anomalies": [
   {
    "run": "dr4070a-cmx-4",
-   "what": "laps of 493.90 and 515.11, 25-30% above every other lap of the session. Panel captures were live (80-95% of pixels changing), the window maximised and the engine surface 1762x992 as in cmx-1..3. The session's GPU Engine samples show dwm.exe with no GPU work during this step, against 6-11% 3D on the RTX 4070 Ti SUPER in every other step of the client; the likely reading is that Windows showed the engine's surface without composing it (direct or independent flip). The session did not control or cause it; the laps are kept in the record and the means are given with and without them."
+   "what": "laps of 493.90 and 515.11, 25-30% above every other lap of the session. Panel captures were live (80-95% of pixels changing), the window maximised and the engine surface 1762x992 as in cmx-1..3. The session's GPU Engine samples show dwm.exe with no GPU work during this step, against 6-11% 3D on the RTX 4070 Ti SUPER in every other child-window step of the client (the copied-frames steps show the client's own drawing, 5.2-6.1% 3D, and no dwm.exe work); the likely reading is that Windows showed the engine's surface without composing it (direct or independent flip). The session did not control or cause it; the laps are kept in the record and the means are given with and without them."
   },
   {
    "run": "dr4070a-s16-2",

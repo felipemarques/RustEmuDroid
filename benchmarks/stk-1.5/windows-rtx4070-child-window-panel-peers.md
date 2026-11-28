@@ -42,7 +42,7 @@ Every player ran SuperTuxKart 1.5's built-in Black Forest replay at High with Vu
 
 Between the two sessions another agent's test used the lock for about six minutes.
 
-**The owner's everyday Android VM was closed** for the whole session. In `final2` the BlueStacks and Kemu operators closed it for their timed boot and reopened it afterwards. Here they ran with a stand-in that only checked, at each of those points, that no emulator VM process was running. None ever was, and nothing was opened. The owner's LDPlayer 14 instance was not running.
+**The owner's everyday Android VM was closed** for the whole session. In `final2` the BlueStacks and Kemu operators closed it for their timed boot and reopened it afterwards. Here they ran with a stand-in that only checked, at each of those points, that no emulator VM process was running. None ever was, and nothing was opened. For the Kemu operator, an operator helper was replaced by a stub that only skips the owner-emulator check. The owner's LDPlayer 14 instance was not running.
 
 **Power mode.** The overlay before the session was Balanced. Every step turned Best performance (`ded574b5-45a0-4f42-8737-46345c09c238`) on for itself and put Balanced back after it. During BlueStacks' timed laps the first eight logical processors averaged 102.1–104.2% of nominal frequency.
 
@@ -74,7 +74,7 @@ Each player was put on the RTX 4070 Ti SUPER the way it chooses its card, and ea
 
 | Player | How it chooses the card | Set for the session | Proof, in every boot |
 |---|---|---|---|
-| RustEmuDroid | the client's graphics card preference, passed to the engine as `ANDROID_EMU_VK_SELECT_GPU`; its automatic choice is the RTX 5070 Ti on this PC | `NVIDIA GeForce RTX 4070 Ti SUPER` in the step's disposable client state | engine log `Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341`; the game reported `Goldfish GFXStream (NVIDIA GeForce RTX 4070 Ti SUPER)`; GPU counters: the engine's QEMU process 5.6–17.1% 3D on the RTX 4070 Ti SUPER (and 1.0–1.8% on the Radeon 780M) |
+| RustEmuDroid | the client's graphics card preference, passed to the engine as `ANDROID_EMU_VK_SELECT_GPU`; its automatic choice is the RTX 5070 Ti on this PC | `NVIDIA GeForce RTX 4070 Ti SUPER` in the step's disposable client state | engine log `Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341`; the game reported `Goldfish GFXStream (NVIDIA GeForce RTX 4070 Ti SUPER)`; GPU counters: the engine's QEMU process 4.0–17.1% 3D on the RTX 4070 Ti SUPER (and 1.7–1.8% on the Radeon 780M in the child-window boots) |
 | BlueStacks | no card choice in the player; the Windows graphics preference of `HD-Player.exe` and `HD-GLCheck.exe` was High performance, which puts the RTX 5070 Ti first here | Windows graphics preference "Let Windows decide" | player log `GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2`; the game reported `NVIDIA GeForce RTX 4070 Ti SUPER`; GPU counters: `HD-Player.exe` on the RTX 4070 Ti SUPER |
 | Kemu | its engine takes the Vulkan card named in `ANDROID_EMU_VK_SELECT_GPU`, which its operator sets when it starts Kemu | `NVIDIA GeForce RTX 4070 Ti SUPER` (it was the RTX 5070 Ti) | Kemu's engine log `Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341`; the game reports `Adreno (TM) 830`, the name Kemu presents to Android; GPU counters: Kemu's QEMU process 14.2–15.4% 3D on the RTX 4070 Ti SUPER |
 | LDPlayer 14 | no card or renderer choice in the player; Windows graphics preference of its VM process `Ld9BoxHeadless.exe` and player `dnplayer.exe`, High performance before | "Let Windows decide" | GPU counters during every timed lap: the VM process on the RTX 4070 Ti SUPER (3D 17.7–19.2%); the game reports `Adreno (TM) 750` |
@@ -157,7 +157,7 @@ The harness captured the client window six times during every lap and compared c
 
 ### One maximised boot ran without the compositor
 
-The fourth maximised boot (`dr4070a-cmx-4`, 20:14–20:15) measured 493.90 and 515.11, 25–30% above every other lap of the session. Its window was maximised, its engine surface was 1762 × 992 and its panel captures were live, as in the other three maximised boots. The difference shows in the session's GPU counters. In every other step of the client, `dwm.exe` (the desktop compositor) worked 6–11% on the RTX 4070 Ti SUPER. In this boot it did no GPU work at all, and only the engine did. The likely reading is that Windows showed the engine's surface without composing it, by direct or independent flip. The session neither caused nor controlled this, and it was not repeated. The laps are kept in the record, and the means are given with and without them.
+The fourth maximised boot (`dr4070a-cmx-4`, 20:14–20:15) measured 493.90 and 515.11, 25–30% above every other lap of the session. Its window was maximised, its engine surface was 1762 × 992 and its panel captures were live, as in the other three maximised boots. The difference shows in the session's GPU counters. In every other child-window step of the client, `dwm.exe` (the desktop compositor) worked 6–11% on the RTX 4070 Ti SUPER. (In the copied-frames steps the samples show the client's own drawing instead, 5.2–6.1% 3D, and no `dwm.exe` work.) In this boot it did no GPU work at all, and only the engine did. The likely reading is that Windows showed the engine's surface without composing it, by direct or independent flip. The session neither caused nor controlled this, and it was not repeated. The laps are kept in the record, and the means are given with and without them.
 
 ## Identities
 
@@ -172,11 +172,13 @@ The fourth maximised boot (`dr4070a-cmx-4`, 20:14–20:15) measured 493.90 and 5
 
 **Engine settings in every RustEmuDroid boot**, as in `final2`: `RUSTEMUDROID_QA_WHPX_SYNC_TSC=1`, `RUSTEMUDROID_QA_WHPX_APIC=hv`, `RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1`, `RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2`, `RUSTEMUDROID_QA_ASG_SPIN_US=3000`, `RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high` and `ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked`. The lab profile holds `hw.gltransport=asg` and the kernel parameters `mitigations=off init_on_alloc=0 transparent_hugepage=always`. The client confirmed each boot in 21.0–22.7 seconds.
 
-## What differs from `final2`
+## What differs from the RTX 5070 Ti duel (`final2`)
 
-- **The card.** `final2` used the RTX 5070 Ti, an external GPU over Thunderbolt 3, which is now out of the measurements. This session used the RTX 4070 Ti SUPER, on direct PCIe and driving the primary monitor.
+- **The card.** `final2` used the RTX 5070 Ti, an external GPU over Thunderbolt 3, which is now out of the measurements. This session used the RTX 4070 Ti SUPER, on direct PCIe.
+- **The monitors.** The RTX 4070 Ti SUPER drives the primary 1920 × 1080 monitor, the Radeon 780M a second monitor above it, and the RTX 5070 Ti stayed connected with no monitor.
+- **The driver's OpenGL card.** The NVIDIA control panel's global "OpenGL rendering GPU" was set to the RTX 4070 Ti SUPER by the owner that day, before the session.
 - **Our client.** The published v0.27.3 executable instead of the v0.26.0 release candidate. Its graphics card preference names the RTX 4070 Ti SUPER. The reference arm is v0.27.3's own copied-frames path instead of the v0.25.0 build.
-- **The peers' cards.** BlueStacks' and LDPlayer's Windows graphics preference went from High performance to Let Windows decide for the session, and Kemu's operator now names the RTX 4070 Ti SUPER. BlueStacks' instance opened on the RTX 4070 Ti SUPER's monitor (all restored afterwards).
+- **The peers' cards.** BlueStacks' and LDPlayer's per-app Windows graphics preference went from High performance (`GpuPreference=2`) to Let Windows decide (`GpuPreference=0`) for the session, and Kemu's operator now names the RTX 4070 Ti SUPER. BlueStacks' instance opened on the RTX 4070 Ti SUPER's monitor (all restored afterwards).
 - **The owner's VMs.** The owner's everyday emulator stayed closed, with no close or reopen around the BlueStacks and Kemu steps, and the owner's LDPlayer instance was not running.
 - **Kemu maximised.** Kemu was really maximised in its maximised steps: the session's window watcher now follows Kemu's QEMU process, which owns its window. In `final2` it never was.
 - **Boots.** Two boots per peer condition (one for BlueStacks and Kemu in `final2`), and four or five per RustEmuDroid condition.
