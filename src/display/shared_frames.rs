@@ -1070,7 +1070,7 @@ mod tests {
                 // A write was going on when the copy began, or one began or
                 // ended during it.
                 overlapping += u32::from(before % 2 == 1 || after != before);
-                torn += u32::from(low != high);
+                torn += u32::from(pixels.chunks_exact(4).any(|pixel| pixel != &pixels[..4]));
             }
             stop.store(true, Ordering::Relaxed);
             drop(announced);

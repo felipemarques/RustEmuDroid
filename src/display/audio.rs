@@ -1,7 +1,10 @@
 //! Android's sound through a chosen Windows output: the engine runs with
 //! `-no-audio` and this session plays its `streamAudio` stream.
 
-use super::{AudioNotice, authorized, credentials};
+use super::{
+    AudioNotice,
+    engine_rpc::{authorized, credentials},
+};
 use crate::{
     audio_output::{
         Device,
