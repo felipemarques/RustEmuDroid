@@ -6,12 +6,17 @@ mod help;
 pub(crate) mod i18n;
 mod mascot;
 mod prefs_problem;
+mod remote_connect;
+mod remote_panel;
+mod remote_play;
 mod runtime_setup;
 mod session_panel;
 mod settings;
 pub(crate) mod theme;
 mod thirty_two_bit;
+pub(crate) use remote_panel::countdown as remote_countdown;
 use settings::LaunchConfig;
+pub(crate) use settings::RemoteConfig;
 pub(crate) use settings::print_gpu_inventory;
 pub(crate) use settings::write_json;
 #[cfg(test)]
@@ -137,6 +142,8 @@ mod window_icon;
 
 pub enum Startup {
     Android,
+    /// Shows another computer's Android: a pairing link.
+    Remote(String),
 }
 
 pub fn run(
@@ -173,6 +180,10 @@ pub fn run(
                     launcher
                 }
             };
+            let mut launcher = launcher;
+            if let Startup::Remote(link) = &startup {
+                launcher.remote.pending_link = Some(link.clone());
+            }
             Ok(Box::new(launcher))
         }),
     )?;
@@ -239,6 +250,7 @@ struct Launcher {
     status: String,
     failed: bool,
     output: VecDeque<String>,
+    remote: remote_play::RemoteUi,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -321,6 +333,7 @@ impl Launcher {
             status: String::new(),
             failed: false,
             output: VecDeque::new(),
+            remote: Default::default(),
         }
     }
 
@@ -474,6 +487,11 @@ impl Launcher {
                         self.game_open_after_boot.take(),
                         self.config.locale,
                     ));
+                    self.remote.engine = Some(crate::remote::EngineLink::Avd {
+                        console,
+                        rpc,
+                        avd: avd.clone(),
+                    });
                     let mut controls = Controls::new(adb, console, avd.clone());
                     controls.set_locale(self.config.locale);
                     self.controls = Some(controls);
@@ -523,6 +541,7 @@ impl Launcher {
                     } else if matches!(event, BootEvent::Ready(_)) {
                         self.stage = BootStage::Booted;
                         self.status = line.clone();
+                        self.remote.share_when_ready = self.config.remote.share_on_start;
                         if !self.stop.load(Ordering::Acquire)
                             && let Some(controls) = &mut self.controls
                         {
@@ -770,6 +789,8 @@ impl eframe::App for Launcher {
             self.request_stop();
             self.capture.stop();
             self.controls = None;
+            self.remote.engine_gone();
+            self.remote.view = None;
             if let Some(wizard) = &self.installer {
                 wizard.cancel();
             }
@@ -812,7 +833,13 @@ impl eframe::App for Launcher {
         {
             self.monitor_rate = Some((Instant::now(), settings::current_monitor_rate(Some(frame))));
         }
+        if self.display.is_none() && self.remote.engine.is_some() {
+            self.remote.engine_gone();
+        }
         self.show_main(ctx, frame);
+        if !self.external_dialog_open() {
+            self.remote_frame(ctx);
+        }
         self.show_capture_notice(ctx);
         self.show_game_offer(ctx);
         self.show_thirty_two_bit_offer(ctx);
@@ -924,6 +951,14 @@ impl Launcher {
         if show_chrome {
             self.title_bar(ctx, fullscreen, resizing);
         }
+        let remote_interactive = self.settings.is_none()
+            && !self.help_open
+            && !self.external_dialog_open()
+            && !resizing
+            && self.remote.connect.is_none();
+        if self.show_remote_view(ctx, remote_interactive) {
+            return;
+        }
         if self.playing {
             let stopping = self.stopping();
             let tools_interactive = self.home_ready
@@ -981,6 +1016,9 @@ impl Launcher {
                             }
                             if self.home_ready {
                                 save_replay |= self.show_capture_tools(ui, capture_interactive);
+                                if crate::toolbar::Tool::Remote.button(ui, locale) {
+                                    self.remote.panel_open = !self.remote.panel_open;
+                                }
                             }
                         });
                     });

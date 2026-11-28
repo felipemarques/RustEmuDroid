@@ -253,6 +253,16 @@ impl Launcher {
                                         {
                                             self.open_settings();
                                         }
+                                        if ui
+                                            .add(theme::button(locale.pick(
+                                                "Conectar a outro PC",
+                                                "Connect to another computer",
+                                                "Conectar con otro equipo",
+                                            )))
+                                            .clicked()
+                                        {
+                                            self.open_remote_connect();
+                                        }
                                         if self.capture_dir().is_dir()
                                             && ui
                                                 .add(theme::button(locale.pick(

@@ -159,6 +159,8 @@ fn cli_command(l: Locale) -> Command {
             "Abre la ventana de RustEmuDroid.",
         ))
     });
+    #[cfg(feature = "ui")]
+    let command = command.mut_subcommand("remote", |cmd| remote_help(cmd, l));
     command
 }
 
@@ -203,6 +205,116 @@ fn ui_help(command: Command, l: Locale) -> Command {
                 "Modo de renderizado inicial de la interfaz.",
             )),
     ])
+}
+
+#[cfg(feature = "ui")]
+fn remote_help(command: Command, l: Locale) -> Command {
+    command
+        .about(l.pick(
+            "Jogar remoto: compartilha este Android ou mostra o de outro PC.",
+            "Remote play: share this Android or show another computer's.",
+            "Juego remoto: comparte este Android o muestra el de otro equipo.",
+        ))
+        .mut_subcommand("host", |sub| {
+            arguments(
+                sub.about(l.pick(
+                    "Compartilha o Android em execução na rede de casa e mostra o link de pareamento.",
+                    "Share the running Android on the home network and show the pairing link.",
+                    "Comparte el Android en ejecución en la red de casa y muestra el enlace de emparejamiento.",
+                )),
+                [(
+                    "avd",
+                    l.pick(
+                        "Pasta do AVD em execução. O padrão é o AVD do perfil.",
+                        "Folder of the running AVD. Defaults to the profile's AVD.",
+                        "Carpeta del AVD en ejecución. Por defecto, el AVD del perfil.",
+                    ),
+                )],
+            )
+        })
+        .mut_subcommand("connect", |sub| {
+            arguments(
+                sub.about(l.pick(
+                    "Abre a janela mostrando o Android de outro PC.",
+                    "Open the window showing another computer's Android.",
+                    "Abre la ventana con el Android de otro equipo.",
+                )),
+                [(
+                    "link",
+                    l.pick(
+                        "Link de pareamento (rustemudroid://pair?...).",
+                        "Pairing link (rustemudroid://pair?...).",
+                        "Enlace de emparejamiento (rustemudroid://pair?...).",
+                    ),
+                )],
+            )
+        })
+        .mut_subcommand("devices", |sub| {
+            sub.about(l.pick(
+                "Aparelhos pareados com este PC.",
+                "Devices paired with this computer.",
+                "Dispositivos emparejados con este equipo.",
+            ))
+            .mut_subcommand("list", |cmd| {
+                cmd.about(l.pick(
+                    "Lista os aparelhos pareados.",
+                    "List the paired devices.",
+                    "Enumera los dispositivos emparejados.",
+                ))
+            })
+            .mut_subcommand("revoke", |cmd| {
+                arguments(
+                    cmd.about(l.pick(
+                        "Remove um aparelho pareado e encerra as sessões dele.",
+                        "Remove a paired device and end its sessions.",
+                        "Quita un dispositivo emparejado y cierra sus sesiones.",
+                    )),
+                    [(
+                        "id",
+                        l.pick(
+                            "Identificador mostrado por remote devices list.",
+                            "Identifier shown by remote devices list.",
+                            "Identificador que muestra remote devices list.",
+                        ),
+                    )],
+                )
+            })
+        })
+}
+
+#[cfg(all(test, feature = "ui"))]
+#[test]
+fn remote_commands_parse_and_have_help_in_every_language() {
+    let parse = |args: &[&str]| parse_args(args.iter().map(OsString::from).collect());
+    assert!(matches!(
+        parse(&["rustemudroid", "remote", "devices", "revoke", "abc123"]),
+        Ok(Cli {
+            command: crate::Action::Remote {
+                action: crate::RemoteAction::Devices {
+                    action: crate::DevicesAction::Revoke { .. }
+                }
+            },
+            ..
+        })
+    ));
+    assert!(matches!(
+        parse(&["rustemudroid", "remote", "host"]),
+        Ok(Cli {
+            command: crate::Action::Remote {
+                action: crate::RemoteAction::Host { avd: None }
+            },
+            ..
+        })
+    ));
+    for locale in [Locale::PtBr, Locale::EnUs, Locale::EsEs] {
+        let mut command = cli_command(locale);
+        let remote = command.find_subcommand_mut("remote").unwrap();
+        assert!(remote.get_about().is_some());
+        for name in ["host", "connect", "devices"] {
+            let sub = remote.find_subcommand(name).unwrap();
+            assert!(sub.get_about().is_some(), "{name}");
+        }
+    }
 }
 
 fn init_help(command: Command, l: Locale) -> Command {

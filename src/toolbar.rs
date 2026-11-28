@@ -23,6 +23,7 @@ pub enum Tool {
     Replay,
     SaveReplay,
     CapturesFolder,
+    Remote,
     Fullscreen,
     Help,
     Stop,
@@ -167,6 +168,11 @@ impl Tool {
                 "Abrir pasta de capturas",
                 "Open captures folder",
                 "Abrir carpeta de capturas",
+            ),
+            Self::Remote => locale.pick(
+                "Jogar remoto: compartilhar este Android",
+                "Remote play: share this Android",
+                "Juego remoto: compartir este Android",
             ),
             Self::Fullscreen => locale.pick(
                 "Alternar tela cheia (F11)",
@@ -432,6 +438,21 @@ impl Tool {
                     let dir = Vec2::angled(i as f32 * std::f32::consts::FRAC_PI_4);
                     painter.line_segment([center + dir * 5.5, center + dir * 8.], stroke);
                 }
+            }
+            Self::Remote => {
+                path(&[(-8., -7.), (8., -7.), (8., 3.), (-8., 3.), (-8., -7.)]);
+                path(&[(0., 3.), (0., 7.)]);
+                path(&[(-4., 7.), (4., 7.)]);
+                let arc = |radius: f32| {
+                    (0..=8)
+                        .map(|i| {
+                            let angle = (-135. + i as f32 * 90. / 8.).to_radians();
+                            center + egui::vec2(0., 1.) + Vec2::angled(angle) * radius
+                        })
+                        .collect::<Vec<_>>()
+                };
+                painter.add(Shape::line(arc(3.), stroke));
+                painter.add(Shape::line(arc(6.), stroke));
             }
             Self::Fullscreen => {
                 for x in [-1., 1.] {

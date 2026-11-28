@@ -81,6 +81,90 @@ pub(super) struct LaunchConfig {
     /// Game profiles switched off in Settings, by package name.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub game_profiles_off: BTreeSet<String>,
+    /// Remote play. Read leniently: older files have none.
+    #[serde(default, deserialize_with = "lenient_choice")]
+    pub remote: RemoteConfig,
+}
+
+/// Remote play settings.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub(crate) struct RemoteConfig {
+    /// Start sharing when Android is ready. Off unless the person turns it on.
+    pub share_on_start: bool,
+    pub port: u16,
+    /// The most the host sends: picture height, frame rate, bitrate.
+    pub max_height: u32,
+    pub max_fps: u32,
+    pub max_bitrate_kbps: u32,
+    pub encoder: RemoteEncoder,
+    pub audio: bool,
+    /// Address discovery servers for connections across the internet. Empty:
+    /// nothing leaves the local network to find addresses.
+    pub stun_servers: Vec<String>,
+    /// Relay servers the person runs, for networks that block direct paths.
+    pub turn_servers: Vec<String>,
+}
+
+impl Default for RemoteConfig {
+    fn default() -> Self {
+        Self {
+            share_on_start: false,
+            port: crate::remote::DEFAULT_PORT,
+            max_height: 1080,
+            max_fps: 60,
+            max_bitrate_kbps: 15_000,
+            encoder: RemoteEncoder::Auto,
+            audio: true,
+            stun_servers: vec![],
+            turn_servers: vec![],
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(crate) enum RemoteEncoder {
+    #[default]
+    Auto,
+    Hardware,
+    Software,
+}
+
+impl RemoteEncoder {
+    pub(crate) fn choice(self) -> remote_core::codec::EncoderChoice {
+        match self {
+            Self::Auto => remote_core::codec::EncoderChoice::Auto,
+            Self::Hardware => remote_core::codec::EncoderChoice::Hardware,
+            Self::Software => remote_core::codec::EncoderChoice::Software,
+        }
+    }
+
+    pub(crate) fn label(self, locale: Locale) -> &'static str {
+        match self {
+            Self::Auto => locale.pick(
+                "Automático (placa de vídeo, se houver)",
+                "Automatic (graphics card, if any)",
+                "Automático (tarjeta gráfica, si la hay)",
+            ),
+            Self::Hardware => locale.pick("Placa de vídeo", "Graphics card", "Tarjeta gráfica"),
+            Self::Software => locale.pick("Processador", "Processor", "Procesador"),
+        }
+    }
+}
+
+impl RemoteConfig {
+    pub(crate) fn host_options(&self, name: String) -> crate::remote::HostOptions {
+        let mut options = crate::remote::HostOptions::new(name);
+        options.port = self.port;
+        options.limits = remote_core::rate::Limits {
+            max_height: self.max_height.clamp(360, 2160),
+            max_fps: self.max_fps.clamp(15, 120),
+            max_bps: self.max_bitrate_kbps.clamp(500, 50_000) * 1000,
+        };
+        options.encoder = self.encoder.choice();
+        options
+    }
 }
 
 /// How the Android screen reaches the panel (Windows).
@@ -337,6 +421,7 @@ impl LaunchConfig {
             animate_mascot: true,
             locale: Locale::default(),
             game_profiles_off: BTreeSet::new(),
+            remote: RemoteConfig::default(),
         }
     }
 
@@ -368,6 +453,45 @@ impl LaunchConfig {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn remote_play_settings_default_to_off_and_survive_older_and_broken_files() {
+        let temp = tempfile::tempdir().unwrap();
+        let state = temp.path().join("state");
+        let settings = state.join("launcher.json");
+        let config = LaunchConfig::load(None, state.clone(), None, &settings);
+        assert_eq!(config.remote, RemoteConfig::default());
+        assert!(!config.remote.share_on_start);
+        assert!(
+            config.remote.stun_servers.is_empty(),
+            "nothing public by default"
+        );
+        assert_eq!(config.remote.port, crate::remote::DEFAULT_PORT);
+        // A file from before remote play.
+        let mut older = serde_json::to_value(&config).unwrap();
+        older.as_object_mut().unwrap().remove("remote");
+        fs::create_dir_all(&state).unwrap();
+        fs::write(&settings, serde_json::to_vec(&older).unwrap()).unwrap();
+        let loaded = LaunchConfig::load(None, state.clone(), None, &settings);
+        assert_eq!(loaded.remote, RemoteConfig::default());
+        // A remote section this version can not read gives the defaults.
+        let mut newer = serde_json::to_value(&config).unwrap();
+        newer["remote"] = serde_json::json!({"port": 50000, "encoder": "quantum", "extra": 1});
+        fs::write(&settings, serde_json::to_vec(&newer).unwrap()).unwrap();
+        let loaded = LaunchConfig::load(None, state.clone(), None, &settings);
+        assert_eq!(loaded.remote, RemoteConfig::default());
+        assert!(loaded.gpu == config.gpu, "the rest of the file stays");
+        let mut partial = serde_json::to_value(&config).unwrap();
+        partial["remote"] = serde_json::json!({"port": 50000, "share_on_start": true});
+        fs::write(&settings, serde_json::to_vec(&partial).unwrap()).unwrap();
+        let loaded = LaunchConfig::load(None, state, None, &settings);
+        assert_eq!(loaded.remote.port, 50000);
+        assert!(loaded.remote.share_on_start);
+        assert_eq!(loaded.remote.max_fps, 60);
+        let options = loaded.remote.host_options("PC".into());
+        assert_eq!(options.limits.max_bps, 15_000_000);
+        assert!(options.bind.is_empty(), "private network addresses only");
+    }
 
     #[test]
     fn automatic_runtime_stays_portable_and_saved_overrides_are_preserved() {
@@ -875,6 +999,102 @@ mod tests {
             restored.performance_engine().is_none() && restored.vulkan_cache_runtime().is_none()
         );
     }
+}
+
+fn remote_settings(ui: &mut egui::Ui, remote: &mut RemoteConfig, locale: Locale) {
+    ui.checkbox(
+        &mut remote.share_on_start,
+        locale.pick(
+            "Compartilhar quando o Android iniciar",
+            "Share when Android starts",
+            "Compartir cuando Android se inicie",
+        ),
+    );
+    ui.columns(2, |col| {
+        let label = theme::label(
+            &mut col[0],
+            locale.pick(
+                "Resolução máxima",
+                "Highest resolution",
+                "Resolución máxima",
+            ),
+        );
+        theme::select(
+            &mut col[0],
+            "remote-height",
+            &format!("{}p", remote.max_height),
+            |ui| {
+                for height in [720, 1080, 1440] {
+                    ui.selectable_value(&mut remote.max_height, height, format!("{height}p"));
+                }
+            },
+        )
+        .labelled_by(label.id);
+        let label = theme::label(
+            &mut col[1],
+            locale.pick(
+                "Quadros por segundo",
+                "Frames per second",
+                "Fotogramas por segundo",
+            ),
+        );
+        theme::select(
+            &mut col[1],
+            "remote-fps",
+            &format!("{} FPS", remote.max_fps),
+            |ui| {
+                for fps in [30, 60] {
+                    ui.selectable_value(&mut remote.max_fps, fps, format!("{fps} FPS"));
+                }
+            },
+        )
+        .labelled_by(label.id);
+    });
+    ui.columns(2, |col| {
+        let label = theme::label(
+            &mut col[0],
+            locale.pick(
+                "Taxa máxima (Mbit/s)",
+                "Highest bitrate (Mbit/s)",
+                "Tasa máxima (Mbit/s)",
+            ),
+        );
+        let mut mbps = remote.max_bitrate_kbps / 1000;
+        col[0]
+            .add(egui::DragValue::new(&mut mbps).range(1..=50))
+            .labelled_by(label.id);
+        remote.max_bitrate_kbps = mbps * 1000;
+        let label = theme::label(&mut col[1], locale.pick("Porta", "Port", "Puerto"));
+        col[1]
+            .add(egui::DragValue::new(&mut remote.port).range(1024..=65535))
+            .labelled_by(label.id);
+    });
+    let label = theme::label(
+        ui,
+        locale.pick(
+            "Compressão do vídeo",
+            "Video compression",
+            "Compresión del vídeo",
+        ),
+    );
+    theme::select(ui, "remote-encoder", remote.encoder.label(locale), |ui| {
+        for encoder in [
+            RemoteEncoder::Auto,
+            RemoteEncoder::Hardware,
+            RemoteEncoder::Software,
+        ] {
+            ui.selectable_value(&mut remote.encoder, encoder, encoder.label(locale));
+        }
+    })
+    .labelled_by(label.id);
+    theme::label(
+        ui,
+        locale.pick(
+            "Só a rede de casa: o PC aceita conexões apenas em endereços de rede privada, de aparelhos pareados, e só enquanto o compartilhamento estiver ligado.",
+            "Home network only: the computer takes connections only on private network addresses, from paired devices, and only while sharing is on.",
+            "Solo la red de casa: el equipo acepta conexiones solo en direcciones de red privada, de dispositivos emparejados, y solo mientras se comparte.",
+        ),
+    );
 }
 
 pub(crate) fn write_json(path: &Path, value: &impl Serialize) -> crate::Result<()> {
@@ -2207,6 +2427,9 @@ impl Launcher {
                         performance_engine_picker(ui, frame, draft, locale);
                         #[cfg(windows)]
                         performance_power_toggle(ui, draft, locale);
+                    });
+                    egui::CollapsingHeader::new(locale.pick("Jogar remoto", "Remote play", "Juego remoto")).id_salt("remote-play").show(ui, |ui| {
+                        remote_settings(ui, &mut draft.remote, locale);
                     });
                     if !self.output.is_empty() {
                         egui::CollapsingHeader::new(locale.pick("Saída do launcher", "Launcher output", "Salida del iniciador")).id_salt("launcher-output").show(ui, |ui| {

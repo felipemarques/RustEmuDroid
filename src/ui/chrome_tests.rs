@@ -229,6 +229,7 @@ fn title_bar_layout_and_window_actions() {
             animate_mascot: true,
             locale: Locale::default(),
             game_profiles_off: Default::default(),
+            remote: Default::default(),
         };
         let mut app = Launcher::new(brand, config, Default::default(), false);
         app.playing = playing;

@@ -69,6 +69,13 @@ enum Action {
     #[command(hide = true)]
     GpuInventory,
 
+    /// Jogar remoto: compartilha este Android ou mostra o de outro PC.
+    #[cfg(feature = "ui")]
+    Remote {
+        #[command(subcommand)]
+        action: RemoteAction,
+    },
+
     /// Localiza as ferramentas e verifica o hipervisor.
     Doctor,
     /// Lista as saídas de áudio do computador para boot --audio-output.
@@ -140,6 +147,39 @@ enum ProfilesAction {
     },
     /// Lista os modelos de aparelho.
     Devices,
+}
+
+#[cfg(feature = "ui")]
+#[derive(Subcommand)]
+enum RemoteAction {
+    /// Compartilha o Android em execução e mostra o link de pareamento.
+    Host {
+        /// Pasta do AVD em execução. O padrão é o AVD do perfil.
+        #[arg(long)]
+        avd: Option<PathBuf>,
+    },
+    /// Abre a janela mostrando o Android de outro PC.
+    Connect {
+        /// Link de pareamento (rustemudroid://pair?...).
+        link: String,
+    },
+    /// Aparelhos pareados com este PC.
+    Devices {
+        #[command(subcommand)]
+        action: DevicesAction,
+    },
+}
+
+#[cfg(feature = "ui")]
+#[derive(Subcommand)]
+enum DevicesAction {
+    /// Lista os aparelhos pareados.
+    List,
+    /// Remove um aparelho pareado.
+    Revoke {
+        /// Identificador mostrado por remote devices list.
+        id: String,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -291,6 +331,25 @@ fn run(cli: Cli) -> Result<()> {
         }
         return ui::run(cli.sdk, state, ui::Startup::Android, *gpu, cli.lang);
     }
+    #[cfg(feature = "ui")]
+    if let Action::Remote { action } = &cli.command {
+        return match action {
+            RemoteAction::Connect { link } => ui::run(
+                cli.sdk,
+                state,
+                ui::Startup::Remote(link.clone()),
+                None,
+                cli.lang,
+            ),
+            RemoteAction::Host { avd } => remote::cli::host(&state, avd.as_deref(), language),
+            RemoteAction::Devices {
+                action: DevicesAction::List,
+            } => remote::cli::list_devices(&state, language),
+            RemoteAction::Devices {
+                action: DevicesAction::Revoke { id },
+            } => remote::cli::revoke(&state, id, language),
+        };
+    }
 
     // Refused before anything starts: the desktop client would not use this
     // data directory either until the user decides about the file.
@@ -301,7 +360,7 @@ fn run(cli: Cli) -> Result<()> {
     match cli.command {
         Action::RuntimeSetup(_) | Action::AudioOutputs | Action::Profiles { .. } => unreachable!(),
         #[cfg(feature = "ui")]
-        Action::Ui { .. } | Action::GpuInventory => unreachable!(),
+        Action::Ui { .. } | Action::GpuInventory | Action::Remote { .. } => unreachable!(),
         Action::Doctor => {
             let runtime = if sdk.is_standalone() {
                 language.pick(

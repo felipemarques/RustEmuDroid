@@ -2,6 +2,7 @@
 //! on the local network (the host), and shows another computer's Android
 //! (the client). The host runs on a thread of its own with a single-threaded
 //! async runtime; the panel talks to it through [`RemoteHost`].
+pub(crate) mod cli;
 pub(crate) mod client;
 pub(crate) mod devices;
 mod encode;
