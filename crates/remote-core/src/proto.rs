@@ -116,13 +116,19 @@ pub struct Text {
     pub text: String,
 }
 
-/// A scroll, in fractions of the screen height (positive: content moves up).
+/// A scroll, in fractions of the screen's width and height (positive:
+/// content moves left and up), where the pointer is: `x` and `y` from 0 to
+/// 1 like a contact (the centre when both are 0).
 #[derive(Clone, PartialEq, prost::Message)]
 pub struct Wheel {
     #[prost(float, tag = "1")]
     pub dx: f32,
     #[prost(float, tag = "2")]
     pub dy: f32,
+    #[prost(float, tag = "3")]
+    pub x: f32,
+    #[prost(float, tag = "4")]
+    pub y: f32,
 }
 
 /// The state of a gamepad: pressed buttons as bits and the axes from -1 to 1.
@@ -362,7 +368,12 @@ mod tests {
         round_trip(Message::new(Body::Text(Text {
             text: "olá".into()
         })));
-        round_trip(Message::new(Body::Wheel(Wheel { dx: 0.0, dy: -0.5 })));
+        round_trip(Message::new(Body::Wheel(Wheel {
+            dx: 0.0,
+            dy: -0.5,
+            x: 0.25,
+            y: 0.75,
+        })));
         round_trip(Message::new(Body::Gamepad(Gamepad {
             index: 1,
             buttons: 0b101,

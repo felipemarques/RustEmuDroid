@@ -5,7 +5,7 @@
 use super::{
     HostCommand, HostOptions, HostStatus, PairingStatus, SessionStatus,
     devices::Devices,
-    encode::{self, Controls, OpenEncoder, Report},
+    encode::{self, Controls, OpenEncoder, Pictures, Report},
     engine::EngineLink,
     inject::{self, Contacts},
     sound,
@@ -392,6 +392,7 @@ async fn connect(shared: Shared, stream: TcpStream, peer: SocketAddr) {
         Some(loss) => socket.with_loss(loss),
         None => socket,
     };
+    let socket = loss_bursts(socket);
     let audio = shared.lock().unwrap().options.audio;
     let Ok((mut session, offer)) = Session::offer_with(socket.local_addr(), Instant::now(), audio)
     else {
@@ -477,6 +478,42 @@ struct Media {
     scheme: Scheme,
 }
 
+/// Measurements: `RUSTEMUDROID_REMOTE_LOSS_BURST=<per mille>,<burst ms>,<every
+/// ms>` drops that share of the session's outgoing packets for the burst,
+/// once every period. The value may also name a file with those numbers,
+/// read when a session starts (no file: no loss).
+fn loss_bursts(socket: Socket) -> Socket {
+    let Some(mut spec) = std::env::var("RUSTEMUDROID_REMOTE_LOSS_BURST").ok() else {
+        return socket;
+    };
+    if !spec.contains(',') {
+        match std::fs::read_to_string(&spec) {
+            Ok(text) => spec = text,
+            Err(_) => return socket,
+        }
+    }
+    let numbers: Vec<u64> = spec
+        .split(',')
+        .filter_map(|n| n.trim().parse().ok())
+        .collect();
+    let [per_mille, burst, every] = numbers[..] else {
+        return socket;
+    };
+    let loss = socket.loss();
+    let _ = std::thread::Builder::new()
+        .name("remote loss bursts".into())
+        .spawn(move || {
+            // Ends with the process; the socket ignores a handle it no longer has.
+            loop {
+                std::thread::sleep(Duration::from_millis(every.saturating_sub(burst).max(1)));
+                loss.set_per_mille(per_mille as u32);
+                std::thread::sleep(Duration::from_millis(burst));
+                loss.set_per_mille(0);
+            }
+        });
+    socket
+}
+
 /// The limits the client asked for, never above the host's.
 fn combined(host: Limits, client: &proto::Quality) -> Limits {
     let pick = |host: u32, client: u32| if client == 0 { host } else { host.min(client) };
@@ -515,6 +552,8 @@ impl Media {
         let mut rate = RateControl::new(self.options.limits, Instant::now());
         let mut target = rate.target();
         let (size, size_rx) = watch::channel(source::request_box(target.height, None));
+        // The engine's stream runs only while the encoder asks for it.
+        let (subscribe, subscribe_rx) = watch::channel(false);
         // Frames arrive on a thread of their own: copying them never holds
         // back the session's packets.
         {
@@ -526,7 +565,8 @@ impl Media {
                         .enable_all()
                         .build();
                     if let Ok(runtime) = runtime {
-                        let _ = runtime.block_on(source::run(engine, size_rx, latest));
+                        let _ =
+                            runtime.block_on(source::run(engine, size_rx, subscribe_rx, latest));
                     }
                 });
         }
@@ -534,6 +574,7 @@ impl Media {
             bitrate_bps: AtomicU32::new(target.bitrate_bps),
             fps: AtomicU32::new(target.fps),
             keyframe: Default::default(),
+            side: AtomicU32::new(source::request_box(target.height, None)[0]),
         });
         let report = Arc::new(Mutex::new(Report::default()));
         let encoder = {
@@ -544,15 +585,22 @@ impl Media {
                 commands.clone(),
             );
             let (choice, open) = (self.options.encoder, self.open.clone());
+            let pictures = Pictures {
+                latest,
+                subscribe,
+                panel: self.options.panel.clone(),
+                panel_frames: self.options.panel_frames.clone(),
+            };
             std::thread::Builder::new()
                 .name("remote encoder".into())
-                .spawn(move || encode::run(latest, controls, report, commands, choice, open))
+                .spawn(move || encode::run(pictures, controls, report, commands, choice, open))
                 .ok()
         };
         // Input.
         let (input, input_rx) = mpsc::unbounded_channel();
         let injector = tokio::spawn(inject::run(self.engine.clone(), input_rx));
         let mut contacts = Contacts::default();
+        let mut gamepad_noted = false;
         let send = |message: Body| {
             let _ = commands.send(Command::Data(Message::new(message).to_bytes()));
         };
@@ -597,6 +645,28 @@ impl Media {
                                 Body::Text(text) if self.can_control => {
                                     if let Some(event) = inject::text(&text) {
                                         let _ = input.send(event);
+                                    }
+                                }
+                                Body::Wheel(wheel) if self.can_control => {
+                                    let natural = *natural.lock().unwrap();
+                                    if let (Some(natural), Some(rotation)) = (natural, latest.rotation()) {
+                                        let shown = source::natural(natural, rotation);
+                                        let shown = [shown[0] as usize, shown[1] as usize];
+                                        for event in contacts.wheel(&wheel, shown, rotation) {
+                                            let _ = input.send(event);
+                                        }
+                                    }
+                                }
+                                Body::Gamepad(_) if self.can_control => {
+                                    // The desktop client maps its gamepads to
+                                    // touches itself; a device that sends the
+                                    // raw state is told about once.
+                                    if !gamepad_noted {
+                                        gamepad_noted = true;
+                                        eprintln!(
+                                            "remote play: {} sent gamepad input, which this computer does not apply; the device must map its gamepad to touches",
+                                            self.status.lock().unwrap().name
+                                        );
                                     }
                                 }
                                 Body::Ping(ping) => send(Body::Pong(Pong {
@@ -665,6 +735,16 @@ impl Media {
                     Ok(_) => {}
                 },
                 _ = tick.tick() => {
+                    // Once the screen's own size is known, pictures never
+                    // exceed it.
+                    let request = source::request_box(target.height, *natural.lock().unwrap());
+                    if controls.side.swap(request[0], Ordering::Relaxed) != request[0] {
+                        size.send_if_modified(|current| {
+                            let changed = *current != request;
+                            *current = request;
+                            changed
+                        });
+                    }
                     let report = report.lock().unwrap().clone();
                     let now = Instant::now();
                     let seconds = now.duration_since(last_tick).as_secs_f64().max(0.001);
@@ -678,6 +758,7 @@ impl Media {
                         status.stats.fps = fps as f32;
                         status.stats.bitrate_bps = bps as u64;
                         status.stats.encoder = report.encoder.clone();
+                        report.source.clone_into(&mut status.stats.source);
                         status.stats.keyframes = report.keyframes;
                         status.stats.rtt_ms.map_or(0, |ms| (ms * 1000.0) as u32)
                     };
@@ -731,7 +812,9 @@ impl Media {
             .store(next.bitrate_bps, Ordering::Relaxed);
         controls.fps.store(next.fps, Ordering::Relaxed);
         if next.height != current.height {
-            let _ = size.send(source::request_box(next.height, natural));
+            let request = source::request_box(next.height, natural);
+            controls.side.store(request[0], Ordering::Relaxed);
+            let _ = size.send(request);
         }
         *current = next;
     }

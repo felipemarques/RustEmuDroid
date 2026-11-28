@@ -20,7 +20,7 @@ mod native_texture_test;
 mod preview;
 #[cfg(test)]
 mod profile_shortcut_tests;
-mod shared_frames;
+pub(crate) mod shared_frames;
 mod tilt;
 #[cfg(windows)]
 mod window_host;
@@ -165,6 +165,8 @@ struct Shared {
     // Frames with pixels handed to the panel (the shared-memory plan starts
     // after the first one).
     delivered: u64,
+    // Remote play: every frame the panel receives also goes there.
+    tap: Option<std::sync::Arc<crate::remote::PanelFrames>>,
     // Every frame that came through a region, for a test that sets this.
     #[cfg(test)]
     record: Option<Vec<Frame>>,
@@ -474,6 +476,9 @@ pub struct Display {
     // physical client pixels) in the frame being drawn, and it was in the
     // last one.
     covered: Option<(Rect, PanelSlot)>,
+    /// Where the last frame showed Android's picture: left, top, right,
+    /// bottom in physical pixels of the window's client area.
+    shown_rect: Option<[i32; 4]>,
     covering: bool,
     // The texture is older than the last pause of the frame stream.
     stale: bool,
@@ -553,6 +558,7 @@ impl Display {
             #[cfg(windows)]
             overlay_font: Default::default(),
             covered: None,
+            shown_rect: None,
             covering: false,
             stale: false,
             frames_wanted: false,
@@ -950,7 +956,32 @@ impl Display {
         }
     }
 
+    /// Where the last frame showed Android's picture, if it did: left, top,
+    /// right, bottom in physical pixels of the window's client area. Taken
+    /// once per frame: a frame that does not show the picture leaves none.
+    /// Remote play: the frames this panel receives also go to `tap` (none:
+    /// they stop).
+    pub(crate) fn set_frame_tap(
+        &mut self,
+        tap: Option<std::sync::Arc<crate::remote::PanelFrames>>,
+    ) {
+        let mut state = self.state.lock().unwrap();
+        let same = match (&state.tap, &tap) {
+            (Some(a), Some(b)) => std::sync::Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        if !same {
+            state.tap = tap;
+        }
+    }
+
+    pub(crate) fn take_shown_rect(&mut self) -> Option<[i32; 4]> {
+        self.shown_rect.take()
+    }
+
     fn show_game(&mut self, ui: &mut egui::Ui, interactive: bool, locale: Locale) {
+        self.shown_rect = None;
         let (frame, source, error) = {
             let mut shared = self.state.lock().unwrap();
             (shared.latest.take(), shared.source, shared.error.clone())
@@ -1028,6 +1059,16 @@ impl Display {
                 Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
                 egui::Color32::WHITE,
             );
+        }
+        if placed.is_some() || !self.stale {
+            let scale = ui.ctx().pixels_per_point();
+            let shown = rect.intersect(viewport);
+            self.shown_rect = Some([
+                (shown.left() * scale).round() as i32,
+                (shown.top() * scale).round() as i32,
+                (shown.right() * scale).round() as i32,
+                (shown.bottom() * scale).round() as i32,
+            ]);
         }
         self.covered = placed;
         self.game_input(ui, rect, outer, interactive, locale);

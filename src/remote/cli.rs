@@ -231,23 +231,29 @@ pub(crate) fn host(state: &Path, avd: Option<&Path>, l: Locale) -> crate::Result
             && last_stats.elapsed() >= Duration::from_secs(1)
         {
             last_stats = Instant::now();
-            for session in &status.sessions {
-                let stats = &session.stats;
-                println!(
-                    "remote_host session={} fps={:.1} kbps={} estimate_kbps={} encoder={} keyframes={} rtt_ms={:.2} size={}x{}",
-                    session.id,
-                    stats.fps,
-                    stats.bitrate_bps / 1000,
-                    stats.estimate_bps / 1000,
-                    stats.encoder,
-                    stats.keyframes,
-                    stats.rtt_ms.unwrap_or(0.0),
-                    stats.width,
-                    stats.height,
-                );
-            }
+            print_host_stats(&status);
         }
         std::thread::sleep(Duration::from_millis(200));
+    }
+}
+
+/// One line per session, for measurements.
+pub(crate) fn print_host_stats(status: &super::HostStatus) {
+    for session in &status.sessions {
+        let stats = &session.stats;
+        println!(
+            "remote_host session={} fps={:.1} kbps={} estimate_kbps={} encoder={} source={} keyframes={} rtt_ms={:.2} size={}x{}",
+            session.id,
+            stats.fps,
+            stats.bitrate_bps / 1000,
+            stats.estimate_bps / 1000,
+            stats.encoder.replace(' ', "_"),
+            stats.source,
+            stats.keyframes,
+            stats.rtt_ms.unwrap_or(0.0),
+            stats.width,
+            stats.height,
+        );
     }
 }
 

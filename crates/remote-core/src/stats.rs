@@ -117,6 +117,9 @@ pub struct SessionStats {
     pub latency_p50_ms: Option<f32>,
     pub latency_p95_ms: Option<f32>,
     pub encoder: String,
+    /// Where the pictures come from: "window" (the panel's window) or
+    /// "engine" (the engine's frame stream).
+    pub source: String,
     pub keyframes: u64,
 }
 

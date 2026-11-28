@@ -440,6 +440,9 @@ async fn receive(
                     .is_some_and(|native| native.matches_raster(raster))
         });
         let mut shared = state.lock().unwrap();
+        if let Some(tap) = &shared.tap {
+            tap.offer(frame.format.as_ref(), &frame.pixels);
+        }
         shared.latest = Some(frame);
         shared.delivered += 1;
         shared.source = Source {

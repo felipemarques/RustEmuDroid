@@ -107,9 +107,16 @@ pub(crate) struct Shared {
     pub audio_dropped: u64,
     /// Keyframes decoded, and when the last one was.
     pub keyframes: u64,
+    /// Pictures lost and repaired by a keyframe: how often, and how long the
+    /// last repair took from the first broken picture.
+    pub repairs: u64,
+    pub last_repair: Option<Duration>,
     pub last_keyframe: Option<Instant>,
     /// Host clock minus this clock.
     pub offset_us: Option<i64>,
+    /// Measurements: where the picture was drawn last, in physical pixels
+    /// of the window's client area.
+    pub shown_rect: Option<[i32; 4]>,
     latency: Percentiles,
     /// The stages of the latency: engine to host, the host's encoding and
     /// sending, the network and decoding, decoding to the screen.
@@ -132,8 +139,11 @@ impl Shared {
             audio_played: 0,
             audio_dropped: 0,
             keyframes: 0,
+            repairs: 0,
+            last_repair: None,
             last_keyframe: None,
             offset_us: None,
+            shown_rect: None,
             latency: Percentiles::new(600),
             stages: std::array::from_fn(|_| Percentiles::new(600)),
             frames: Rate::new(Duration::from_secs(10)),
@@ -542,7 +552,8 @@ fn print_stats(shared: &Shared) {
     println!(
         "remote_client fps={:.1} kbps={} p50_ms={:.1} p95_ms={:.1} gap_ms={} measured={} \
          grab_ms={grab:.1} encode_ms={encode:.1} transit_ms={transit:.1} display_ms={display:.1} \
-         rtt_ms={:.2} size={}x{} keyframes={} audio_played={} audio_dropped={}",
+         rtt_ms={:.2} size={}x{} keyframes={} repairs={} repair_ms={} audio_played={} audio_dropped={} \
+         rect={}",
         stats.fps,
         stats.bitrate_bps / 1000,
         stats.latency_p50_ms.unwrap_or(0.0),
@@ -553,8 +564,13 @@ fn print_stats(shared: &Shared) {
         stats.width,
         stats.height,
         shared.keyframes,
+        shared.repairs,
+        shared.last_repair.map_or(0, |d| d.as_millis()),
         shared.audio_played,
         shared.audio_dropped,
+        shared
+            .shown_rect
+            .map_or("none".to_owned(), |[l, t, r, b]| format!("{l},{t},{r},{b}")),
     );
 }
 
@@ -581,14 +597,26 @@ fn decode(
     };
     // After a loss, frames are dropped until a keyframe repairs the picture.
     let mut broken = false;
+    let mut broken_since = None::<Instant>;
     let mut asked = None::<Instant>;
+    // Measurements: the decoded picture is written there now and then.
+    let snapshot = std::env::var_os("RUSTEMUDROID_REMOTE_SNAPSHOT").map(PathBuf::from);
+    let mut decoded = 0u64;
     while let Ok(frame) = frames.recv() {
         let keyframe = remote_core::codec::is_keyframe(&frame.data);
         if !frame.contiguous && !keyframe {
             broken = true;
         }
+        if broken && broken_since.is_none() {
+            broken_since = Some(Instant::now());
+        }
         if keyframe {
             broken = false;
+            if let Some(since) = broken_since.take() {
+                let mut shared = shared.lock().unwrap();
+                shared.repairs += 1;
+                shared.last_repair = Some(since.elapsed());
+            }
         }
         if broken {
             if asked.is_none_or(|at| at.elapsed() > Duration::from_millis(400)) {
@@ -600,6 +628,12 @@ fn decode(
         let stamp = stamp::find(&frame.data);
         match decoder.decode(&frame.data) {
             Ok(Some(picture)) => {
+                decoded += 1;
+                if let Some(path) = &snapshot
+                    && decoded % 300 == 60
+                {
+                    write_snapshot(path, &picture);
+                }
                 let mut shared = shared.lock().unwrap();
                 shared.frames.add(Instant::now(), 1);
                 if keyframe {
@@ -620,6 +654,22 @@ fn decode(
                 broken = true;
             }
         }
+    }
+}
+
+/// Measurements: a decoded picture as a PNG file, replaced in one step.
+fn write_snapshot(path: &std::path::Path, picture: &DecodedFrame) {
+    let partial = path.with_extension("partial");
+    let written = std::fs::File::create(&partial).ok().and_then(|file| {
+        let mut encoder =
+            png::Encoder::new(std::io::BufWriter::new(file), picture.width, picture.height);
+        encoder.set_color(png::ColorType::Rgba);
+        encoder.set_depth(png::BitDepth::Eight);
+        let mut writer = encoder.write_header().ok()?;
+        writer.write_image_data(&picture.rgba).ok()
+    });
+    if written.is_some() {
+        let _ = std::fs::rename(&partial, path);
     }
 }
 
@@ -782,6 +832,16 @@ impl RemoteView {
             Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)),
             egui::Color32::WHITE,
         );
+        {
+            let scale = ui.ctx().pixels_per_point();
+            let px = |v: f32| (v * scale).round() as i32;
+            self.client.shared.lock().unwrap().shown_rect = Some([
+                px(rect.left()),
+                px(rect.top()),
+                px(rect.right()),
+                px(rect.bottom()),
+            ]);
+        }
         let (events, modifiers, focused) = ui.input(|i| (i.events.clone(), i.modifiers, i.focused));
         if !interactive || !focused || !self.can_control() {
             self.release();
@@ -862,6 +922,35 @@ impl RemoteView {
                             down: false,
                         });
                     }
+                }
+                egui::Event::MouseWheel {
+                    unit,
+                    delta,
+                    modifiers,
+                } if !modifiers.any()
+                    && self.pointer.is_none()
+                    && !self.mapping.owns_wheel(*delta) =>
+                {
+                    let Some(pos) = ui
+                        .input(|i| i.pointer.hover_pos())
+                        .filter(|p| rect.contains(*p))
+                    else {
+                        continue;
+                    };
+                    // Fractions of the picture; a wheel turned away from the
+                    // person shows what is above.
+                    let fraction = |delta: f32, side: f32| match unit {
+                        egui::MouseWheelUnit::Line => delta * 0.12,
+                        egui::MouseWheelUnit::Point => delta / side.max(1.0),
+                        egui::MouseWheelUnit::Page => delta,
+                    };
+                    let point = normalized(pos);
+                    self.client.send(Body::Wheel(proto::Wheel {
+                        dx: -fraction(delta.x, rect.width()),
+                        dy: -fraction(delta.y, rect.height()),
+                        x: point[0],
+                        y: point[1],
+                    }));
                 }
                 egui::Event::Key {
                     key,

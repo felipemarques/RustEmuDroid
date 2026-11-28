@@ -81,12 +81,13 @@ struct Arrivals {
 }
 
 /// The video processor for one input and output size and output format.
+/// The views are released before the processor (fields drop in order).
 struct Scaler {
     key: ([u32; 2], [u32; 2], bool),
-    enumerator: ID3D11VideoProcessorEnumerator,
-    processor: ID3D11VideoProcessor,
     inputs: HashMap<usize, ID3D11VideoProcessorInputView>,
     outputs: HashMap<usize, ID3D11VideoProcessorOutputView>,
+    processor: ID3D11VideoProcessor,
+    enumerator: ID3D11VideoProcessorEnumerator,
 }
 
 /// See the module documentation.
@@ -578,6 +579,10 @@ impl WindowCapture {
 
 impl Drop for WindowCapture {
     fn drop(&mut self) {
+        // The processor's views go first: released after the window is
+        // gone and the device's other objects, they bring the process down.
+        self.scaler = None;
+        self.readback = None;
         let _ = self.session.Close();
         let _ = self.pool.Close();
     }
@@ -658,7 +663,12 @@ impl Clock {
         // SAFETY: a plain call into a local.
         let _ = unsafe { QueryPerformanceCounter(&mut counter) };
         let now_100ns = (counter as i128 * 10_000_000 / self.frequency as i128) as i64;
-        let age_us = ((now_100ns - time_100ns) / 10).max(0) as u64;
+        // A picture without a time counts as made now.
+        let age_us = if time_100ns <= 0 {
+            0
+        } else {
+            ((now_100ns - time_100ns) / 10).max(0) as u64
+        };
         let unix = SystemTime::now()
             .duration_since(UNIX_EPOCH)
             .map_or(0, |d| d.as_micros() as u64);

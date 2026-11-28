@@ -107,17 +107,17 @@ use std::{
 };
 
 /// `ImageTransport.TransportChannel.MMAP`.
-pub(super) const MMAP: i32 = 1;
+pub(crate) const MMAP: i32 = 1;
 /// Where this client knows how to share a region with the emulator.
-pub(super) const SUPPORTED: bool = cfg!(any(windows, target_os = "linux"));
+pub(crate) const SUPPORTED: bool = cfg!(any(windows, target_os = "linux"));
 /// Where the transport is used without being asked for: only where it has
 /// run against the emulator.
-pub(super) const DEFAULT: bool = cfg!(windows);
+pub(crate) const DEFAULT: bool = cfg!(windows);
 /// No region is larger than this (an 8K RGBA frame is half of it).
 pub(super) const MAX_REGION: u64 = 256 << 20;
 /// This many copies in a row that still had the whole mark are more than the
 /// emulator writing a frame just before the mark can explain (see the module).
-pub(super) const UNWRITTEN_FRAMES: u32 = 4;
+pub(crate) const UNWRITTEN_FRAMES: u32 = 4;
 /// Pixels at the start of the region that carry the seal and the mark.
 const MARK: usize = 8;
 /// Bytes those pixels take: a smaller frame has no room for them.
@@ -157,7 +157,7 @@ fn unique_name() -> String {
 }
 
 #[derive(Debug)]
-pub(super) enum CopyError {
+pub(crate) enum CopyError {
     /// The announced frame does not fit in the region.
     TooLarge { frame: u64, region: u64 },
     /// The operating system refused the read or the write.
@@ -170,7 +170,7 @@ impl From<io::Error> for CopyError {
     }
 }
 
-pub(super) struct SharedFrames {
+pub(crate) struct SharedFrames {
     region: Region,
     handle: String,
     capacity: usize,
@@ -205,7 +205,7 @@ pub(super) struct SharedFrames {
 /// Where a copy is when it calls the test that watches it.
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(super) enum Moment {
+pub(crate) enum Moment {
     BeforeRead,
     AfterRead,
 }

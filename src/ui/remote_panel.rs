@@ -343,6 +343,17 @@ fn body(
             if !stats.encoder.is_empty() {
                 line.push_str(&format!(" · {}", encoder_name(&stats.encoder, locale)));
             }
+            match stats.source.as_str() {
+                "window" => line.push_str(&format!(
+                    " · {}",
+                    locale.pick("imagem da janela", "window picture", "imagen de la ventana")
+                )),
+                "engine" => line.push_str(&format!(
+                    " · {}",
+                    locale.pick("quadros do motor", "engine frames", "cuadros del motor")
+                )),
+                _ => {}
+            }
             theme::label(ui, &line);
             if ui
                 .add(theme::button(locale.pick("Desconectar", "Disconnect", "Desconectar")))

@@ -3,7 +3,7 @@
 //! view), with the pieces of the panel that lead there.
 use super::{ERROR, Launcher, MUTED, PANEL, remote_connect::ConnectDialog, remote_panel, theme};
 use crate::remote::{
-    EngineLink, HostCommand, RemoteHost,
+    EngineLink, HostCommand, PanelView, PanelWatch, RemoteHost,
     client::{ClientOptions, ClientState, RemoteView, Target, describe_refusal},
     computer_name,
 };
@@ -30,6 +30,14 @@ pub(super) struct RemoteUi {
     pub share_when_ready: bool,
     /// A pairing link given on the command line, to connect to at once.
     pub pending_link: Option<String>,
+    /// Where the panel shows Android, for the sessions that send the
+    /// window's picture.
+    pub panel: PanelWatch,
+    /// The frames the panel receives, for the sessions while the window
+    /// gives no picture.
+    pub frames: Arc<crate::remote::PanelFrames>,
+    /// Measurements: when the host's lines were printed last.
+    stats_printed: Option<Instant>,
 }
 
 /// Sends the host's control schemes and the game in front to the sessions
@@ -62,6 +70,8 @@ impl Launcher {
         let mut options = self.config.remote.host_options(computer_name());
         // The encoder of the card the engine renders on.
         options.adapter = Some(self.config.hardware.adapter.clone()).filter(|a| !a.is_empty());
+        options.panel = Some(self.remote.panel.clone());
+        options.panel_frames = Some(self.remote.frames.clone());
         let repaint = {
             let ctx = ctx.clone();
             Arc::new(move || ctx.request_repaint()) as Arc<dyn Fn() + Send + Sync>
@@ -73,6 +83,72 @@ impl Launcher {
             options,
             repaint,
         ));
+    }
+
+    /// Measurements (`RUSTEMUDROID_REMOTE_STATS`): the host's address and
+    /// certificate once, then a line per session every second.
+    fn print_host_stats(&mut self, ctx: &egui::Context) {
+        let Some(host) = &self.remote.host else {
+            self.remote.stats_printed = None;
+            return;
+        };
+        if std::env::var_os("RUSTEMUDROID_REMOTE_STATS").is_none() {
+            return;
+        }
+        ctx.request_repaint_after(Duration::from_millis(250));
+        if self
+            .remote
+            .stats_printed
+            .is_some_and(|at| at.elapsed() < Duration::from_secs(1))
+        {
+            return;
+        }
+        let status = host.status();
+        if status.listening.is_empty() {
+            return;
+        }
+        if self.remote.stats_printed.is_none() {
+            let addresses: Vec<String> = status.listening.iter().map(|a| a.to_string()).collect();
+            println!(
+                "remote_host listening={} fingerprint={}",
+                addresses.join(","),
+                status.fingerprint.replace(' ', "")
+            );
+        }
+        self.remote.stats_printed = Some(Instant::now());
+        if let Some(view) = *self.remote.panel.lock().unwrap() {
+            let [left, top, right, bottom] = view.rect;
+            println!(
+                "remote_host_panel window={} rect={left},{top},{right},{bottom} rotation={}",
+                view.window, view.rotation
+            );
+        }
+        crate::remote::cli::print_host_stats(&status);
+    }
+
+    /// Once per frame, after the panel is drawn: where it showed Android.
+    pub(super) fn publish_panel_view(&mut self, frame: &eframe::Frame) {
+        let sharing = self.remote.host.is_some();
+        let tap = sharing.then(|| self.remote.frames.clone());
+        if let Some(display) = &mut self.display {
+            display.set_frame_tap(tap);
+        }
+        let rect = self.display.as_mut().and_then(|d| d.take_shown_rect());
+        let rotation = self.display.as_ref().map_or(0, |d| d.rotation());
+        // Another computer's Android over the panel is not this one's.
+        let view = rect
+            .filter(|_| self.remote.view.is_none())
+            .and_then(|rect| {
+                Some(PanelView {
+                    window: window_handle(frame)?,
+                    rect,
+                    rotation,
+                })
+            });
+        let mut shared = self.remote.panel.lock().unwrap();
+        if *shared != view {
+            *shared = view;
+        }
     }
 
     /// Once per frame: the remote windows and what keeps the host current.
@@ -94,6 +170,7 @@ impl Launcher {
             self.start_sharing(ctx);
         }
         self.watch_scheme(ctx);
+        self.print_host_stats(ctx);
         if self.remote.panel_open {
             let mut open = true;
             let actions = remote_panel::show(
@@ -275,4 +352,19 @@ impl Launcher {
         }
         true
     }
+}
+
+/// The client's top-level window.
+#[cfg(windows)]
+fn window_handle(frame: &eframe::Frame) -> Option<isize> {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match frame.window_handle().ok()?.as_raw() {
+        RawWindowHandle::Win32(handle) => Some(handle.hwnd.get()),
+        _ => None,
+    }
+}
+
+#[cfg(not(windows))]
+fn window_handle(_: &eframe::Frame) -> Option<isize> {
+    None
 }

@@ -15,6 +15,7 @@ mod sound;
 mod source;
 
 pub(crate) use engine::EngineLink;
+pub(crate) use source::PanelFrames;
 
 use devices::Device;
 use remote_core::{codec::EncoderChoice, rate::Limits, stats::SessionStats};
@@ -44,8 +45,13 @@ pub(crate) struct HostOptions {
     /// this computer.
     pub bind: Vec<IpAddr>,
     /// The graphics card whose encoder to use (part of its name); none: the
-    /// system's first. The engine's card is the natural choice.
+    /// system's first. The engine's card is the natural choice. Pictures
+    /// from the panel's window use the encoder of the card that shows it.
     pub adapter: Option<String>,
+    /// Where the panel shows Android, when the host runs in the panel.
+    pub panel: Option<PanelWatch>,
+    /// The frames the panel receives, when the host runs in the panel.
+    pub panel_frames: Option<Arc<PanelFrames>>,
     /// Tests: the media sessions drop outgoing packets as this says.
     #[cfg(test)]
     pub loss: Option<remote_core::session::Loss>,
@@ -61,11 +67,30 @@ impl HostOptions {
             name,
             bind: vec![],
             adapter: None,
+            panel: None,
+            panel_frames: None,
             #[cfg(test)]
             loss: None,
         }
     }
 }
+
+/// Where the panel shows Android's picture right now, for the sessions that
+/// take their pictures from the window (Windows).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct PanelView {
+    /// The client's top-level window.
+    pub window: isize,
+    /// The picture in the window's client area: left, top, right, bottom in
+    /// physical pixels.
+    pub rect: [i32; 4],
+    /// The engine's quarter turns of the picture shown.
+    pub rotation: i32,
+}
+
+/// The panel's latest [`PanelView`]; `None` while the panel does not show
+/// Android's picture.
+pub(crate) type PanelWatch = Arc<Mutex<Option<PanelView>>>;
 
 /// What the panel shows about the host.
 #[derive(Clone, Debug, Default)]

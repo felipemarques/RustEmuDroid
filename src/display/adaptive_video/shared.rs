@@ -518,6 +518,9 @@ pub(super) async fn receive_shared(
                 record.push(frame.clone());
             }
         }
+        if let Some(tap) = &shared.tap {
+            tap.offer(frame.format.as_ref(), &frame.pixels);
+        }
         shared.latest = Some(frame);
         shared.delivered += 1;
         shared.source = Source {

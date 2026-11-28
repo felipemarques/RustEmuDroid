@@ -837,6 +837,7 @@ impl eframe::App for Launcher {
             self.remote.engine_gone();
         }
         self.show_main(ctx, frame);
+        self.publish_panel_view(frame);
         if !self.external_dialog_open() {
             self.remote_frame(ctx);
         }
