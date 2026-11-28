@@ -11,6 +11,7 @@ mod inject;
 #[cfg(test)]
 mod integration_test;
 pub(crate) mod server;
+mod sound;
 mod source;
 
 pub(crate) use engine::EngineLink;
@@ -35,6 +36,8 @@ pub(crate) struct HostOptions {
     pub port: u16,
     pub limits: Limits,
     pub encoder: EncoderChoice,
+    /// Android's sound goes to the clients too.
+    pub audio: bool,
     /// The name clients show for this host.
     pub name: String,
     /// The addresses to listen on; empty: every private network address of
@@ -54,6 +57,7 @@ impl HostOptions {
             port: DEFAULT_PORT,
             limits: Limits::default(),
             encoder: EncoderChoice::Auto,
+            audio: true,
             name,
             bind: vec![],
             adapter: None,

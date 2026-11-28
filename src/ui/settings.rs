@@ -163,6 +163,7 @@ impl RemoteConfig {
             max_bps: self.max_bitrate_kbps.clamp(500, 50_000) * 1000,
         };
         options.encoder = self.encoder.choice();
+        options.audio = self.audio;
         options
     }
 }

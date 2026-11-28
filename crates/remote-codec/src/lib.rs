@@ -5,6 +5,9 @@
 //!   source with RustEmuDroid and runs everywhere.
 //! - [`open_decoder`] gives the software decoder: Annex B in, RGBA out.
 //!
+//! - On Windows, [`capture`] gives a window's pictures on the graphics card,
+//!   for the hardware encoder to take as textures.
+//!
 //! All of them use the same colour description (see [`color`]), so pictures
 //! come back with the colours they went in with. Pictures with an odd width
 //! or height lose their last column or row ([`color::encoded_size`]).
@@ -12,6 +15,9 @@ use std::sync::OnceLock;
 
 use remote_core::codec::{CodecError, Decoder, Encoder, EncoderChoice, EncoderConfig};
 
+pub mod audio;
+#[cfg(windows)]
+pub mod capture;
 pub mod color;
 #[cfg(windows)]
 mod hardware;

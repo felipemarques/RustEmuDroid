@@ -19,7 +19,11 @@
 //! the wait drops to 1 ms and each call returns what has finished so far,
 //! usually the picture before. Nothing waits without a bound.
 //!
-//! Pictures go in as NV12 in system memory.
+//! Pictures go in as NV12, either in system memory ([`Encoder::encode`]) or
+//! as textures of the graphics card ([`HardwareEncoder::on_device`],
+//! [`HardwareEncoder::surface`], [`HardwareEncoder::encode_surface`]): then
+//! the encoder shares the device the pictures were made with and no pixel
+//! passes through system memory.
 //!
 //! # Graphics card
 //!
@@ -41,7 +45,16 @@ use remote_core::codec::{CodecError, EncodedFrame, Encoder, EncoderConfig, RawFr
 use windows::{
     Win32::{
         Foundation::{E_NOTIMPL, LUID},
-        Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1},
+        Graphics::{
+            Direct3D11::{
+                D3D11_BIND_RENDER_TARGET, D3D11_BIND_SHADER_RESOURCE, D3D11_TEXTURE2D_DESC,
+                D3D11_USAGE_DEFAULT, ID3D11Device, ID3D11Multithread, ID3D11Texture2D,
+            },
+            Dxgi::{
+                Common::{DXGI_FORMAT_NV12, DXGI_SAMPLE_DESC},
+                CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIDevice, IDXGIFactory1,
+            },
+        },
         Media::MediaFoundation::*,
         System::{
             Com::{COINIT_MULTITHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize},
@@ -63,6 +76,9 @@ const START_TIMEOUT: Duration = Duration::from_secs(10);
 const CONTROL_TIMEOUT: Duration = Duration::from_secs(1);
 /// Pictures waiting for the encoder to ask for them, at most.
 const MAX_QUEUED: usize = 4;
+/// Textures of pictures handed out by [`HardwareEncoder::surface`] and not
+/// yet back from the encoder, at most.
+const MAX_SURFACES: usize = 8;
 /// The lowest quantiser the encoder may use. Below it, still pictures with
 /// bitrate to spare come out with coefficient codes longer than Baseline
 /// allows (CAVLC level_prefix above 15), which strict decoders, this
@@ -81,8 +97,26 @@ enum ToWorker {
     Stop,
 }
 
+/// A texture of the encoder's device, moved between its threads.
+struct Surface(ID3D11Texture2D);
+// SAFETY: the textures belong to a device whose calls are serialised by its
+// own lock (multithread protection, see [`HardwareEncoder::on_device`]), and
+// the encoder only reads them.
+unsafe impl Send for Surface {}
+
+/// The device the encoder shares with whoever draws its pictures.
+struct Device(ID3D11Device);
+// SAFETY: as for [`Surface`]: the device is multithread protected.
+unsafe impl Send for Device {}
+
+/// A picture's pixels: NV12 in memory, or an NV12 texture of the device.
+enum Payload {
+    Memory(Vec<u8>),
+    Surface(Surface),
+}
+
 struct Pending {
-    nv12: Vec<u8>,
+    payload: Payload,
     timestamp_us: u64,
     keyframe: bool,
     seq: u64,
@@ -96,7 +130,7 @@ enum FromWorker {
         frame: EncodedFrame,
     },
     Failed(CodecError),
-    Spare(Vec<u8>),
+    Spare(Payload),
     Bitrate(Result<(), CodecError>),
 }
 
@@ -143,6 +177,11 @@ pub struct HardwareEncoder {
     ready: Vec<EncodedFrame>,
     late_streak: u32,
     adapter: String,
+    /// The device of [`Self::on_device`], the textures it made for pictures
+    /// that are free again, and how many it made.
+    device: Option<Device>,
+    free_surfaces: Vec<Surface>,
+    surfaces: usize,
 }
 
 impl HardwareEncoder {
@@ -154,6 +193,26 @@ impl HardwareEncoder {
     /// An encoder on the adapter whose description contains `adapter`
     /// (ignoring case), or on the system's first adapter for `None`.
     pub fn new_on(config: EncoderConfig, adapter: Option<&str>) -> Result<Self, CodecError> {
+        Self::start(config, Target::Named(adapter.map(str::to_owned)))
+    }
+
+    /// An encoder on the graphics adapter of `device` that also takes its
+    /// pictures as textures of `device` ([`Self::surface`]). The device must
+    /// have been created with video support; it is made thread safe here.
+    pub fn on_device(config: EncoderConfig, device: &ID3D11Device) -> Result<Self, CodecError> {
+        // SAFETY: plain calls on a live device.
+        unsafe {
+            let multithread: ID3D11Multithread = device
+                .cast()
+                .map_err(|e| mf_error("the device can not be shared between threads", e))?;
+            let _ = multithread.SetMultithreadProtected(true);
+        }
+        let mut encoder = Self::start(config, Target::Device(Device(device.clone())))?;
+        encoder.device = Some(Device(device.clone()));
+        Ok(encoder)
+    }
+
+    fn start(config: EncoderConfig, target: Target) -> Result<Self, CodecError> {
         color::encoded_size(config.width, config.height)?;
         if config.fps == 0 || config.bitrate_bps == 0 {
             return Err("the encoder needs a frame rate and a bitrate".into());
@@ -163,10 +222,7 @@ impl HardwareEncoder {
         let forward = to_worker.clone();
         let worker = thread::Builder::new()
             .name("hardware-encoder".to_owned())
-            .spawn({
-                let adapter = adapter.map(str::to_owned);
-                move || worker_main(config, adapter, worker_inbox, forward, worker_outbox)
-            })
+            .spawn(move || worker_main(config, target, worker_inbox, forward, worker_outbox))
             .map_err(|e| CodecError(format!("the encoder thread did not start: {e}")))?;
         let encoder = Self {
             to_worker,
@@ -178,6 +234,9 @@ impl HardwareEncoder {
             ready: vec![],
             late_streak: 0,
             adapter: String::new(),
+            device: None,
+            free_surfaces: vec![],
+            surfaces: 0,
         };
         let mut encoder = encoder;
         match encoder.from_worker.recv_timeout(START_TIMEOUT) {
@@ -211,10 +270,14 @@ impl HardwareEncoder {
                 self.ready.push(frame);
                 Ok(wanted.is_some() && seq == wanted)
             }
-            FromWorker::Spare(buffer) => {
+            FromWorker::Spare(Payload::Memory(buffer)) => {
                 if self.spare.len() < MAX_QUEUED {
                     self.spare.push(buffer);
                 }
+                Ok(false)
+            }
+            FromWorker::Spare(Payload::Surface(surface)) => {
+                self.free_surfaces.push(surface);
                 Ok(false)
             }
             FromWorker::Failed(e) => Err(e),
@@ -240,12 +303,96 @@ impl Encoder for HardwareEncoder {
         let mut nv12 = self.spare.pop().unwrap_or_default();
         nv12.resize(color::nv12_len(width, height), 0);
         color::rgba_to_nv12(frame, &mut nv12)?;
+        self.submit(Payload::Memory(nv12), frame.timestamp_us, keyframe)
+    }
+
+    fn set_bitrate(&mut self, bitrate_bps: u32) -> Result<(), CodecError> {
+        self.change_bitrate(bitrate_bps)
+    }
+
+    fn describe(&self) -> String {
+        format!("hardware ({})", self.adapter)
+    }
+
+    fn is_hardware(&self) -> bool {
+        true
+    }
+}
+
+impl HardwareEncoder {
+    /// The size of the pictures, rounded down to even sides like the
+    /// stream's.
+    pub fn picture_size(&self) -> (u32, u32) {
+        color::encoded_size(self.config.width, self.config.height).unwrap_or((0, 0))
+    }
+
+    /// A texture of the encoder's device for the next picture: NV12 of
+    /// [`Self::picture_size`], usable as a render target. `None` while every
+    /// texture is still inside the encoder; the picture is then skipped.
+    /// Only for an encoder of [`Self::on_device`].
+    pub fn surface(&mut self) -> Result<Option<ID3D11Texture2D>, CodecError> {
+        while let Ok(message) = self.from_worker.try_recv() {
+            self.take(message, None)?;
+        }
+        if let Some(Surface(texture)) = self.free_surfaces.pop() {
+            return Ok(Some(texture));
+        }
+        if self.surfaces >= MAX_SURFACES {
+            return Ok(None);
+        }
+        let Some(Device(device)) = &self.device else {
+            return Err("this encoder takes pictures in memory".into());
+        };
+        let (width, height) = self.picture_size();
+        let desc = D3D11_TEXTURE2D_DESC {
+            Width: width,
+            Height: height,
+            MipLevels: 1,
+            ArraySize: 1,
+            Format: DXGI_FORMAT_NV12,
+            SampleDesc: DXGI_SAMPLE_DESC {
+                Count: 1,
+                Quality: 0,
+            },
+            Usage: D3D11_USAGE_DEFAULT,
+            BindFlags: (D3D11_BIND_RENDER_TARGET.0 | D3D11_BIND_SHADER_RESOURCE.0) as u32,
+            CPUAccessFlags: 0,
+            MiscFlags: 0,
+        };
+        let mut texture = None;
+        // SAFETY: a plain call on a live device with a complete description.
+        unsafe { device.CreateTexture2D(&desc, None, Some(&mut texture)) }
+            .map_err(|e| mf_error("no texture for the picture", e))?;
+        self.surfaces += 1;
+        texture
+            .map(Some)
+            .ok_or_else(|| "no texture for the picture".into())
+    }
+
+    /// Compresses the picture in `texture`, one of [`Self::surface`]'s,
+    /// which the caller has finished drawing (and flushed). The texture
+    /// comes back through [`Self::surface`] once the encoder is done with it.
+    pub fn encode_surface(
+        &mut self,
+        texture: ID3D11Texture2D,
+        timestamp_us: u64,
+        keyframe: bool,
+    ) -> Result<Vec<EncodedFrame>, CodecError> {
+        self.submit(Payload::Surface(Surface(texture)), timestamp_us, keyframe)
+    }
+
+    fn submit(
+        &mut self,
+        payload: Payload,
+        timestamp_us: u64,
+        keyframe: bool,
+    ) -> Result<Vec<EncodedFrame>, CodecError> {
         self.seq += 1;
         let seq = self.seq;
         self.to_worker
             .send(ToWorker::Frame(Pending {
-                nv12,
-                timestamp_us: frame.timestamp_us,
+                payload,
+                timestamp_us,
                 keyframe,
                 seq,
             }))
@@ -278,9 +425,14 @@ impl Encoder for HardwareEncoder {
         Ok(std::mem::take(&mut self.ready))
     }
 
-    fn set_bitrate(&mut self, bitrate_bps: u32) -> Result<(), CodecError> {
+    fn change_bitrate(&mut self, bitrate_bps: u32) -> Result<(), CodecError> {
         if bitrate_bps == 0 {
             return Err("a bitrate of zero".into());
+        }
+        // Only a change goes to the encoder: each request is a round trip to
+        // its thread and a reconfiguration inside it.
+        if bitrate_bps == self.config.bitrate_bps {
+            return Ok(());
         }
         self.to_worker
             .send(ToWorker::Bitrate(bitrate_bps))
@@ -301,14 +453,6 @@ impl Encoder for HardwareEncoder {
             }
         }
     }
-
-    fn describe(&self) -> String {
-        format!("hardware ({})", self.adapter)
-    }
-
-    fn is_hardware(&self) -> bool {
-        true
-    }
 }
 
 impl Drop for HardwareEncoder {
@@ -320,9 +464,17 @@ impl Drop for HardwareEncoder {
     }
 }
 
+/// Where the encoder runs.
+enum Target {
+    /// The adapter whose description contains the text, or the first one.
+    Named(Option<String>),
+    /// The adapter of this device, with pictures as its textures.
+    Device(Device),
+}
+
 fn worker_main(
     config: EncoderConfig,
-    adapter: Option<String>,
+    target: Target,
     inbox: Receiver<ToWorker>,
     forward: Sender<ToWorker>,
     outbox: Sender<FromWorker>,
@@ -344,8 +496,16 @@ fn worker_main(
         unsafe { CoUninitialize() };
         return;
     }
-    let opened = pick_adapter(adapter.as_deref())
-        .and_then(|adapter| Ok((Session::open(&config, adapter.luid, forward)?, adapter)));
+    let (adapter, device) = match target {
+        Target::Named(name) => (pick_adapter(name.as_deref()), None),
+        Target::Device(Device(device)) => (device_adapter(&device), Some(device)),
+    };
+    let opened = adapter.and_then(|adapter| {
+        Ok((
+            Session::open(&config, adapter.luid, device.as_ref(), forward)?,
+            adapter,
+        ))
+    });
     match opened {
         Ok((mut session, adapter)) => {
             let _ = outbox.send(FromWorker::Started(Ok(adapter.description)));
@@ -378,8 +538,11 @@ struct Session {
     parameter_sets: ParameterSets,
     need_input: u32,
     queue: VecDeque<Pending>,
-    /// Pictures inside the encoder: (sample time, picture number, timestamp).
-    inside: VecDeque<(i64, u64, u64)>,
+    /// Pictures inside the encoder: (sample time, picture number, timestamp,
+    /// the texture it is read from).
+    inside: VecDeque<(i64, u64, u64, Option<Surface>)>,
+    /// The device manager the encoder reads textures through.
+    _manager: Option<IMFDXGIDeviceManager>,
     last_time: i64,
     stopping: bool,
 }
@@ -420,6 +583,33 @@ fn adapters() -> Result<Vec<Adapter>, CodecError> {
         }
     }
     Ok(found)
+}
+
+/// The adapter a device was created on.
+fn device_adapter(device: &ID3D11Device) -> Result<Adapter, CodecError> {
+    // SAFETY: plain calls on a live device.
+    unsafe {
+        let dxgi: IDXGIDevice = device
+            .cast()
+            .map_err(|e| mf_error("the device's adapter", e))?;
+        let adapter = dxgi
+            .GetAdapter()
+            .map_err(|e| mf_error("the device's adapter", e))?;
+        let desc = adapter
+            .GetDesc()
+            .map_err(|e| mf_error("the device's adapter", e))?;
+        let end = desc
+            .Description
+            .iter()
+            .position(|&c| c == 0)
+            .unwrap_or(desc.Description.len());
+        Ok(Adapter {
+            luid: desc.AdapterLuid,
+            description: String::from_utf16_lossy(&desc.Description[..end])
+                .trim()
+                .to_owned(),
+        })
+    }
 }
 
 /// The adapter whose description contains `wanted` (ignoring case), or the
@@ -499,6 +689,7 @@ impl Session {
     fn open(
         config: &EncoderConfig,
         adapter: LUID,
+        device: Option<&ID3D11Device>,
         forward: Sender<ToWorker>,
     ) -> Result<Self, CodecError> {
         let encoders = hardware_encoders(adapter)?;
@@ -507,7 +698,7 @@ impl Session {
         }
         let mut reasons = vec![];
         for activate in encoders {
-            match Self::start(activate.clone(), config, forward.clone()) {
+            match Self::start(activate.clone(), config, device, forward.clone()) {
                 Ok(session) => return Ok(session),
                 Err(e) => {
                     // SAFETY: the object came from this activation and is not used again.
@@ -525,6 +716,7 @@ impl Session {
     fn start(
         activate: IMFActivate,
         config: &EncoderConfig,
+        device: Option<&ID3D11Device>,
         forward: Sender<ToWorker>,
     ) -> Result<Self, CodecError> {
         let (width, height) = color::encoded_size(config.width, config.height)?;
@@ -544,6 +736,28 @@ impl Session {
                 .SetUINT32(&MF_TRANSFORM_ASYNC_UNLOCK, 1)
                 .map_err(|e| mf_error("the encoder did not unlock", e))?;
             let _ = attributes.SetUINT32(&MF_LOW_LATENCY, 1);
+            // Pictures as textures: the encoder reads them through a device
+            // manager holding the device they were drawn with.
+            let manager = match device {
+                None => None,
+                Some(device) => {
+                    if attributes.GetUINT32(&MF_SA_D3D11_AWARE).unwrap_or(0) == 0 {
+                        return Err("the encoder does not take textures".into());
+                    }
+                    let mut token = 0u32;
+                    let mut manager = None;
+                    MFCreateDXGIDeviceManager(&mut token, &mut manager)
+                        .map_err(|e| mf_error("no device manager", e))?;
+                    let manager = manager.ok_or("no device manager")?;
+                    manager
+                        .ResetDevice(device, token)
+                        .map_err(|e| mf_error("the device manager refused the device", e))?;
+                    transform
+                        .ProcessMessage(MFT_MESSAGE_SET_D3D_MANAGER, manager.as_raw() as usize)
+                        .map_err(|e| mf_error("the encoder refused the device", e))?;
+                    Some(manager)
+                }
+            };
             let codec: ICodecAPI = transform
                 .cast()
                 .map_err(|e| mf_error("the encoder has no codec settings", e))?;
@@ -579,7 +793,7 @@ impl Session {
             let input = Self::input_type(config, width, height)?;
             transform
                 .SetInputType(0, &input, 0)
-                .map_err(|e| mf_error("the encoder refused NV12 pictures in memory", e))?;
+                .map_err(|e| mf_error("the encoder refused NV12 pictures", e))?;
 
             // Settings again now that the formats are known; the ones that
             // matter are checked.
@@ -609,6 +823,7 @@ impl Session {
                 need_input: 0,
                 queue: VecDeque::new(),
                 inside: VecDeque::new(),
+                _manager: manager,
                 last_time: -1,
                 stopping: false,
             };
@@ -691,7 +906,7 @@ impl Session {
                         // goes, its keyframe request moves to the next one.
                         if let Some(old) = self.queue.pop_front() {
                             pending.keyframe |= old.keyframe;
-                            let _ = outbox.send(FromWorker::Spare(old.nv12));
+                            let _ = outbox.send(FromWorker::Spare(old.payload));
                         }
                     }
                     self.queue.push_back(pending);
@@ -766,21 +981,37 @@ impl Session {
                 break;
             };
             self.need_input -= 1;
-            // SAFETY: calls on objects owned by the session; the buffer
-            // is locked for exactly the copy into it.
+            // SAFETY: calls on objects owned by the session; a memory
+            // buffer is locked for exactly the copy into it.
             unsafe {
-                let length = pending.nv12.len() as u32;
-                let buffer =
-                    MFCreateMemoryBuffer(length).map_err(|e| mf_error("no picture buffer", e))?;
-                let mut data = ptr::null_mut();
-                buffer
-                    .Lock(&mut data, None, None)
-                    .map_err(|e| mf_error("the picture buffer did not lock", e))?;
-                ptr::copy_nonoverlapping(pending.nv12.as_ptr(), data, pending.nv12.len());
-                buffer
-                    .Unlock()
-                    .and_then(|()| buffer.SetCurrentLength(length))
-                    .map_err(|e| mf_error("the picture buffer", e))?;
+                let buffer = match &pending.payload {
+                    Payload::Memory(nv12) => {
+                        let length = nv12.len() as u32;
+                        let buffer = MFCreateMemoryBuffer(length)
+                            .map_err(|e| mf_error("no picture buffer", e))?;
+                        let mut data = ptr::null_mut();
+                        buffer
+                            .Lock(&mut data, None, None)
+                            .map_err(|e| mf_error("the picture buffer did not lock", e))?;
+                        ptr::copy_nonoverlapping(nv12.as_ptr(), data, nv12.len());
+                        buffer
+                            .Unlock()
+                            .and_then(|()| buffer.SetCurrentLength(length))
+                            .map_err(|e| mf_error("the picture buffer", e))?;
+                        buffer
+                    }
+                    Payload::Surface(Surface(texture)) => {
+                        let buffer =
+                            MFCreateDXGISurfaceBuffer(&ID3D11Texture2D::IID, texture, 0, false)
+                                .map_err(|e| mf_error("no buffer for the texture", e))?;
+                        if let Ok(planes) = buffer.cast::<IMF2DBuffer>()
+                            && let Ok(length) = planes.GetContiguousLength()
+                        {
+                            let _ = buffer.SetCurrentLength(length);
+                        }
+                        buffer
+                    }
+                };
                 let sample = MFCreateSample().map_err(|e| mf_error("no sample", e))?;
                 let time = (pending.timestamp_us as i64)
                     .saturating_mul(10)
@@ -801,10 +1032,21 @@ impl Session {
                 self.transform
                     .ProcessInput(0, &sample, 0)
                     .map_err(|e| mf_error("the encoder refused the picture", e))?;
-                self.inside
-                    .push_back((time, pending.seq, pending.timestamp_us));
+                match pending.payload {
+                    Payload::Memory(nv12) => {
+                        self.inside
+                            .push_back((time, pending.seq, pending.timestamp_us, None));
+                        let _ = outbox.send(FromWorker::Spare(Payload::Memory(nv12)));
+                    }
+                    // A texture is read until its picture comes out.
+                    Payload::Surface(surface) => self.inside.push_back((
+                        time,
+                        pending.seq,
+                        pending.timestamp_us,
+                        Some(surface),
+                    )),
+                }
             }
-            let _ = outbox.send(FromWorker::Spare(pending.nv12));
         }
         Ok(())
     }
@@ -882,11 +1124,13 @@ impl Session {
             // dropped), or the oldest one inside when it gave no time.
             let mut seq = None;
             let mut timestamp_us = (time.max(0) / 10) as u64;
-            while let Some(&(t, s, stamp)) = self.inside.front() {
+            while let Some(&(t, s, stamp, _)) = self.inside.front() {
                 if time >= 0 && t > time {
                     break;
                 }
-                self.inside.pop_front();
+                if let Some((_, _, _, Some(surface))) = self.inside.pop_front() {
+                    let _ = outbox.send(FromWorker::Spare(Payload::Surface(surface)));
+                }
                 if time < 0 || t == time {
                     seq = Some(s);
                     timestamp_us = stamp;

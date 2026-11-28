@@ -8,6 +8,7 @@ use super::{
     encode::{self, Controls, OpenEncoder, Report},
     engine::EngineLink,
     inject::{self, Contacts},
+    sound,
     source::{self, Latest},
 };
 use remote_core::{
@@ -391,7 +392,9 @@ async fn connect(shared: Shared, stream: TcpStream, peer: SocketAddr) {
         Some(loss) => socket.with_loss(loss),
         None => socket,
     };
-    let Ok((mut session, offer)) = Session::offer(socket.local_addr(), Instant::now()) else {
+    let audio = shared.lock().unwrap().options.audio;
+    let Ok((mut session, offer)) = Session::offer_with(socket.local_addr(), Instant::now(), audio)
+    else {
         return connection.close().await;
     };
     let offer = Signal::new(SignalBody::Offer(Sdp { sdp: offer }));
@@ -495,6 +498,9 @@ impl Media {
         let (commands, commands_rx) = mpsc::unbounded_channel();
         let (events_tx, mut events) = mpsc::unbounded_channel();
         let media = session.spawn(socket, commands_rx, events_tx).ok();
+        if self.options.audio {
+            sound::start(self.engine.clone(), commands.clone());
+        }
         // Pictures.
         let natural = Arc::new(Mutex::new(None::<[u32; 2]>));
         {
@@ -627,7 +633,9 @@ impl Media {
                                 self.status.lock().unwrap().stats.rtt_ms = Some(rtt.as_secs_f32() * 1000.0);
                             }
                         }
-                        SessionEvent::Connected | SessionEvent::Video(_) => {}
+                        SessionEvent::Connected
+                        | SessionEvent::Video(_)
+                        | SessionEvent::Audio { .. } => {}
                     }
                 }
                 order = control.recv() => match order {

@@ -3,7 +3,7 @@
 
 use super::{
     AudioNotice,
-    engine_rpc::{authorized, credentials},
+    engine_rpc::{AudioFormat, AudioPacket, authorized, credentials},
 };
 use crate::{
     audio_output::{
@@ -24,26 +24,6 @@ use std::{
 use tonic::{
     client::Grpc, codec::ProstCodec, codegen::http::uri::PathAndQuery, transport::Endpoint,
 };
-
-#[derive(Clone, PartialEq, Message)]
-struct AudioFormat {
-    #[prost(uint64, tag = "1")]
-    sampling_rate: u64,
-    /// Mono = 0, Stereo = 1.
-    #[prost(int32, tag = "2")]
-    channels: i32,
-    /// AUD_FMT_U8 = 0, AUD_FMT_S16 = 1.
-    #[prost(int32, tag = "3")]
-    format: i32,
-}
-
-#[derive(Clone, PartialEq, Message)]
-struct AudioPacket {
-    #[prost(uint64, tag = "2")]
-    timestamp: u64,
-    #[prost(bytes = "vec", tag = "3")]
-    audio: Vec<u8>,
-}
 
 fn request() -> AudioFormat {
     AudioFormat {

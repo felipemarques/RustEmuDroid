@@ -91,6 +91,29 @@ pub(crate) struct Keyboard {
     #[prost(string, tag = "4")]
     pub(crate) key: String,
 }
+/// What `streamAudio` is asked for.
+#[derive(Clone, PartialEq, Message)]
+pub(crate) struct AudioFormat {
+    #[prost(uint64, tag = "1")]
+    pub(crate) sampling_rate: u64,
+    /// Mono = 0, Stereo = 1.
+    #[prost(int32, tag = "2")]
+    pub(crate) channels: i32,
+    /// AUD_FMT_U8 = 0, AUD_FMT_S16 = 1.
+    #[prost(int32, tag = "3")]
+    pub(crate) format: i32,
+}
+
+/// Sound from `streamAudio`: interleaved samples as asked for, and the
+/// host's Unix microseconds when the packet was full.
+#[derive(Clone, PartialEq, Message)]
+pub(crate) struct AudioPacket {
+    #[prost(uint64, tag = "2")]
+    pub(crate) timestamp: u64,
+    #[prost(bytes = "vec", tag = "3")]
+    pub(crate) audio: Vec<u8>,
+}
+
 /// `KeyboardEvent` with only its text: the engine types it as is.
 #[derive(Clone, PartialEq, Message)]
 pub(crate) struct KeyboardText {

@@ -104,6 +104,12 @@ pub enum Command {
         rtp_time: u64,
         captured: Instant,
     },
+    /// Host: one compressed sound packet of the audio track, `rtp_time` in
+    /// its 48 kHz clock. Ignored when the session has no audio track.
+    Audio {
+        data: Vec<u8>,
+        rtp_time: u64,
+    },
     /// A message on the data channel; held until the channel opens.
     Data(Vec<u8>),
     /// Client: ask the host for a keyframe.
@@ -130,6 +136,11 @@ pub enum SessionEvent {
     /// The data channel is open; data sent from now on is delivered.
     ChannelOpen,
     Video(VideoFrame),
+    /// Client: one sound packet; `contiguous` is false after a lost one.
+    Audio {
+        data: Vec<u8>,
+        contiguous: bool,
+    },
     Data(Vec<u8>),
     /// Host: the client lost a picture.
     KeyframeRequested,
@@ -252,6 +263,7 @@ pub struct Session {
     rtc: Rtc,
     role: Role,
     mid: Option<Mid>,
+    audio_mid: Option<Mid>,
     channel: Option<ChannelId>,
     pending: Option<SdpPendingOffer>,
 }
@@ -261,6 +273,7 @@ fn rtc(role: Role, now: Instant) -> Rtc {
         .set_crypto_provider(Arc::new(str0m::crypto::from_feature_flags()))
         .clear_codecs()
         .enable_h264(true)
+        .enable_opus(true, false)
         .set_stats_interval(Some(Duration::from_secs(1)));
     match role {
         Role::Host => config
@@ -277,6 +290,15 @@ fn candidate(local: SocketAddr) -> Result<Candidate, SessionError> {
 impl Session {
     /// Host: a session on the socket bound at `local`, and its offer.
     pub fn offer(local: SocketAddr, now: Instant) -> Result<(Self, String), SessionError> {
+        Self::offer_with(local, now, false)
+    }
+
+    /// Host: like [`Session::offer`], with an audio track when `audio`.
+    pub fn offer_with(
+        local: SocketAddr,
+        now: Instant,
+        audio: bool,
+    ) -> Result<(Self, String), SessionError> {
         let mut rtc = rtc(Role::Host, now);
         rtc.add_local_candidate(candidate(local)?);
         rtc.bwe().set_bitrate(
@@ -285,6 +307,8 @@ impl Session {
         );
         let mut change = rtc.sdp_api();
         let mid = change.add_media(MediaKind::Video, Direction::SendOnly, None, None, None);
+        let audio_mid = audio
+            .then(|| change.add_media(MediaKind::Audio, Direction::SendOnly, None, None, None));
         let channel = change.add_channel(CHANNEL.into());
         let (offer, pending) = change
             .apply()
@@ -294,6 +318,7 @@ impl Session {
                 rtc,
                 role: Role::Host,
                 mid: Some(mid),
+                audio_mid,
                 channel: Some(channel),
                 pending: Some(pending),
             },
@@ -329,6 +354,7 @@ impl Session {
                 rtc,
                 role: Role::Client,
                 mid: None,
+                audio_mid: None,
                 channel: None,
                 pending: None,
             },
@@ -469,6 +495,24 @@ impl Session {
                         let _ = writer.write(pt, captured, MediaTime::from_90khz(rtp_time), data);
                     }
                 }
+                Some(Command::Audio { data, rtp_time }) => {
+                    let Some(mid) = self.audio_mid.filter(|_| state.connected) else {
+                        continue;
+                    };
+                    let opus = self
+                        .rtc
+                        .codec_config()
+                        .find(|p| p.spec().codec == Codec::Opus)
+                        .map(|p| p.pt());
+                    if let (Some(pt), Some(writer)) = (opus, self.rtc.writer(mid)) {
+                        let _ = writer.write(
+                            pt,
+                            Instant::now(),
+                            MediaTime::new(rtp_time, str0m::media::Frequency::FORTY_EIGHT_KHZ),
+                            data,
+                        );
+                    }
+                }
                 Some(Command::RequestKeyframe) => {
                     if let Some(mut writer) = self.mid.and_then(|mid| self.rtc.writer(mid))
                         && writer.is_request_keyframe_possible(KeyframeRequestKind::Pli)
@@ -524,8 +568,11 @@ impl Session {
                             return Ok(None);
                         }
                         Event::MediaAdded(added) => {
-                            if self.role == Role::Client && added.kind == MediaKind::Video {
-                                self.mid = Some(added.mid);
+                            if self.role == Role::Client {
+                                match added.kind {
+                                    MediaKind::Video => self.mid = Some(added.mid),
+                                    MediaKind::Audio => self.audio_mid = Some(added.mid),
+                                }
                             }
                             continue;
                         }
@@ -544,6 +591,12 @@ impl Session {
                         Event::ChannelBufferedAmountLow(_) => {
                             state.retry_at = None;
                             continue;
+                        }
+                        Event::MediaData(media) if Some(media.mid) == self.audio_mid => {
+                            SessionEvent::Audio {
+                                data: media.data.to_vec(),
+                                contiguous: media.contiguous,
+                            }
                         }
                         Event::MediaData(media) => {
                             if !media.contiguous
@@ -610,11 +663,15 @@ mod tests {
     }
 
     async fn pair() -> Pair {
+        pair_with(false).await
+    }
+
+    async fn pair_with(audio: bool) -> Pair {
         let host_socket = Socket::bind(loopback()).unwrap();
         let client_socket = Socket::bind(loopback()).unwrap();
         let loss = host_socket.loss();
         let now = Instant::now();
-        let (mut host, offer) = Session::offer(host_socket.local_addr(), now).unwrap();
+        let (mut host, offer) = Session::offer_with(host_socket.local_addr(), now, audio).unwrap();
         let (client, answer) = Session::answer(client_socket.local_addr(), &offer, now).unwrap();
         host.accept_answer(&answer).unwrap();
         let (host_tx, host_rx) = mpsc::unbounded_channel();
@@ -713,6 +770,35 @@ mod tests {
             matches!(e, SessionEvent::Closed).then_some(())
         })
         .await;
+    }
+
+    #[tokio::test]
+    async fn sound_packets_reach_the_client_in_order() {
+        let mut p = pair_with(true).await;
+        until(&mut p.host_events, |e| {
+            matches!(e, SessionEvent::Connected).then_some(())
+        })
+        .await;
+        for n in 0..30u64 {
+            p.host
+                .send(Command::Audio {
+                    data: vec![n as u8 | 0x80; 120],
+                    rtp_time: n * 480,
+                })
+                .unwrap();
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        let mut got = vec![];
+        tokio::time::timeout(Duration::from_secs(10), async {
+            while got.len() < 30 {
+                if let Some(SessionEvent::Audio { data, .. }) = p.client_events.recv().await {
+                    got.push(data[0] & 0x7f);
+                }
+            }
+        })
+        .await
+        .expect("timed out");
+        assert_eq!(got, (0..30).collect::<Vec<u8>>());
     }
 
     #[tokio::test]

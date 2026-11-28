@@ -368,6 +368,8 @@ async fn run(
     let mut ping = tokio::time::interval(Duration::from_millis(250));
     let mut report = tokio::time::interval(Duration::from_secs(1));
     let mut next_ping = 0u64;
+    let mut player: Option<super::sound::Player> = None;
+    let mut player_failed = false;
     let mut media_ended = false;
     let outcome = loop {
         tokio::select! {
@@ -394,6 +396,15 @@ async fn run(
                         shared.lock().unwrap().bits.add(Instant::now(), frame.data.len() as u64 * 8);
                         if frames.send(Incoming { data: frame.data, contiguous: frame.contiguous }).is_err() {
                             break Err("the decoder stopped".into());
+                        }
+                    }
+                    SessionEvent::Audio { data, contiguous } => {
+                        if player.is_none() && !player_failed {
+                            player = super::sound::Player::start().ok();
+                            player_failed = player.is_none();
+                        }
+                        if let Some(player) = &mut player {
+                            player.play(&data, contiguous);
                         }
                     }
                     SessionEvent::Data(bytes) => {
