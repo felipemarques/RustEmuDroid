@@ -245,7 +245,27 @@ On Windows, `RUSTEMUDROID_PANEL` overrides **Settings → Graphics → Android p
 
 ### Latest benchmark
 
-**SuperTuxKart 1.5 in uncapped Vulkan on the RTX 5070 Ti · November 28, 2026 · the v0.26.0 release candidate, built from the release branch before publication.** In one session that alternated the players, RustEmuDroid measured more than BlueStacks, Kemu and LDPlayer 14 in this replay on this PC, both at a 1600 × 900 panel and with the window maximised.
+**SuperTuxKart 1.5 in uncapped Vulkan on the RTX 4070 Ti SUPER · November 28, 2026, evening · the published v0.27.3 client.** In one session that alternated the players on the RTX 4070 Ti SUPER, RustEmuDroid was level with BlueStacks at a 1600 × 900 panel, behind it with both windows maximised, and ahead of Kemu and LDPlayer 14. The lead measured the same morning on the RTX 5070 Ti does not carry over to this card.
+
+| Player | Window not maximised | Window maximised |
+|---|---:|---:|
+| **RustEmuDroid v0.27.3**, the engine's surface in the panel | 384.6 FPS (5 boots, 10 laps) | 370.4 FPS (3 boots, 6 laps)\* |
+| BlueStacks 5 Pie64 · Android 9 | 390.9 FPS (2 boots) | 390.1 FPS (2 boots) |
+| Kemu 0.7.1 · Android 16 | 377.5 FPS (2 boots) | 370.3 FPS (2 boots) |
+| LDPlayer 14 · Android 14 | 306.8 FPS (2 boots) | 311.0 FPS (2 boots) |
+| RustEmuDroid v0.27.3, frames copied | 377.4 FPS (2 boots) | not run |
+
+\* A fourth maximised boot measured 493.9 and 515.1 while Windows' desktop compositor did no GPU work on that card; the likely reading is that Windows showed the engine's surface without composing it. It is reported separately as an observation, not as the result. With it, the maximised mean is 403.9.
+
+All players ran the game's built-in Black Forest replay at High with Vulkan and game VSync off (Mailbox, uncapped), at 1600 × 900 in Android (90 Hz; LDPlayer sets 240 Hz), on the Windows test PC (Ryzen 9 8945HS; GeForce RTX 4070 Ti SUPER, connected directly over PCIe and driving the primary monitor), with the Windows Best performance power mode. FPS comes from the game's own frame report. The players took turns between 18:43 and 20:36, in two sessions (the second replaced one LDPlayer boot that refused to start), with two timed laps per boot after a warm-up lap and no other test work running. Other programs used 0.80–1.38 host core during the sampled laps. Each player was put on the RTX 4070 Ti SUPER and checked there in its own logs and in Windows' GPU counters: RustEmuDroid through its graphics card preference, Kemu through its operator, and BlueStacks and LDPlayer through their per-app Windows graphics preference, set to "Let Windows decide" for the session and restored afterwards.
+
+At 1600 × 900 RustEmuDroid measured 1.6% less than BlueStacks, with overlapping laps (371.0–405.1 against 365.8–406.7), 1.9% more than Kemu and 25.4% more than LDPlayer 14. Maximised it measured 5.1% less than BlueStacks, level with Kemu (370.4 against 370.3) and 19.1% more than LDPlayer 14. Its copied-frames path measured 377.4, 1.9% under the panel, with overlapping laps. **The limits:** one game and one replay on one PC, with two boots per condition for the other players. On the RTX 5070 Ti the same morning, the v0.26.0 candidate measured 443.7 against BlueStacks' 364.9; why the client measures less on this card while BlueStacks measures more was not established.
+
+The Rust window was the published v0.27.3 executable (SHA-256 `74d1ebab…69dd`), started by a lab harness on a disposable Android 17 Google Play profile with the engine's environment set; v0.28.0 was not timed. The performance engine is built from the published source kit and is not part of the download; the default engine was not measured. BlueStacks ran the debuggable variant of the game package, the others the same base package. All four BlueStacks steps completed their laps and then ended with exit status 1 while closing the player, as in the earlier series. [Full record: per-lap values, each player's card, window sizes, host load, identities and what failed](benchmarks/stk-1.5/windows-rtx4070-child-window-panel-peers.md)
+
+### Previous benchmark
+
+**SuperTuxKart 1.5 in uncapped Vulkan on the RTX 5070 Ti · November 28, 2026, morning · the v0.26.0 release candidate, built from the release branch before publication.** In one session that alternated the players, RustEmuDroid measured more than BlueStacks, Kemu and LDPlayer 14 in this replay on this PC, both at a 1600 × 900 panel and with the window maximised.
 
 | Player | Window not maximised | Window maximised |
 |---|---:|---:|

@@ -245,7 +245,27 @@ No Windows, `RUSTEMUDROID_PANEL` substitui **Configurações → Gráficos → I
 
 ### Benchmark mais recente
 
-**SuperTuxKart 1.5 em Vulkan sem limite na RTX 5070 Ti · 28 de novembro de 2026 · a versão candidata da v0.26.0, compilada a partir do branch da versão antes da publicação.** Em uma sessão que alternou os emuladores, o RustEmuDroid marcou mais do que o BlueStacks, o Kemu e o LDPlayer 14 neste replay e neste PC, tanto com um painel de 1600 × 900 quanto com a janela maximizada.
+**SuperTuxKart 1.5 em Vulkan sem limite na RTX 4070 Ti SUPER · 28 de novembro de 2026, à noite · o cliente v0.27.3 publicado.** Em uma sessão que alternou os emuladores na RTX 4070 Ti SUPER, o RustEmuDroid empatou com o BlueStacks com um painel de 1600 × 900, ficou atrás dele com as duas janelas maximizadas e ficou à frente do Kemu e do LDPlayer 14. A vantagem medida na mesma manhã na RTX 5070 Ti não se repete nesta placa.
+
+| Emulador | Janela não maximizada | Janela maximizada |
+|---|---:|---:|
+| **RustEmuDroid v0.27.3**, a superfície do motor no painel | 384,6 FPS (5 boots, 10 voltas) | 370,4 FPS (3 boots, 6 voltas)\* |
+| BlueStacks 5 Pie64 · Android 9 | 390,9 FPS (2 boots) | 390,1 FPS (2 boots) |
+| Kemu 0.7.1 · Android 16 | 377,5 FPS (2 boots) | 370,3 FPS (2 boots) |
+| LDPlayer 14 · Android 14 | 306,8 FPS (2 boots) | 311,0 FPS (2 boots) |
+| RustEmuDroid v0.27.3, quadros copiados | 377,4 FPS (2 boots) | não rodou |
+
+\* Um quarto boot maximizado marcou 493,9 e 515,1 enquanto o compositor da área de trabalho do Windows não fez nenhum trabalho de GPU nessa placa; a leitura provável é que o Windows mostrou a superfície do motor sem compô-la. Ele aparece à parte, como observação, e não como resultado. Com ele, a média maximizada é 403,9.
+
+Todos rodaram o replay automático Black Forest do jogo em qualidade alta, com Vulkan e o VSync do jogo desligado (Mailbox, sem limite), a 1600 × 900 no Android (90 Hz; o LDPlayer usa 240 Hz), no PC de testes com Windows (Ryzen 9 8945HS; GeForce RTX 4070 Ti SUPER, conectada direto por PCIe e ligada ao monitor principal), no modo de energia Melhor desempenho do Windows. O FPS vem do relatório de quadros do próprio jogo. Os emuladores se alternaram das 18h43 às 20h36, em duas sessões (a segunda repôs um boot do LDPlayer que se recusou a iniciar), com duas voltas medidas por boot depois de uma volta de aquecimento e nenhum outro teste rodando. Outros programas usaram 0,80–1,38 núcleo do computador durante as voltas amostradas. Cada emulador foi colocado na RTX 4070 Ti SUPER e conferido nela pelos próprios logs e pelos contadores de GPU do Windows: o RustEmuDroid pela preferência de placa de vídeo dele, o Kemu pelo operador, e o BlueStacks e o LDPlayer pela preferência gráfica do Windows de cada aplicativo, posta em "Deixar o Windows decidir" durante a sessão e restaurada depois.
+
+Em 1600 × 900, o RustEmuDroid marcou 1,6% a menos do que o BlueStacks, com voltas que se sobrepõem (371,0–405,1 contra 365,8–406,7), 1,9% a mais do que o Kemu e 25,4% a mais do que o LDPlayer 14. Maximizado, marcou 5,1% a menos do que o BlueStacks, empatou com o Kemu (370,4 contra 370,3) e marcou 19,1% a mais do que o LDPlayer 14. O caminho de quadros copiados marcou 377,4, 1,9% abaixo do painel, com voltas que se sobrepõem. **Os limites:** um jogo e um replay em um único PC, com dois boots por condição para os outros emuladores. Na RTX 5070 Ti, na mesma manhã, a versão candidata da v0.26.0 marcou 443,7 contra 364,9 do BlueStacks; não se descobriu por que o cliente marca menos nesta placa enquanto o BlueStacks marca mais.
+
+A janela Rust era o executável publicado da v0.27.3 (SHA-256 `74d1ebab…69dd`), iniciado por um roteiro de laboratório em um perfil Android 17 Google Play descartável, com o ambiente do motor definido; a v0.28.0 não foi medida. O motor de desempenho é compilado a partir do kit de fontes publicado e não faz parte do download; o motor padrão não foi medido. O BlueStacks rodou a variante depurável do pacote do jogo, e os outros o mesmo pacote base. As quatro etapas do BlueStacks completaram as voltas e depois terminaram com código de saída 1 ao fechar o player, como nas séries anteriores. [Registro completo, em inglês: valores por volta, a placa de cada emulador, tamanhos de janela, carga do computador, identidades e o que falhou](benchmarks/stk-1.5/windows-rtx4070-child-window-panel-peers.md)
+
+### Benchmark anterior
+
+**SuperTuxKart 1.5 em Vulkan sem limite na RTX 5070 Ti · 28 de novembro de 2026, de manhã · a versão candidata da v0.26.0, compilada a partir do branch da versão antes da publicação.** Em uma sessão que alternou os emuladores, o RustEmuDroid marcou mais do que o BlueStacks, o Kemu e o LDPlayer 14 neste replay e neste PC, tanto com um painel de 1600 × 900 quanto com a janela maximizada.
 
 | Emulador | Janela não maximizada | Janela maximizada |
 |---|---:|---:|
