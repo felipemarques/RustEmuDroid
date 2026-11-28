@@ -587,7 +587,8 @@ mod tests {
         assert!(legacy.hardware.audio_output.is_empty());
         assert!(legacy.hardware.audio_output_name.is_empty());
         // The system default writes nothing, so that client reads the file back
-        // unchanged but for the panel choice of v0.26.0, which is always written.
+        // unchanged but for the panel choice of v0.26.0, which is always
+        // written (remote play settings at their defaults are not).
         let mut expected = older.clone();
         expected["panel"] = serde_json::json!("automatic");
         assert_eq!(serde_json::to_value(&legacy).unwrap(), expected);
