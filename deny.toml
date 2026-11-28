@@ -36,6 +36,7 @@ exceptions = [
     # RustEmuDroid itself and the crates of its workspace.
     { crate = "rustemudroid", allow = ["AGPL-3.0-only"] },
     { crate = "remote-core", allow = ["AGPL-3.0-only"] },
+    { crate = "remote-codec", allow = ["AGPL-3.0-only"] },
     # The fonts embedded in the desktop UI keep their own font licenses, which
     # allow them to be bundled with any software as long as the license texts
     # travel with them.
