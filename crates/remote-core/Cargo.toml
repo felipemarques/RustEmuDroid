@@ -10,8 +10,22 @@ description = "Remote play for RustEmuDroid: protocol, identity, pairing, signal
 # The DTLS and SRTP code of the media session is built from source with the
 # crate (no system library), on every platform the clients run on.
 str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+prost = "0.13"
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
+tokio = { version = "1", features = ["rt", "net", "time", "sync", "macros", "io-util"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+rcgen = { version = "0.14", default-features = false, features = ["ring"] }
+sha2 = "0.10"
+base64 = "0.22"
+getrandom = "0.3"
+socket2 = "0.6"
 
 # Windows x86-64 without an assembler installed uses the assembly objects that
 # ship with the crypto library's sources.
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["rt-multi-thread"] }
