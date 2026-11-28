@@ -105,7 +105,7 @@ Ajustes muestra una opción solo para los ajustes que el motor incluye. Tras el 
 
 En el mismo grupo, **Modo de energía de máximo rendimiento de Windows mientras Android esté abierto** activa el modo de energía Máximo rendimiento de Windows mientras Android está abierto y restaura el anterior al cerrarlo. Funciona con cualquier motor, viene desactivada y no se usa con batería. [Medición más reciente con este motor](#benchmark-más-reciente) · [Series anteriores y límites, en inglés](docs/performance-history.md#performance-engine-in-uncapped-mailbox)
 
-![Ajustes de idioma, perfil, renderizado, GPU y cámara](docs/screenshots/es-es/settings.png)
+![Ajustes de perfil, idioma, renderizado, tarjeta gráfica Vulkan e imagen de Android en el panel](docs/screenshots/es-es/settings.png)
 
 ## Utilizar los controles de escritorio
 

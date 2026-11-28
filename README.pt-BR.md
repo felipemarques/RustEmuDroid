@@ -103,7 +103,7 @@ As Configurações mostram uma opção apenas para os ajustes que o motor lista.
 
 No mesmo grupo, **Modo de energia de melhor desempenho do Windows enquanto o Android estiver aberto** ativa o modo de energia Melhor desempenho do Windows enquanto o Android está aberto e restaura o anterior ao fechar. Funciona com qualquer motor, vem desligado e não é usado na bateria. [Medição mais recente com este motor](#benchmark-mais-recente) · [Séries anteriores e limites](docs/performance-history.pt-BR.md#motor-de-desempenho-em-mailbox-sem-limite)
 
-![Configurações dos perfis, da renderização, da placa Vulkan e da webcam](docs/screenshots/pt-br/settings.png)
+![Configurações do perfil, do idioma, da renderização, da placa Vulkan e da imagem do Android no painel](docs/screenshots/pt-br/settings.png)
 
 ## Usar os controles
 

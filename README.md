@@ -103,7 +103,7 @@ Settings shows a switch only for the options the engine lists. After startup, **
 
 In the same group, **Windows best performance power mode while Android runs** turns on the Windows Best performance power mode while Android is open and restores the previous mode when it closes. It works with any engine, is off by default and is not used on battery power. [Latest measurement with this engine](#latest-benchmark) · [Earlier series and limits](docs/performance-history.md#performance-engine-in-uncapped-mailbox)
 
-![Settings with profile selection, rendering mode, Vulkan adapter and webcam](docs/screenshots/en-us/settings.png)
+![Settings with profile selection, language, rendering mode, Vulkan adapter and the Android picture in the panel](docs/screenshots/en-us/settings.png)
 
 ## Use the desktop controls
 
