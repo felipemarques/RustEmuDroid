@@ -62,6 +62,16 @@ pub(crate) fn private_addresses() -> Vec<IpAddr> {
         .collect();
     addresses.sort();
     addresses.dedup();
+    // The address of the interface the system routes the rest of the world
+    // through comes first: the pairing link carries it, and virtual
+    // adapters of local virtual machines are not the home network. Asking
+    // for the route of a documentation address sends nothing.
+    if let Ok(primary) = remote_core::session::local_address_towards("192.0.2.1:9".parse().unwrap())
+        && let Some(index) = addresses.iter().position(|ip| *ip == primary.ip())
+    {
+        let primary = addresses.remove(index);
+        addresses.insert(0, primary);
+    }
     addresses
 }
 
@@ -484,7 +494,7 @@ impl Media {
     ) -> Ending {
         let (commands, commands_rx) = mpsc::unbounded_channel();
         let (events_tx, mut events) = mpsc::unbounded_channel();
-        let media = tokio::spawn(session.run(socket, commands_rx, events_tx));
+        let media = session.spawn(socket, commands_rx, events_tx).ok();
         // Pictures.
         let natural = Arc::new(Mutex::new(None::<[u32; 2]>));
         {
@@ -499,7 +509,21 @@ impl Media {
         let mut rate = RateControl::new(self.options.limits, Instant::now());
         let mut target = rate.target();
         let (size, size_rx) = watch::channel(source::request_box(target.height, None));
-        let source = tokio::spawn(source::run(self.engine.clone(), size_rx, latest.clone()));
+        // Frames arrive on a thread of their own: copying them never holds
+        // back the session's packets.
+        {
+            let (engine, latest) = (self.engine.clone(), latest.clone());
+            let _ = std::thread::Builder::new()
+                .name("remote frames".into())
+                .spawn(move || {
+                    let runtime = tokio::runtime::Builder::new_current_thread()
+                        .enable_all()
+                        .build();
+                    if let Ok(runtime) = runtime {
+                        let _ = runtime.block_on(source::run(engine, size_rx, latest));
+                    }
+                });
+        }
         let controls = Arc::new(Controls {
             bitrate_bps: AtomicU32::new(target.bitrate_bps),
             fps: AtomicU32::new(target.fps),
@@ -669,9 +693,16 @@ impl Media {
         drop(input);
         let _ = tokio::time::timeout(Duration::from_secs(2), injector).await;
         latest.close();
-        source.abort();
+        // Ends the frame thread.
+        drop(size);
         let _ = commands.send(Command::Close);
-        let _ = tokio::time::timeout(Duration::from_secs(2), media).await;
+        if let Some(media) = media {
+            let _ = tokio::time::timeout(
+                Duration::from_secs(2),
+                tokio::task::spawn_blocking(move || media.join()),
+            )
+            .await;
+        }
         if let Some(encoder) = encoder {
             let _ = tokio::task::spawn_blocking(move || encoder.join()).await;
         }

@@ -345,7 +345,9 @@ async fn run(
         .map_err(|e| e.to_string())?;
     let (session_commands, session_rx) = mpsc::unbounded_channel();
     let (events_tx, mut events) = mpsc::unbounded_channel();
-    let media = tokio::spawn(session.run(socket, session_rx, events_tx));
+    let media = session
+        .spawn(socket, session_rx, events_tx)
+        .map_err(|e| e.to_string())?;
     // Decoding, in order, on a thread of its own.
     let (frames, frames_rx) = std_mpsc::channel::<Incoming>();
     let decoder = {
@@ -501,7 +503,11 @@ async fn run(
         .await;
     connection.close().await;
     let _ = session_commands.send(Command::Close);
-    let _ = tokio::time::timeout(Duration::from_secs(2), media).await;
+    let _ = tokio::time::timeout(
+        Duration::from_secs(2),
+        tokio::task::spawn_blocking(move || media.join()),
+    )
+    .await;
     drop(frames);
     let _ = tokio::task::spawn_blocking(move || decoder.join()).await;
     outcome

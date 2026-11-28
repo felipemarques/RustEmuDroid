@@ -33,6 +33,34 @@ pub const DESIRED_BPS: u64 = 20_000_000;
 pub const SILENCE_LIMIT: Duration = Duration::from_secs(10);
 /// Socket buffers big enough for a keyframe burst.
 const SOCKET_BUFFER: usize = 4 << 20;
+/// While a session runs, the system's timers tick every millisecond instead
+/// of their default (about 16 ms on Windows): the pacer sends the packets of
+/// a frame spread over a few milliseconds, and coarse timers would hold each
+/// step back by a whole tick.
+struct FineTimers;
+
+impl FineTimers {
+    fn start() -> Self {
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeBeginPeriod(1);
+        }
+        Self
+    }
+}
+
+impl Drop for FineTimers {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        unsafe {
+            windows_sys::Win32::Media::timeEndPeriod(1);
+        }
+    }
+}
+
+/// A wait shorter than this is not slept but yielded: no timer is that fine.
+const SHORTEST_SLEEP: Duration = Duration::from_micros(500);
+
 /// After the data channel refused a message, the next try waits this long.
 const CHANNEL_RETRY: Duration = Duration::from_millis(5);
 
@@ -129,9 +157,12 @@ impl Loss {
     }
 }
 
-/// The session's UDP socket.
+/// The session's UDP socket. It joins the async runtime that runs the
+/// session ([`Session::run`]), which may be another than the one it was
+/// bound in.
 pub struct Socket {
-    udp: UdpSocket,
+    bound: Option<std::net::UdpSocket>,
+    udp: Option<UdpSocket>,
     local: SocketAddr,
     loss: Loss,
     random: u64,
@@ -146,10 +177,11 @@ impl Socket {
         let _ = socket.set_recv_buffer_size(SOCKET_BUFFER);
         socket.set_nonblocking(true)?;
         socket.bind(&address.into())?;
-        let udp = UdpSocket::from_std(socket.into())?;
-        let local = udp.local_addr()?;
+        let bound: std::net::UdpSocket = socket.into();
+        let local = bound.local_addr()?;
         Ok(Self {
-            udp,
+            bound: Some(bound),
+            udp: None,
             local,
             loss: Loss::default(),
             random: 0x9e37_79b9_7f4a_7c15 ^ local.port() as u64,
@@ -188,7 +220,9 @@ impl Socket {
             return;
         }
         // A full buffer drops the datagram, as the network would.
-        let _ = self.udp.try_send_to(contents, destination);
+        if let Some(udp) = &self.udp {
+            let _ = udp.try_send_to(contents, destination);
+        }
     }
 }
 
@@ -312,6 +346,10 @@ impl Session {
         mut commands: mpsc::UnboundedReceiver<Command>,
         events: mpsc::UnboundedSender<SessionEvent>,
     ) -> Result<(), SessionError> {
+        let _timers = FineTimers::start();
+        if let Some(bound) = socket.bound.take() {
+            socket.udp = Some(UdpSocket::from_std(bound)?);
+        }
         let mut buffer = vec![0u8; 2048];
         let mut state = RunState {
             queued: VecDeque::new(),
@@ -353,7 +391,7 @@ impl Session {
                 .saturating_duration_since(Instant::now())
                 .min(Duration::from_millis(500));
             let command = tokio::select! {
-                received = socket.udp.recv_from(&mut buffer) => {
+                received = socket.udp.as_ref().unwrap().recv_from(&mut buffer) => {
                     // A port that is not listening (yet) answers with an
                     // error on some systems; that is no reason to stop.
                     let Ok((n, source)) = received else { continue };
@@ -374,7 +412,13 @@ impl Session {
                     continue;
                 }
                 command = commands.recv() => command,
-                () = tokio::time::sleep(wait) => {
+                () = async {
+                    if wait < SHORTEST_SLEEP {
+                        tokio::task::yield_now().await;
+                    } else {
+                        tokio::time::sleep(wait).await;
+                    }
+                } => {
                     self.rtc.handle_input(Input::Timeout(Instant::now()))?;
                     continue;
                 }
@@ -436,6 +480,24 @@ impl Session {
         };
         let _ = events.send(SessionEvent::Closed);
         result
+    }
+
+    /// Runs the session on a thread of its own with its own runtime, so that
+    /// its packets and timers never wait behind other work.
+    pub fn spawn(
+        self,
+        socket: Socket,
+        commands: mpsc::UnboundedReceiver<Command>,
+        events: mpsc::UnboundedSender<SessionEvent>,
+    ) -> io::Result<std::thread::JoinHandle<Result<(), SessionError>>> {
+        std::thread::Builder::new()
+            .name("remote media".into())
+            .spawn(move || {
+                tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()?
+                    .block_on(self.run(socket, commands, events))
+            })
     }
 
     /// Hands out everything the session has to say; `None` once it is over.

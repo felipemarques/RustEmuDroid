@@ -24,6 +24,10 @@ socket2 = "0.6"
 
 # Windows x86-64 without an assembler installed uses the assembly objects that
 # ship with the crypto library's sources.
+# Fine timers for the pacing of the media session.
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Media"] }
+
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
 
