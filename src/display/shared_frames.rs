@@ -1042,18 +1042,24 @@ mod tests {
                 // frame complete before and at most the last one begun after.
                 let (floor, ceiling) = (before / 2, after.div_ceil(2));
                 assert!(floor >= newest);
-                let mut values = pixels.chunks_exact(4).map(|pixel| {
+                // A copy is not atomic per pixel: the bytes of one pixel may
+                // come from different frames. Every colour byte must still be
+                // the matching byte of a frame the region held meanwhile.
+                let allowed: [Vec<u8>; 3] = std::array::from_fn(|channel| {
+                    (floor..=ceiling)
+                        .map(|frame| frame.to_le_bytes()[channel])
+                        .collect()
+                });
+                for pixel in pixels.chunks_exact(4) {
                     assert_eq!(pixel[3], 255, "an alpha the emulator never wrote");
-                    u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0])
-                });
-                let first = values.next().unwrap();
-                let (low, high) = values.fold((first, first), |(low, high), value| {
-                    (low.min(value), high.max(value))
-                });
-                assert!(
-                    floor <= low && high <= ceiling,
-                    "colours of frames {low}..={high} in a copy made between frames {floor} and {ceiling}"
-                );
+                    for channel in 0..3 {
+                        assert!(
+                            allowed[channel].contains(&pixel[channel]),
+                            "colour byte {} of channel {channel} matches no frame in a copy made between frames {floor} and {ceiling}",
+                            pixel[channel]
+                        );
+                    }
+                }
                 assert!(frames.written());
                 assert!(
                     frames.unwritten() < UNWRITTEN_FRAMES,
