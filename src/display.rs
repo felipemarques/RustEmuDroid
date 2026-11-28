@@ -3,6 +3,8 @@
 mod adaptive_video;
 #[cfg(windows)]
 mod audio;
+#[cfg(test)]
+pub(crate) use adaptive_video::fake_engine;
 #[cfg(all(test, windows))]
 mod dwm_input_lab;
 pub(crate) mod engine_rpc;
@@ -1383,7 +1385,7 @@ fn drawn_over(ctx: &egui::Context, hole: Rect) -> Vec<egui::epaint::ClippedShape
     })
 }
 
-fn key_name(k: Key) -> Option<String> {
+pub(crate) fn key_name(k: Key) -> Option<String> {
     let key = match k {
         Key::Escape => "GoBack",
         Key::ArrowUp => "ArrowUp",

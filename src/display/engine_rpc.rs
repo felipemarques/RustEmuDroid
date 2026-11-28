@@ -55,6 +55,19 @@ pub(crate) struct Frame {
     #[prost(bytes = "bytes", tag = "4")]
     pub(crate) pixels: prost::bytes::Bytes,
 }
+/// A frame with the engine's numbering: `seq` counts its messages and
+/// `timestamp_us` is the host's Unix time in microseconds when it sent it.
+#[derive(Clone, PartialEq, Message)]
+pub(crate) struct StampedFrame {
+    #[prost(message, optional, tag = "1")]
+    pub(crate) format: Option<Format>,
+    #[prost(bytes = "bytes", tag = "4")]
+    pub(crate) pixels: prost::bytes::Bytes,
+    #[prost(uint32, tag = "5")]
+    pub(crate) seq: u32,
+    #[prost(uint64, tag = "6")]
+    pub(crate) timestamp_us: u64,
+}
 #[derive(Clone, PartialEq, Message)]
 pub(crate) struct Touch {
     #[prost(int32, tag = "1")]
@@ -78,11 +91,23 @@ pub(crate) struct Keyboard {
     #[prost(string, tag = "4")]
     pub(crate) key: String,
 }
+/// `KeyboardEvent` with only its text: the engine types it as is.
+#[derive(Clone, PartialEq, Message)]
+pub(crate) struct KeyboardText {
+    #[prost(string, tag = "5")]
+    pub(crate) text: String,
+}
 #[derive(Clone, PartialEq, Message)]
 pub(crate) struct Empty {}
 
-pub(crate) fn credentials(console: u16, rpc: u16, avd: &Path) -> Option<MetadataValue<Ascii>> {
-    let roots = if cfg!(windows) {
+/// The console and control ports of the engine that runs `avd`, from the
+/// files running engines leave next to their credentials.
+pub(crate) fn running(avd: &Path) -> Option<(u16, u16)> {
+    running_entries(avd).next()
+}
+
+fn running_roots(avd: &Path) -> Option<Vec<PathBuf>> {
+    Some(if cfg!(windows) {
         vec![PathBuf::from(std::env::var_os("LOCALAPPDATA")?).join("Temp")]
     } else {
         let mut roots = vec![avd.parent()?.parent()?.join("home")];
@@ -95,7 +120,37 @@ pub(crate) fn credentials(console: u16, rpc: u16, avd: &Path) -> Option<Metadata
             }
         }
         roots
-    };
+    })
+}
+
+fn running_entries(avd: &Path) -> impl Iterator<Item = (u16, u16)> + '_ {
+    running_roots(avd)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|r| fs::read_dir(r.join("avd/running")).ok())
+        .flatten()
+        .flatten()
+        .filter(|entry| entry.path().extension().and_then(|e| e.to_str()) == Some("ini"))
+        .filter_map(|entry| fs::read_to_string(entry.path()).ok())
+        .filter_map(move |data| {
+            let value = |k: &str| {
+                data.lines()
+                    .filter_map(|l| l.split_once('='))
+                    .find(|(name, _)| name.trim() == k)
+                    .map(|(_, v)| v.trim().to_owned())
+            };
+            if value("avd.dir").as_deref().map(Path::new) != Some(avd) {
+                return None;
+            }
+            Some((
+                value("port.serial")?.parse().ok()?,
+                value("grpc.port")?.parse().ok()?,
+            ))
+        })
+}
+
+pub(crate) fn credentials(console: u16, rpc: u16, avd: &Path) -> Option<MetadataValue<Ascii>> {
+    let roots = running_roots(avd)?;
     for entry in roots
         .iter()
         .filter_map(|r| fs::read_dir(r.join("avd/running")).ok())

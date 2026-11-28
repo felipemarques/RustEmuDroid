@@ -12,6 +12,8 @@ mod engine_parking;
 mod game_profiles;
 mod launcher_prefs;
 mod locale;
+#[cfg(feature = "ui")]
+mod remote;
 mod runtime_install;
 #[cfg(feature = "ui")]
 mod surface_fps;

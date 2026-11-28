@@ -1,7 +1,7 @@
 //! Window-sized transport for the primary Android Emulator display.
 
 #[cfg(test)]
-pub(super) mod fake_engine;
+pub(crate) mod fake_engine;
 mod shared;
 
 use super::{

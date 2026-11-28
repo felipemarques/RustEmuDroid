@@ -117,7 +117,7 @@ pub enum SessionEvent {
 
 /// Packets the socket drops on purpose, for tests: a share of the outgoing
 /// datagrams, in thousandths.
-#[derive(Clone, Default)]
+#[derive(Clone, Debug, Default)]
 pub struct Loss(Arc<AtomicU32>);
 
 impl Loss {
@@ -163,6 +163,12 @@ impl Socket {
     /// The handle that makes this socket drop outgoing packets.
     pub fn loss(&self) -> Loss {
         self.loss.clone()
+    }
+
+    /// Drops outgoing packets as `loss` says.
+    pub fn with_loss(mut self, loss: Loss) -> Self {
+        self.loss = loss;
+        self
     }
 
     fn dropped(&mut self) -> bool {

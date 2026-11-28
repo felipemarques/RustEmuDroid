@@ -34,7 +34,7 @@
 //! not allocated. Its writes are one plain copy from the first byte to the
 //! last; the engine's come out of a GPU readback.
 #![allow(clippy::result_large_err)]
-use crate::display::engine_rpc::{Format, Frame, Rotation, Transport};
+use crate::display::engine_rpc::{Empty, Format, Frame, Keyboard, Rotation, TouchEvent, Transport};
 use crate::display::shared_frames::MMAP;
 use hyper_util::rt::TokioIo;
 use std::{
@@ -62,7 +62,7 @@ use tonic::{
         Service, http,
         tokio_stream::wrappers::{ReceiverStream, TcpListenerStream},
     },
-    server::{NamedService, ServerStreamingService},
+    server::{NamedService, ServerStreamingService, UnaryService},
     transport::{Channel, Endpoint, Server},
 };
 
@@ -75,6 +75,47 @@ const RETRY: Duration = Duration::from_millis(5);
 pub(crate) fn picture(value: u32, bytes: usize) -> Vec<u8> {
     let [red, green, blue, _] = value.to_le_bytes();
     [red, green, blue, 255].repeat(bytes / 4)
+}
+
+/// Bars of a frame number across the picture.
+pub(crate) const BARCODE_BITS: u32 = 16;
+
+/// A frame whose number is written in [`BARCODE_BITS`] vertical bars across
+/// the picture, the most significant bit on the left: white for 1, black
+/// for 0. Coarse enough to survive lossy video compression.
+pub(crate) fn barcode(value: u32, [width, height]: [u32; 2]) -> Vec<u8> {
+    let mut pixels = Vec::with_capacity((width * height * 4) as usize);
+    for _ in 0..height {
+        for x in 0..width {
+            let bar = (x * BARCODE_BITS / width.max(1)).min(BARCODE_BITS - 1);
+            let bit = (value >> (BARCODE_BITS - 1 - bar)) & 1;
+            let level = if bit == 1 { 255 } else { 0 };
+            pixels.extend([level, level, level, 255]);
+        }
+    }
+    pixels
+}
+
+/// The number [`barcode`] wrote, read from the middle row of an RGBA
+/// picture; `None` when a bar is neither clearly white nor clearly black.
+pub(crate) fn read_barcode(rgba: &[u8], width: u32, height: u32) -> Option<u32> {
+    if rgba.len() != (width * height * 4) as usize || width < BARCODE_BITS {
+        return None;
+    }
+    let row = (height / 2) as usize * width as usize * 4;
+    let mut value = 0;
+    for bar in 0..BARCODE_BITS {
+        let x = ((2 * bar + 1) * width / (2 * BARCODE_BITS)) as usize;
+        let pixel = &rgba[row + x * 4..row + x * 4 + 3];
+        let level = pixel.iter().map(|&c| c as u32).sum::<u32>() / 3;
+        let bit = match level {
+            0..=80 => 0,
+            176..=255 => 1,
+            _ => return None,
+        };
+        value = (value << 1) | bit;
+    }
+    Some(value)
 }
 
 /// What is left of a frame when its alpha was never written: the zeros of
@@ -308,6 +349,12 @@ struct State {
     silent_shared: bool,
     /// The screen goes off when the next shared-memory stream begins.
     dark_at_shared: bool,
+    /// Frames show their number as a barcode, and scaled frames keep the
+    /// screen's shape, as the engine's do.
+    barcodes: bool,
+    /// What `sendTouch` and `sendKey` received.
+    touches: Vec<TouchEvent>,
+    keys: Vec<Keyboard>,
 }
 
 pub(crate) struct FakeEngine {
@@ -522,9 +569,29 @@ impl FakeEngine {
         self.state.lock().unwrap().announced
     }
 
+    /// Frames carry their number as a barcode from now on (see [`barcode`]).
+    pub fn draw_barcodes(&self) {
+        self.state.lock().unwrap().barcodes = true;
+    }
+
+    /// The touch events `sendTouch` received so far.
+    pub fn touches(&self) -> Vec<TouchEvent> {
+        self.state.lock().unwrap().touches.clone()
+    }
+
+    /// The key events `sendKey` received so far.
+    pub fn keys(&self) -> Vec<Keyboard> {
+        self.state.lock().unwrap().keys.clone()
+    }
+
     /// Starts the engine in its own thread and returns a client connected to
     /// it, for the runtime this is called in.
     pub async fn serve(self: &Arc<Self>) -> Grpc<Channel> {
+        Grpc::new(self.serve_channel().await)
+    }
+
+    /// Like [`FakeEngine::serve`], the channel itself.
+    pub async fn serve_channel(self: &Arc<Self>) -> Channel {
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
         listener.set_nonblocking(true).unwrap();
         let address = listener.local_addr().unwrap();
@@ -557,7 +624,7 @@ impl FakeEngine {
             })
             .await
             .unwrap();
-        Grpc::new(channel)
+        channel
     }
 
     /// Ends the engine's thread. Every region the engine had open is closed
@@ -773,6 +840,15 @@ impl FakeEngine {
         }
         let [width, height] = if request.width == 0 || request.height == 0 {
             native
+        } else if state.barcodes {
+            // Fits the box and keeps the shape, never larger than the screen.
+            let scale = (request.width as f64 / native[0] as f64)
+                .min(request.height as f64 / native[1] as f64)
+                .min(1.0);
+            [
+                ((native[0] as f64 * scale) as u32).max(1),
+                ((native[1] as f64 * scale) as u32).max(1),
+            ]
         } else {
             [request.width.min(native[0]), request.height.min(native[1])]
         };
@@ -791,7 +867,11 @@ impl FakeEngine {
             .as_ref()
             .filter(|transport| transport.channel == MMAP && !state.ignore_transport)
             .map(|transport| transport.handle.clone());
-        let mut pixels = picture(value, bytes);
+        let mut pixels = if state.barcodes {
+            barcode(value, [width, height])
+        } else {
+            picture(value, bytes)
+        };
         let Some(handle) = handle else {
             if state.colours_only {
                 without_alpha(&mut pixels);
@@ -919,11 +999,74 @@ impl Service<http::Request<BoxBody>> for Controller {
     fn call(&mut self, request: http::Request<BoxBody>) -> Self::Future {
         let engine = self.0.clone();
         Box::pin(async move {
-            // Every call is taken as streamScreenshot, the only one the video
-            // worker makes.
-            let mut grpc = tonic::server::Grpc::new(ProstCodec::<Frame, Format>::default());
-            Ok(grpc.server_streaming(Screens(engine), request).await)
+            let method = request
+                .uri()
+                .path()
+                .rsplit('/')
+                .next()
+                .unwrap_or_default()
+                .to_owned();
+            Ok(match method.as_str() {
+                "sendTouch" => {
+                    let mut grpc =
+                        tonic::server::Grpc::new(ProstCodec::<Empty, TouchEvent>::default());
+                    grpc.unary(Touches(engine), request).await
+                }
+                "sendKey" => {
+                    let mut grpc =
+                        tonic::server::Grpc::new(ProstCodec::<Empty, Keyboard>::default());
+                    grpc.unary(Keys(engine), request).await
+                }
+                "getScreenshot" => {
+                    let mut grpc = tonic::server::Grpc::new(ProstCodec::<Frame, Format>::default());
+                    grpc.unary(Screenshot(engine), request).await
+                }
+                // Every other call is taken as streamScreenshot, the only one
+                // the video worker makes.
+                _ => {
+                    let mut grpc = tonic::server::Grpc::new(ProstCodec::<Frame, Format>::default());
+                    grpc.server_streaming(Screens(engine), request).await
+                }
+            })
         })
+    }
+}
+
+struct Touches(Arc<FakeEngine>);
+
+impl UnaryService<TouchEvent> for Touches {
+    type Response = Empty;
+    type Future = std::future::Ready<Result<tonic::Response<Empty>, Status>>;
+
+    fn call(&mut self, request: tonic::Request<TouchEvent>) -> Self::Future {
+        let touch = request.into_inner();
+        self.0.state.lock().unwrap().touches.push(touch);
+        std::future::ready(Ok(tonic::Response::new(Empty {})))
+    }
+}
+
+struct Keys(Arc<FakeEngine>);
+
+impl UnaryService<Keyboard> for Keys {
+    type Response = Empty;
+    type Future = std::future::Ready<Result<tonic::Response<Empty>, Status>>;
+
+    fn call(&mut self, request: tonic::Request<Keyboard>) -> Self::Future {
+        let key = request.into_inner();
+        self.0.state.lock().unwrap().keys.push(key);
+        std::future::ready(Ok(tonic::Response::new(Empty {})))
+    }
+}
+
+struct Screenshot(Arc<FakeEngine>);
+
+impl UnaryService<Format> for Screenshot {
+    type Response = Frame;
+    type Future = std::future::Ready<Result<tonic::Response<Frame>, Status>>;
+
+    fn call(&mut self, request: tonic::Request<Format>) -> Self::Future {
+        let reply = self.0.screenshot(&request.into_inner());
+        std::future::ready(reply.map(tonic::Response::new))
     }
 }
 

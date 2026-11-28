@@ -503,7 +503,7 @@ impl Mapping {
         self.captures_input(key.name())
     }
 
-    pub(super) fn captures_input(&self, input: &str) -> bool {
+    pub(crate) fn captures_input(&self, input: &str) -> bool {
         self.layout().is_some_and(|layout| {
             layout.buttons.contains_key(input)
                 || (layout.stick.is_some() && direction(input).is_some())
