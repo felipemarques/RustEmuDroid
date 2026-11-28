@@ -4,6 +4,12 @@
 
 Last updated 2026-11-28. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
+### Handoff · 2026-11-28, black engine surface in the panel, v0.27.2
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| The engine's surface stayed black in the panel since the test PC's monitors were rearranged (v0.27.2) | Branch `fix/child-panel-black` from `fix/panel-liveness` (`d1aae28`): the fix commit (`src/display/engine_window/child.rs`: the surface is sized by the engine inside the engine's window before it is taken, later sizes go through a round trip (given back, sized, taken again; the panel is black about a second), a surface the engine sized while held is sized again, at most 3 times per panel size; `keeper.rs` no longer resizes the engine's window while the surface is held) and the delivering commit (0.27.2, [notes](docs/releases/v0.27.2.md), READMEs). Cause, reproduced with the stock engine and with a small test program without the engine: the graphics driver draws the engine's picture with the card that has no monitor since the change (the engine log names it before and after); a surface drawn by such a card that changes size while it is a child of another program's window stops reaching the screen for good, without an error, and a resize inside its own window brings it back. The panel used to resize the surface right after taking it. | Not run on a PC whose drawing card has a monitor (the round trip only adds a moment of black there). Frame rate in this arrangement: 384 FPS at 1600×900 with the surface, 377 with copied frames, both below the morning's 437–444 (before the monitors were rearranged); the gap was not split further (notes' table). Lab tools on the test PC: `C:/radev/claude-lab/child-black/` (`tools/repro.cpp`, `tools/variants.py`, `harness/alone.py`, `harness/eng.py`, `harness/live.py`, `harness/bench2.sh`; `results/`, `logs/`). |
+
 ### Handoff · 2026-11-28, content check of the engine's surface in the panel, v0.27.1
 
 | Work item | State | Where to continue |
