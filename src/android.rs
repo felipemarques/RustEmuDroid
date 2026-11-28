@@ -1,7 +1,7 @@
-mod amd_linux;
 mod cached_runtime;
 mod engine_faults;
 mod engine_folder;
+mod gpu_memory_linux;
 mod performance;
 mod power;
 mod refresh;
@@ -20,10 +20,10 @@ pub(crate) fn recover_power_overlay() {
         eprintln!("power overlay: {error}");
     }
 }
-/// `doctor`: what a Linux computer with AMD graphics should know, when its
-/// card and kernel can freeze Android in some games.
-pub(crate) fn amd_linux_advice(locale: Locale) -> Option<String> {
-    amd_linux::doctor_advice(locale)
+/// `doctor`: what a Linux computer should know when its graphics card and
+/// kernel can freeze Android in some games.
+pub(crate) fn gpu_memory_linux_advice(locale: Locale) -> Option<String> {
+    gpu_memory_linux::doctor_advice(locale)
 }
 #[cfg(feature = "ui")]
 pub use performance::PerformanceOptions;
@@ -50,14 +50,14 @@ use crate::{Engine, Gpu, Result, audio_output, locale::Locale};
 
 const AVD: &str = "RustEmuDroid";
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
-const KEMU_EMULATOR: &str = "qemu/windows-x86_64/qemu-system-x86_64.exe";
-const KEMU_IMAGE: &str = "system-img";
+const STANDALONE_EMULATOR: &str = "qemu/windows-x86_64/qemu-system-x86_64.exe";
+const STANDALONE_IMAGE: &str = "system-img";
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum RuntimeKind {
     Sdk,
     Portable,
-    Kemu,
+    Standalone,
 }
 
 pub struct Sdk {
@@ -86,7 +86,7 @@ impl Sdk {
             configured,
             portable,
             default_sdk_path(),
-            cfg!(windows).then(kemu_install_root).flatten(),
+            cfg!(windows).then(standalone_install_root).flatten(),
             managed,
             locale,
         )
@@ -96,7 +96,7 @@ impl Sdk {
         configured: Option<PathBuf>,
         portable: Option<PathBuf>,
         default: Option<PathBuf>,
-        kemu: Option<PathBuf>,
+        standalone: Option<PathBuf>,
         managed: Option<PathBuf>,
         locale: Locale,
     ) -> Result<Self> {
@@ -126,10 +126,10 @@ impl Sdk {
             Some(Err(error)) => Some(error),
             None => None,
         };
-        if let Some(root) = kemu
-            && (root.join(KEMU_EMULATOR).is_file() || root.join("Kemu.exe").is_file())
+        if let Some(root) = standalone
+            && (root.join(STANDALONE_EMULATOR).is_file() || root.join("Kemu.exe").is_file())
         {
-            match Self::from_root(root, RuntimeKind::Kemu, locale) {
+            match Self::from_root(root, RuntimeKind::Standalone, locale) {
                 Ok(runtime) => return Ok(runtime),
                 Err(error) => detail = Some(error),
             }
@@ -159,9 +159,9 @@ impl Sdk {
 
     fn from_root(root: PathBuf, kind: RuntimeKind, locale: Locale) -> Result<Self> {
         let root = absolute(root)?;
-        let (emulator, adb) = if kind == RuntimeKind::Kemu {
+        let (emulator, adb) = if kind == RuntimeKind::Standalone {
             (
-                root.join(KEMU_EMULATOR),
+                root.join(STANDALONE_EMULATOR),
                 root.join("platform-tools/adb.exe"),
             )
         } else {
@@ -185,15 +185,15 @@ impl Sdk {
                 .into());
             }
         }
-        if kind == RuntimeKind::Kemu {
-            let image = root.join(KEMU_IMAGE);
+        if kind == RuntimeKind::Standalone {
+            let image = root.join(STANDALONE_IMAGE);
             SystemImage::from_dir_localized(image.clone(), locale)?;
-            if !is_kemu_image(&image) {
+            if !is_standalone_image(&image) {
                 return Err(locale
                     .pick(
-                        "A pasta system-img não identifica uma imagem do Kemu.",
-                        "The system-img directory does not identify a Kemu image.",
-                        "La carpeta system-img no identifica una imagen de Kemu.",
+                        "A pasta system-img não identifica uma imagem da instalação independente do motor.",
+                        "The system-img directory does not identify an image of the standalone engine installation.",
+                        "La carpeta system-img no identifica una imagen de la instalación independiente del motor.",
                     )
                     .into());
             }
@@ -207,8 +207,8 @@ impl Sdk {
         })
     }
 
-    pub fn is_standalone_kemu(&self) -> bool {
-        self.kind == RuntimeKind::Kemu
+    pub fn is_standalone(&self) -> bool {
+        self.kind == RuntimeKind::Standalone
     }
 
     pub fn is_portable(&self) -> bool {
@@ -220,7 +220,7 @@ impl Sdk {
     }
 
     fn require_sdk(&self) -> Result<()> {
-        if self.is_standalone_kemu() {
+        if self.is_standalone() {
             return Err(self
                 .locale
                 .pick(
@@ -234,13 +234,13 @@ impl Sdk {
     }
 
     pub fn require_matching_image(&self, image: &Path) -> Result<()> {
-        if self.is_standalone_kemu() && !matching_kemu_image(&self.root, image) {
+        if self.is_standalone() && !matching_standalone_image(&self.root, image) {
             return Err(self
                 .locale
                 .pick(
-                    "Sem o Android SDK, use a imagem system-img da instalação do Kemu.",
-                    "With only Kemu installed, use that installation's system-img image.",
-                    "Si solo está instalado Kemu, usa la imagen system-img de esa instalación.",
+                    "Sem o Android SDK, use a imagem system-img da instalação independente do motor.",
+                    "With only the standalone engine installation, use that installation's system-img image.",
+                    "Si solo está la instalación independiente del motor, usa la imagen system-img de esa instalación.",
                 )
                 .into());
         }
@@ -259,23 +259,23 @@ impl Sdk {
         system: &Path,
         engine: Engine,
         gpu: Gpu,
-        installed_kemu: Option<PathBuf>,
+        installed_standalone: Option<PathBuf>,
     ) -> Result<Option<PathBuf>> {
         self.validate_boot_mode(engine, gpu)?;
-        if self.is_standalone_kemu() {
+        if self.is_standalone() {
             self.require_matching_image(system)?;
             return Ok(Some(self.root.clone()));
         }
-        Ok(installed_kemu.filter(|root| {
+        Ok(installed_standalone.filter(|root| {
             engine == Engine::Auto
                 && matches!(gpu, Gpu::Host | Gpu::Auto)
-                && matching_kemu_image(root, system)
+                && matching_standalone_image(root, system)
         }))
     }
 
     pub fn check_acceleration(&self) -> Result<()> {
         #[cfg(windows)]
-        if self.is_standalone_kemu() {
+        if self.is_standalone() {
             check_whpx(self.locale)?;
             println!(
                 "{}",
@@ -356,9 +356,9 @@ fn check_whpx(locale: Locale) -> Result<()> {
     if !available {
         return Err(locale
             .pick(
-                "O hipervisor Windows (WHPX) não está disponível para o Kemu.",
-                "The Windows hypervisor (WHPX) is unavailable for Kemu.",
-                "El hipervisor de Windows (WHPX) no está disponible para Kemu.",
+                "O hipervisor Windows (WHPX) não está disponível para a instalação independente do motor.",
+                "The Windows hypervisor (WHPX) is unavailable for the standalone engine installation.",
+                "El hipervisor de Windows (WHPX) no está disponible para la instalación independiente del motor.",
             )
             .into());
     }
@@ -385,7 +385,7 @@ pub(crate) fn default_sdk_path() -> Option<PathBuf> {
     }
 }
 
-pub fn kemu_install_root() -> Option<PathBuf> {
+pub fn standalone_install_root() -> Option<PathBuf> {
     env::var_os("RUSTEMUDROID_KEMU_ROOT")
         .map(PathBuf::from)
         .or_else(|| env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Kemu")))
@@ -462,8 +462,8 @@ impl Profile {
 
     fn ensure_writable_location(&self) -> Result<()> {
         if cfg!(windows)
-            && let Some(root) = kemu_install_root()
-            && root.join(KEMU_EMULATOR).is_file()
+            && let Some(root) = standalone_install_root()
+            && root.join(STANDALONE_EMULATOR).is_file()
             && [
                 self.root.clone(),
                 self.root.join("vm-session.lock"),
@@ -477,9 +477,9 @@ impl Profile {
             return Err(self
                 .locale
                 .pick(
-                    "Escolha um diretório de dados fora da instalação do Kemu.",
-                    "Choose a data directory outside the Kemu installation.",
-                    "Elige un directorio de datos fuera de la instalación de Kemu.",
+                    "Escolha um diretório de dados fora da instalação independente do motor.",
+                    "Choose a data directory outside the standalone engine installation.",
+                    "Elige un directorio de datos fuera de la instalación independiente del motor.",
                 )
                 .into());
         }
@@ -520,8 +520,8 @@ pub struct SystemImage {
 
 impl SystemImage {
     pub fn preferred(sdk: &Sdk) -> Result<Self> {
-        if sdk.is_standalone_kemu() {
-            return Self::from_dir_localized(sdk.root.join(KEMU_IMAGE), sdk.locale);
+        if sdk.is_standalone() {
+            return Self::from_dir_localized(sdk.root.join(STANDALONE_IMAGE), sdk.locale);
         }
         for package in [
             "system-images;android-37.0;google_apis_playstore;x86_64",
@@ -750,7 +750,7 @@ pub struct Hardware {
     /// Índice da webcam do computador para webcam-front ou webcam-back.
     #[arg(long, default_value_t = 0)]
     pub webcam_index: u8,
-    /// Usar tradução ARM leve na imagem Kemu com Berberis (compatibilidade com PUBG).
+    /// Usar tradução ARM leve com Berberis na imagem da instalação independente do motor (compatibilidade com jogos ARM).
     #[arg(long, default_value_t = false)]
     #[cfg_attr(feature = "ui", serde(default))]
     pub arm_lite: bool,
@@ -804,7 +804,7 @@ impl Hardware {
 pub struct BootOptions {
     pub gpu: Gpu,
     pub hardware: Hardware,
-    pub amd_uma_vulkan: bool,
+    pub uma_vulkan: bool,
     pub vulkan_cache_runtime: Option<PathBuf>,
     /// Takes precedence over `vulkan_cache_runtime`. Falls back to the normal
     /// engine when its manifest or hashes do not match.
@@ -983,17 +983,17 @@ impl std::fmt::Display for BootEvent {
     }
 }
 
-pub(crate) fn is_kemu_image(system_dir: &Path) -> bool {
+pub(crate) fn is_standalone_image(system_dir: &Path) -> bool {
     fs::read_to_string(system_dir.join("build.prop")).is_ok_and(|props| {
         property(&props, "ro.system.build.fingerprint").is_some_and(|v| v.starts_with("Kemu/"))
     })
 }
 
-pub(crate) fn amd_uma_adapter(gpu: Gpu, adapter: &str) -> bool {
+pub(crate) fn uma_vulkan_adapter(gpu: Gpu, adapter: &str) -> bool {
     matches!(gpu, Gpu::Host | Gpu::Auto) && adapter == "AMD Radeon 780M Graphics"
 }
 
-pub(crate) fn amd_uma_sdk_image(sdk: &Sdk, image: &Path) -> bool {
+pub(crate) fn uma_vulkan_sdk_image(sdk: &Sdk, image: &Path) -> bool {
     let expected = sdk
         .root
         .join("system-images/android-37.0/google_apis_playstore/x86_64");
@@ -1004,12 +1004,12 @@ pub(crate) fn amd_uma_sdk_image(sdk: &Sdk, image: &Path) -> bool {
             property(&meta, "SystemImage.TagId") == Some("google_apis_playstore")
                 && property(&meta, "SystemImage.Abi") == Some("x86_64")
         })
-        && !is_kemu_image(image)
+        && !is_standalone_image(image)
         && fs::read_to_string(sdk.root.join("emulator/lib/advancedFeatures.ini"))
             .is_ok_and(|meta| property(&meta, "VulkanAllocateDeviceMemoryOnly").is_some())
 }
 
-fn amd_uma_vulkan_applies(
+fn uma_vulkan_applies(
     enabled: bool,
     windows_sdk: bool,
     gpu: Gpu,
@@ -1017,16 +1017,16 @@ fn amd_uma_vulkan_applies(
     sdk: &Sdk,
     image: &Path,
 ) -> bool {
-    enabled && windows_sdk && amd_uma_adapter(gpu, adapter) && amd_uma_sdk_image(sdk, image)
+    enabled && windows_sdk && uma_vulkan_adapter(gpu, adapter) && uma_vulkan_sdk_image(sdk, image)
 }
 
 /// The SDK launch's emulator features as ONE `-feature` argument with a
-/// comma-separated list (as on the Kemu path), or nothing.
+/// comma-separated list (as on the standalone engine path), or nothing.
 ///
 /// `all_vulkan_memory` turns off the emulator's `VulkanAllocateDeviceMemoryOnly`,
 /// so Android also sees the Vulkan memory types outside the card's own memory:
-/// the Radeon 780M option on Windows and the "all types" mode for AMD cards on
-/// Linux (see `amd_linux`).
+/// the integrated GPU option on Windows and the "all types" mode on Linux
+/// (see `gpu_memory_linux`).
 fn feature_args(
     compat_egl: bool,
     plan: Option<&performance::Plan>,
@@ -1050,7 +1050,7 @@ fn feature_args(
     }
 }
 
-fn should_configure_pubg_angle(boot_log: &Path, linux: bool) -> bool {
+fn should_configure_guest_angle(boot_log: &Path, linux: bool) -> bool {
     !linux
         || !fs::read(boot_log)
             .is_ok_and(|log| selected_vulkan_is_cpu(&String::from_utf8_lossy(&log)))
@@ -1115,10 +1115,10 @@ fn apply_audio_plan(command: &mut Command, plan: &audio_output::Plan) {
     }
 }
 
-fn matching_kemu_image(root: &Path, system: &Path) -> bool {
-    root.join(KEMU_EMULATOR).is_file()
-        && same_directory(&root.join(KEMU_IMAGE), system)
-        && is_kemu_image(system)
+fn matching_standalone_image(root: &Path, system: &Path) -> bool {
+    root.join(STANDALONE_EMULATOR).is_file()
+        && same_directory(&root.join(STANDALONE_IMAGE), system)
+        && is_standalone_image(system)
 }
 
 pub fn boot(
@@ -1131,7 +1131,7 @@ pub fn boot(
     let BootOptions {
         gpu,
         hardware,
-        amd_uma_vulkan,
+        uma_vulkan,
         vulkan_cache_runtime,
         performance_engine,
         performance_power,
@@ -1153,10 +1153,10 @@ pub fn boot(
         &system_dir,
         engine,
         gpu,
-        cfg!(windows).then(kemu_install_root).flatten(),
+        cfg!(windows).then(standalone_install_root).flatten(),
     )?;
     let runtime = installed.as_deref();
-    let sdk_image = runtime.is_none() && !is_kemu_image(&system_dir);
+    let sdk_image = runtime.is_none() && !is_standalone_image(&system_dir);
     // Posted once this session owns the profile.
     let mut verified = None;
     let performance = performance_engine.as_ref().and_then(|choice| {
@@ -1205,7 +1205,7 @@ pub fn boot(
     } else {
         profile
     };
-    let compat_egl = runtime.is_none() && is_kemu_image(&system_dir);
+    let compat_egl = runtime.is_none() && is_standalone_image(&system_dir);
     // Keep this handle for the entire boot/session. The OS releases its lock on exit.
     let lease = OpenOptions::new()
         .read(true)
@@ -1288,8 +1288,9 @@ pub fn boot(
     };
     #[cfg(not(windows))]
     let _ = performance_power;
-    // The WHPX user APIC and guest XSAVE workaround were needed on AMD hosts here.
-    let amd_whpx = runtime.is_some()
+    // The WHPX user APIC and guest XSAVE workaround were needed on hosts whose
+    // processor reports this vendor.
+    let whpx_workaround = runtime.is_some()
         && env::var("PROCESSOR_IDENTIFIER").is_ok_and(|id| id.contains("AuthenticAMD"));
     let stamp = SystemTime::now().duration_since(UNIX_EPOCH)?.as_millis();
     let log_path = profile
@@ -1300,7 +1301,7 @@ pub fn boot(
         .create_new(true)
         .open(&log_path)?;
     let mut command = if let Some(root) = runtime {
-        let mut cmd = Command::new(root.join(KEMU_EMULATOR));
+        let mut cmd = Command::new(root.join(STANDALONE_EMULATOR));
         let mut paths: Vec<_> = [
             "lib64/qt/lib",
             "lib64",
@@ -1329,7 +1330,7 @@ pub fn boot(
                 "-feature",
                 "GuestAngle,VulkanBatchedDescriptorSetUpdate,-MultiDisplay",
             ]);
-        if amd_whpx && env::var_os("KEMU_WHPX_APIC").is_none() {
+        if whpx_workaround && env::var_os("KEMU_WHPX_APIC").is_none() {
             cmd.env("KEMU_WHPX_APIC", "user");
         }
         cmd
@@ -1381,29 +1382,29 @@ pub fn boot(
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log));
-    let amd_uma = amd_uma_vulkan_applies(
-        amd_uma_vulkan,
+    let uma_vulkan_memory = uma_vulkan_applies(
+        uma_vulkan,
         cfg!(windows) && runtime.is_none() && !compat_egl,
         gpu,
         &hardware.adapter,
         sdk,
         &system_dir,
     );
-    // Linux with AMD graphics: keep the engine's user-pointer buffers out of
+    // Linux with the affected graphics driver: keep the engine's user-pointer buffers out of
     // fork() and choose how much of the card's memory Android sees.
-    let amd_decision = runtime
+    let gpu_memory = runtime
         .is_none()
-        .then(|| amd_linux::Decision::detect(gpu, &hardware.adapter))
+        .then(|| gpu_memory_linux::Decision::detect(gpu, &hardware.adapter))
         .flatten();
-    let amd_applied = amd_decision
+    let gpu_memory_applied = gpu_memory
         .as_ref()
         .map(|decision| decision.apply(&mut command, !compat_egl, sdk.locale));
-    let amd_host = amd_decision.as_ref().map(amd_linux::Decision::host);
+    let gpu_memory_host = gpu_memory.as_ref().map(gpu_memory_linux::Decision::host);
     command.args(feature_args(
         compat_egl,
         plan,
-        amd_uma
-            || amd_applied
+        uma_vulkan_memory
+            || gpu_memory_applied
                 .as_ref()
                 .is_some_and(|applied| applied.all_memory_types),
     ));
@@ -1487,7 +1488,7 @@ pub fn boot(
     let audio_output = audio.client_endpoint;
     if compat_egl {
         command.args(["-qemu", "-append", "androidboot.hardwareegl=emulation"]);
-    } else if amd_whpx {
+    } else if whpx_workaround {
         command.args(["-qemu", "-append", "noxsaves"]);
     }
     let rpc = rpc_socket.map(|(_, rpc)| rpc);
@@ -1570,7 +1571,7 @@ pub fn boot(
             audio_output: audio_output.clone(),
         });
     }
-    if let Some(applied) = amd_applied {
+    if let Some(applied) = gpu_memory_applied {
         notify(BootEvent::Message(applied.note));
     }
     if let Some(note) = vulkan_guard_note {
@@ -1596,7 +1597,7 @@ pub fn boot(
                         "Emulator exited before boot",
                         "El emulador se cerró antes del arranque",
                     ),
-                    amd_host,
+                    gpu_memory_host,
                     sdk.locale,
                 )
                 .into());
@@ -1605,7 +1606,7 @@ pub fn boot(
         if let Some(notice) = faults.stall_notice(sdk.locale) {
             notify(BootEvent::Message(notice));
         }
-        if let Some(error) = faults.frozen_error(&log_path, amd_host, sdk.locale) {
+        if let Some(error) = faults.frozen_error(&log_path, gpu_memory_host, sdk.locale) {
             stop_frozen_vm(sdk, &serial, &expected_avd, &mut vm);
             return Err(error.into());
         }
@@ -1702,14 +1703,14 @@ pub fn boot(
                         property(&meta, "SystemImage.TagId") == Some("google_apis_playstore")
                             && property(&meta, "SystemImage.Abi") == Some("x86_64")
                     })
-                && should_configure_pubg_angle(&log_path, cfg!(target_os = "linux"))
+                && should_configure_guest_angle(&log_path, cfg!(target_os = "linux"))
             {
-                // This guest's native EGL driver can crash on swapBuffers in PUBG.
+                // This guest's native EGL driver can crash on swapBuffers in a large online shooter.
                 // Use the guest's per-app GLES driver selection before exposing Home.
                 match adb_output(
                     sdk,
                     &serial,
-                    ["shell", include_str!("../android/pubg-angle.sh")],
+                    ["shell", include_str!("../android/guest-angle.sh")],
                 )
                 .as_deref()
                 .map(str::trim)
@@ -1717,25 +1718,25 @@ pub fn boot(
                     Some("applied") => notify(BootEvent::Message(
                         sdk.locale
                             .pick(
-                                "ANGLE sobre Vulkan ativado para o PUBG MOBILE.",
-                                "Enabled ANGLE over Vulkan for PUBG MOBILE.",
-                                "ANGLE sobre Vulkan activado para PUBG MOBILE.",
+                                "ANGLE sobre Vulkan ativado para o grande jogo de tiro online.",
+                                "Enabled ANGLE over Vulkan for the large online shooter.",
+                                "ANGLE sobre Vulkan activado para el gran juego de disparos en línea.",
                             )
                             .into(),
                     )),
                     None => notify(BootEvent::Message(
                         sdk.locale
                             .pick(
-                                "Não foi possível configurar o driver gráfico do PUBG MOBILE.",
-                                "Could not configure the graphics driver for PUBG MOBILE.",
-                                "No se pudo configurar el controlador gráfico de PUBG MOBILE.",
+                                "Não foi possível configurar o driver gráfico do grande jogo de tiro online.",
+                                "Could not configure the graphics driver for the large online shooter.",
+                                "No se pudo configurar el controlador gráfico del gran juego de disparos en línea.",
                             )
                             .into(),
                     )),
                     _ => {}
                 }
             }
-            if hardware.arm_lite && is_kemu_image(&system_dir) && version.trim() == "16" {
+            if hardware.arm_lite && is_standalone_image(&system_dir) && version.trim() == "16" {
                 let bridge = adb_output(
                     sdk,
                     &serial,
@@ -1820,7 +1821,7 @@ pub fn boot(
                                 )
                             });
                         return Err(faults
-                            .exit_error(&log_path, status, fallback, amd_host, sdk.locale)
+                            .exit_error(&log_path, status, fallback, gpu_memory_host, sdk.locale)
                             .into());
                     }
                     if stop.load(Ordering::Acquire) {
@@ -1830,7 +1831,8 @@ pub fn boot(
                     if let Some(notice) = faults.stall_notice(sdk.locale) {
                         notify(BootEvent::Message(notice));
                     }
-                    if let Some(error) = faults.frozen_error(&log_path, amd_host, sdk.locale) {
+                    if let Some(error) = faults.frozen_error(&log_path, gpu_memory_host, sdk.locale)
+                    {
                         // Android no longer runs although the engine process is alive.
                         confirm(true, &mut notify);
                         stop_frozen_vm(sdk, &serial, &expected_avd, &mut vm);
@@ -2007,8 +2009,8 @@ impl Drop for RunningProcess {
 #[cfg(test)]
 mod tests {
     use super::{
-        Engine, Gpu, KEMU_EMULATOR, KEMU_IMAGE, Locale, RuntimeKind, Sdk, SystemImage, env, fs,
-        parse_image, property,
+        Engine, Gpu, Locale, RuntimeKind, STANDALONE_EMULATOR, STANDALONE_IMAGE, Sdk, SystemImage,
+        env, fs, parse_image, property,
     };
     use std::path::{Path, PathBuf};
 
@@ -2190,8 +2192,8 @@ mod tests {
         file(root, &format!("platform-tools/adb{suffix}"), "");
     }
 
-    fn kemu_layout(root: &Path) {
-        file(root, KEMU_EMULATOR, "");
+    fn standalone_layout(root: &Path) {
+        file(root, STANDALONE_EMULATOR, "");
         file(root, "platform-tools/adb.exe", "");
         file(root, "system-img/system.img", "");
         file(
@@ -2206,18 +2208,18 @@ mod tests {
         let dir = TestRoot::new();
         let portable = dir.0.join("runtime");
         let global = dir.0.join("global");
-        let kemu = dir.0.join("kemu");
+        let standalone = dir.0.join("standalone");
         let managed = dir.0.join("managed");
         sdk_layout(&portable);
         sdk_layout(&global);
-        kemu_layout(&kemu);
+        standalone_layout(&standalone);
         sdk_layout(&managed);
         let find = |configured| {
             Sdk::discover(
                 configured,
                 Some(portable.clone()),
                 Some(global.clone()),
-                Some(kemu.clone()),
+                Some(standalone.clone()),
                 Some(managed.clone()),
                 Locale::EnUs,
             )
@@ -2230,8 +2232,8 @@ mod tests {
         fs::remove_file(portable.join(&adb)).unwrap();
         assert_eq!(find(None).unwrap().root, global);
         fs::remove_file(global.join(adb)).unwrap();
-        assert_eq!(find(None).unwrap().root, kemu);
-        fs::remove_file(kemu.join("platform-tools/adb.exe")).unwrap();
+        assert_eq!(find(None).unwrap().root, standalone);
+        fs::remove_file(standalone.join("platform-tools/adb.exe")).unwrap();
         assert_eq!(find(None).unwrap().root, managed);
     }
 
@@ -2300,24 +2302,24 @@ mod tests {
     }
 
     #[test]
-    fn standalone_kemu_requires_its_matching_image_and_hardware_rendering() {
+    fn standalone_engine_requires_its_matching_image_and_hardware_rendering() {
         let dir = TestRoot::new();
-        let kemu = dir.0.join("installed-kemu");
-        let fake = dir.0.join("other-kemu");
-        kemu_layout(&kemu);
-        kemu_layout(&fake);
+        let standalone = dir.0.join("installed-standalone");
+        let fake = dir.0.join("other-standalone");
+        standalone_layout(&standalone);
+        standalone_layout(&fake);
         let sdk = Sdk::discover(
             None,
             None,
             Some(dir.0.join("missing-sdk")),
-            Some(kemu.clone()),
+            Some(standalone.clone()),
             None,
             Locale::EnUs,
         )
         .unwrap();
-        let own_image = kemu.join(KEMU_IMAGE);
-        assert!(sdk.is_standalone_kemu());
-        assert_eq!(sdk.adb, kemu.join("platform-tools/adb.exe"));
+        let own_image = standalone.join(STANDALONE_IMAGE);
+        assert!(sdk.is_standalone());
+        assert_eq!(sdk.adb, standalone.join("platform-tools/adb.exe"));
         let image = SystemImage::preferred(&sdk).unwrap();
         assert!(super::same_directory(
             Path::new(&image.location),
@@ -2326,7 +2328,7 @@ mod tests {
         assert_eq!(
             sdk.matching_runtime(&own_image, Engine::Auto, Gpu::Host, None)
                 .unwrap(),
-            Some(kemu),
+            Some(standalone),
         );
         let sdk_only = sdk.matching_runtime(&own_image, Engine::Sdk, Gpu::Host, None);
         assert_eq!(
@@ -2340,30 +2342,33 @@ mod tests {
             );
         }
         assert!(
-            sdk.matching_runtime(&fake.join(KEMU_IMAGE), Engine::Auto, Gpu::Auto, None)
+            sdk.matching_runtime(&fake.join(STANDALONE_IMAGE), Engine::Auto, Gpu::Auto, None)
                 .is_err()
         );
         assert!(SystemImage::from_sdk(&sdk, "system-images;android-36;default;x86_64").is_err());
     }
 
     #[test]
-    fn sdk_still_handles_explicit_engine_and_software_modes_for_kemu_image() {
+    fn sdk_still_handles_explicit_engine_and_software_modes_for_standalone_image() {
         let dir = TestRoot::new();
         let sdk_root = dir.0.join("sdk");
-        let kemu = dir.0.join("kemu");
+        let standalone = dir.0.join("standalone");
         sdk_layout(&sdk_root);
-        kemu_layout(&kemu);
+        standalone_layout(&standalone);
         let sdk = Sdk::from_root(sdk_root, RuntimeKind::Sdk, Locale::EnUs).unwrap();
-        let image = kemu.join(KEMU_IMAGE);
+        let image = standalone.join(STANDALONE_IMAGE);
         let choose = |engine, gpu| {
-            sdk.matching_runtime(&image, engine, gpu, Some(kemu.clone()))
+            sdk.matching_runtime(&image, engine, gpu, Some(standalone.clone()))
                 .unwrap()
         };
-        assert_eq!(choose(Engine::Auto, Gpu::Auto), Some(kemu.clone()));
+        assert_eq!(choose(Engine::Auto, Gpu::Auto), Some(standalone.clone()));
         assert!(choose(Engine::Sdk, Gpu::Auto).is_none());
         assert!(choose(Engine::Auto, Gpu::Software).is_none());
-        assert!(!super::path_is_inside(&dir.0.join("outside"), &kemu));
-        assert!(super::path_is_inside(&kemu.join("new/state"), &kemu));
+        assert!(!super::path_is_inside(&dir.0.join("outside"), &standalone));
+        assert!(super::path_is_inside(
+            &standalone.join("new/state"),
+            &standalone
+        ));
     }
 
     #[test]
@@ -2392,45 +2397,44 @@ mod tests {
     }
 
     #[test]
-    fn pubg_angle_skips_only_a_confirmed_linux_cpu_vulkan_selection() {
-        use super::should_configure_pubg_angle;
+    fn guest_angle_skips_only_a_confirmed_linux_cpu_vulkan_selection() {
+        use super::should_configure_guest_angle;
 
         let folder = tempfile::tempdir().unwrap();
         let log = folder.path().join("boot.log");
         let cpu = "INFO | Found physical GPU 'llvmpipe (LLVM 21.1.8, 256 bits)', type: VK_PHYSICAL_DEVICE_TYPE_CPU, apiVersion: 1.4.363\n";
-        let amd = "INFO | Found physical GPU 'AMD Radeon 780M Graphics', type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.359\n";
+        let gpu = "INFO | Found physical GPU 'Integrated Test GPU', type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.359\n";
         let choose_cpu =
             "INFO | Selecting Vulkan device: llvmpipe (LLVM 21.1.8, 256 bits), Version: 1.4.363\n";
-        let choose_amd =
-            "INFO | Selecting Vulkan device: AMD Radeon 780M Graphics, Version: 1.4.359\n";
+        let choose_gpu = "INFO | Selecting Vulkan device: Integrated Test GPU, Version: 1.4.359\n";
         let choose_unknown =
             "INFO | Selecting Vulkan device: An unclassified device, Version: 1.3.0\n";
 
-        assert!(should_configure_pubg_angle(&log, true));
+        assert!(should_configure_guest_angle(&log, true));
         for (text, expected) in [
-            (format!("{cpu}{amd}{choose_cpu}"), false),
-            (format!("{cpu}{amd}{choose_amd}"), true),
-            (format!("{cpu}{amd}{choose_cpu}{choose_amd}"), true),
-            (format!("{cpu}{amd}{choose_amd}{choose_cpu}"), false),
+            (format!("{cpu}{gpu}{choose_cpu}"), false),
+            (format!("{cpu}{gpu}{choose_gpu}"), true),
+            (format!("{cpu}{gpu}{choose_cpu}{choose_gpu}"), true),
+            (format!("{cpu}{gpu}{choose_gpu}{choose_cpu}"), false),
             (format!("{cpu}{choose_unknown}"), true),
             (format!("{cpu}{choose_cpu}{choose_unknown}"), true),
             (cpu.to_owned(), true),
         ] {
             fs::write(&log, &text).unwrap();
-            assert_eq!(should_configure_pubg_angle(&log, true), expected, "{text}");
-            assert!(should_configure_pubg_angle(&log, false), "{text}");
+            assert_eq!(should_configure_guest_angle(&log, true), expected, "{text}");
+            assert!(should_configure_guest_angle(&log, false), "{text}");
         }
 
         // A matching name with conflicting device types is inconclusive.
         let conflict = cpu.replace("DEVICE_TYPE_CPU", "DEVICE_TYPE_DISCRETE_GPU");
         fs::write(&log, format!("{cpu}{conflict}{choose_cpu}")).unwrap();
-        assert!(should_configure_pubg_angle(&log, true));
+        assert!(should_configure_guest_angle(&log, true));
     }
 
     #[cfg(feature = "ui")]
     #[test]
-    fn amd_uma_vulkan_flag_requires_explicit_opt_in_and_the_tested_sdk_profile() {
-        use super::{Gpu, Locale, Sdk, amd_uma_vulkan_applies, feature_args, fs};
+    fn uma_vulkan_flag_requires_explicit_opt_in_and_the_tested_sdk_profile() {
+        use super::{Gpu, Locale, Sdk, feature_args, fs, uma_vulkan_applies};
         use std::process::Command;
 
         let dir = tempfile::tempdir().unwrap();
@@ -2461,7 +2465,7 @@ mod tests {
             command.args(feature_args(
                 false,
                 None,
-                amd_uma_vulkan_applies(enabled, windows_sdk, gpu, adapter, &sdk, image),
+                uma_vulkan_applies(enabled, windows_sdk, gpu, adapter, &sdk, image),
             ));
             command
                 .get_args()
@@ -2479,7 +2483,7 @@ mod tests {
         assert!(args(true, true, Gpu::Software, adapter, &image).is_empty());
         assert!(args(true, true, Gpu::SwiftShader, adapter, &image).is_empty());
         assert!(args(true, true, Gpu::Auto, "", &image).is_empty());
-        assert!(args(true, true, Gpu::Host, "AMD Radeon 890M Graphics", &image).is_empty());
+        assert!(args(true, true, Gpu::Host, "Another Integrated Graphics", &image).is_empty());
         assert!(args(true, true, Gpu::Host, adapter, &sdk.root).is_empty());
         fs::write(
             image.join("build.prop"),
@@ -2499,7 +2503,7 @@ mod tests {
         let swapchain = performance::Plan::new(&options, &performance::Capability::ALL, true);
         options.vulkan_composition = false;
         let without = performance::Plan::new(&options, &performance::Capability::ALL, true);
-        for (plan, amd, expected) in [
+        for (plan, all_memory, expected) in [
             (None, false, None),
             (Some(&without), false, None),
             (None, true, Some("-VulkanAllocateDeviceMemoryOnly")),
@@ -2515,7 +2519,7 @@ mod tests {
                 Some("VulkanNativeSwapchain,-VulkanAllocateDeviceMemoryOnly"),
             ),
         ] {
-            let args = feature_args(false, plan, amd);
+            let args = feature_args(false, plan, all_memory);
             match expected {
                 None => assert!(args.is_empty()),
                 Some(list) => assert_eq!(args, ["-feature", list]),
@@ -2616,10 +2620,10 @@ mod tests {
     fn reads_settings_after_android_emulator_reformats_them() {
         assert_eq!(
             property(
-                "image.sysdir.1 = C:\\Program Files\\Kemu\\system-img\r\n",
+                "image.sysdir.1 = C:\\Program Files\\Engine\\system-img\r\n",
                 "image.sysdir.1"
             ),
-            Some("C:\\Program Files\\Kemu\\system-img")
+            Some("C:\\Program Files\\Engine\\system-img")
         );
     }
 

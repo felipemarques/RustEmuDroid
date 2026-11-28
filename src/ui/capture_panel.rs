@@ -139,21 +139,6 @@ impl Launcher {
 
     pub(super) fn capture_action(&mut self, tool: Tool) {
         let path = self.capture_dir();
-        #[cfg(windows)]
-        if tool == Tool::Screenshot && self.blue_mirror.active() {
-            let Some(source) = self.blue_mirror.screenshot_source() else {
-                self.capture_failed(self.config.locale.pick(
-                    "A tela do BlueStacks não está disponível para captura por ADB.",
-                    "The BlueStacks display is unavailable for capture over ADB.",
-                    "La pantalla de BlueStacks no está disponible para la captura por ADB.",
-                ));
-                return;
-            };
-            if let Err(error) = self.capture.png_from_guest(&path, move || source.read()) {
-                self.capture_failed(error.to_string());
-            }
-            return;
-        }
         let result = match tool {
             Tool::CapturesFolder => open_capture_dir(&path),
             Tool::SaveReplay => {
@@ -398,11 +383,6 @@ impl Launcher {
     }
 
     pub(super) fn show_capture_notice(&self, ctx: &egui::Context) {
-        #[cfg(windows)]
-        if self.blue_mirror.active() {
-            // The DWM thumbnail covers the normal capture pop-up. The mirror uses its toolbar.
-            return;
-        }
         let locale = self.config.locale;
         let replay = self.replay_state();
         let notice = match self.capture.mode() {

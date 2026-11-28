@@ -1,6 +1,6 @@
 use super::{
-    ERROR, LaunchConfig, Launcher, Locale, Profile, Sdk, SystemImage, default_kemu_image, theme,
-    write_json,
+    ERROR, LaunchConfig, Launcher, Locale, Profile, Sdk, SystemImage, default_standalone_image,
+    theme, write_json,
 };
 use crate::runtime_install::{self, ImageChoice, InstallPlan, Progress};
 use eframe::egui;
@@ -65,7 +65,7 @@ pub(super) fn initial_image(
             "La imagen Original no está instalada. Abre los ajustes para seleccionar el perfil Google Play o instala la imagen Original.",
         ).into());
     }
-    match default_kemu_image(sdk) {
+    match default_standalone_image(sdk) {
         Some(path) => SystemImage::from_dir_localized(path, locale),
         None => SystemImage::preferred(sdk),
     }

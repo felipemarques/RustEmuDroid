@@ -1,6 +1,6 @@
 # RustEmuDroid
 
-[Português brasileiro](README.pt-BR.md) · [Español](README.es-ES.md) · [Windows and Linux downloads](https://github.com/felipemarques/RustEmuDroid/releases/latest) · [Performance history vs Kemu and BlueStacks](docs/performance-history.md)
+[Português brasileiro](README.pt-BR.md) · [Español](README.es-ES.md) · [Windows and Linux downloads](https://github.com/felipemarques/RustEmuDroid/releases/latest) · [Performance history](docs/performance-history.md)
 
 RustEmuDroid runs Android games and apps in one desktop window on x86-64 Windows and Linux. The Rust client starts the virtual machine, displays Android and handles input and window management. Inside the VM, the bundled Android Home opens to your installed games. The desktop client and Home are ad-free. Brazilian Portuguese is the default. Choose English (US) or Spanish (Spain) in Settings and save to change the desktop controls and Android Home together. Installed games and apps keep their own language settings.
 
@@ -21,15 +21,15 @@ RustEmuDroid runs Android games and apps in one desktop window on x86-64 Windows
 
 For a development build, sign in to GitHub, open a successful [Desktop builds run](https://github.com/felipemarques/RustEmuDroid/actions/workflows/build.yml) and download the package under **Artifacts**.
 
-The executable includes the RustEmuDroid Home APK. The Linux executable also carries the small library that protects the video memory on AMD graphics cards (v0.24.1). The runtime and Android image are supplied separately. The experimental Vulkan cache and performance engines for Windows are built separately and are not part of the download. A source build also requires Rust and Cargo.
+The archive contains only the executable, `rustemudroid.exe` on Windows or `rustemudroid` on Linux. The executable includes the RustEmuDroid Home APK. The Linux executable also carries the small library that protects the video memory with some graphics cards (v0.24.1). The runtime and Android image are supplied separately. The experimental Vulkan cache and performance engines for Windows are built separately and are not part of the download. A source build also requires Rust and Cargo.
 
 ## Prepare the Android runtime
 
 | Requirement | Windows x86-64 | Linux x86-64 |
 |---|---|---|
-| Hardware virtualization | Enable Intel VT-x or AMD-V in firmware and **Windows Hypervisor Platform** in Windows Features. | Enable CPU virtualization and give your user read/write access to `/dev/kvm`. Check with `test -r /dev/kvm && test -w /dev/kvm`. |
-| Desktop and graphics | Install the host GPU driver. | Use an X11 or Wayland session with working OpenGL. The APK picker uses the desktop file portal. With an AMD card, choose the **Host GPU** mode: RustEmuDroid then prepares the emulator's video memory by itself. [AMD graphics on Linux](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux) |
-| Android runtime | Use first-time setup, an existing Kemu installation or a compatible SDK. | Use first-time setup or a compatible x86-64 runtime. |
+| Hardware virtualization | Enable CPU hardware virtualization in firmware and **Windows Hypervisor Platform** in Windows Features. | Enable CPU virtualization and give your user read/write access to `/dev/kvm`. Check with `test -r /dev/kvm && test -w /dev/kvm`. |
+| Desktop and graphics | Install the host GPU driver. | Use an X11 or Wayland session with working OpenGL. The APK picker uses the desktop file portal. If games close or freeze Android, choose the **Host GPU** mode: with graphics cards that need it, RustEmuDroid then prepares the emulator's video memory by itself. [Graphics cards on Linux](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux) |
+| Android runtime | Use first-time setup, a compatible emulator already installed or a compatible SDK. | Use first-time setup or a compatible x86-64 runtime. |
 
 ### First-time setup in RustEmuDroid
 
@@ -43,7 +43,7 @@ Setup works without a preinstalled Android SDK, Android Studio, Java or `sdkmana
 
 From a terminal, run the executable with `runtime-setup --image original` or `runtime-setup --image google-play` to review the terms and size. After review, repeat with `--accept-license` to download. Use `--licenses-from <licenses-directory>` to reuse an existing acceptance of the exact terms. For a custom installation directory, add `--destination <folder>` to the setup command, then launch with `--sdk <folder> ui`. RustEmuDroid recognizes its installed emulator and ADB there.
 
-**Windows with Kemu.** With Kemu in its default location, run `.\rustemudroid.exe ui` to boot the Original profile. For a custom installation, set `RUSTEMUDROID_KEMU_ROOT` to its directory. The standalone Kemu path uses its bundled ADB, Android image and engine with the Host or Auto GPU setting.
+**Windows with a compatible emulator already installed.** With that emulator in its default location, run `.\rustemudroid.exe ui` to boot the Original profile. For a custom installation, set `RUSTEMUDROID_KEMU_ROOT` to its directory. This path uses the emulator's bundled ADB, Android image and engine with the Host or Auto GPU setting.
 
 **Portable runtime on Windows or Linux.** Place the complete platform-specific `emulator/` and `platform-tools/` packages and your `system-images/` tree in a folder named `runtime/` beside the RustEmuDroid executable. Start `ui` from the extracted release directory. The launcher can discover this layout even with Android Studio and the SDK environment variables absent. Keep the Android image and libraries intact. A separate SDK installation can still be selected with `--sdk`.
 
@@ -57,7 +57,7 @@ sdkmanager --install "emulator" "platform-tools" "system-images;android-37.0;goo
 
 For a Google APIs image, another supported package is `system-images;android-35;google_apis;x86_64`. `sdkmanager --list` shows the available packages. Existing SDK installations can be located through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the default SDK location. [SDK Manager](https://developer.android.com/tools/sdkmanager) · [Emulator acceleration](https://developer.android.com/studio/run/emulator-acceleration)
 
-On Ubuntu 24.04 under WSL2, the v0.7.0 Linux release booted Android 17 Google Play with KVM. In WSLg, BombSquad presented 60 frames/s in a Death Match using native OpenGL ES on the Radeon 780M through Mesa D3D12. Guest Vulkan used a CPU renderer on this machine. [Setup, driver selection and game measurements](docs/linux-runtime.md)
+On Ubuntu 24.04 under WSL2, the v0.7.0 Linux release booted Android 17 Google Play with KVM. In WSLg, an arena action game presented 60 frames/s in a match using native OpenGL ES on the integrated host GPU through Direct3D 12. Guest Vulkan used a CPU renderer on this machine. [Setup, driver selection and game measurements](docs/linux-runtime.md)
 
 ## Choose a profile
 
@@ -65,17 +65,17 @@ Open the gear in the title bar. Each profile has its own writable disk, installe
 
 | Configuration | Runtime and first use |
 |---|---|
-| Original with Kemu | On Windows, an installed Kemu can supply its Android 16 / API 36 image and matching QEMU/gfxstream engine with Host or Auto GPU. The tested setup uses ANGLE/Vulkan. Set `RUSTEMUDROID_KEMU_ROOT` for nonstandard installations. |
+| Original with a compatible emulator | On Windows, a compatible emulator already installed can supply its Android 16 / API 36 image and matching engine with Host or Auto GPU. The tested setup uses ANGLE/Vulkan. Set `RUSTEMUDROID_KEMU_ROOT` for nonstandard installations. |
 | Original with the SDK or portable runtime | On first use, the image search checks Google Play API 37.0, Google APIs 36, Google APIs 35, then the newest installed x86-64 AOSP `default` image. Use `init --image` to select a specific package. |
 | Android 17 with Google Play | Install the API 37.0 Google Play image, select **Android 17** in Settings and save. This SDK image includes the Play Store and Google Play services. The card indicates when the image is missing. |
 
-Gaming profiles request four vCPUs, 8 GiB of guest RAM and 1600 × 900 at 60 Hz. A generic SDK profile requests four vCPUs, 3 GiB and 1080 × 1920. The Windows Kemu engine keeps a separate writable disk under `gaming/`.
+Gaming profiles request four vCPUs, 8 GiB of guest RAM and 1600 × 900 at 60 Hz. A generic SDK profile requests four vCPUs, 3 GiB and 1080 × 1920. On Windows, the engine of a compatible installed emulator keeps a separate writable disk under `gaming/`.
 
-To try a high-refresh display, open **Settings → Graphics → Android refresh rate**, choose a rate at or below the monitor's current refresh rate and save. Android restarts. The CLI equivalent is `boot --refresh-rate 90`. **Use profile refresh rate** returns to the profile's own display timing. On supported Android releases, a selection above 60 Hz also requests the higher rate for games during the session. Games can impose a lower limit. [SuperTuxKart measurements](docs/game-testing.md#managed-windows-runtime-and-android-refresh-rate)
+To try a high-refresh display, open **Settings → Graphics → Android refresh rate**, choose a rate at or below the monitor's current refresh rate and save. Android restarts. The CLI equivalent is `boot --refresh-rate 90`. **Use profile refresh rate** returns to the profile's own display timing. On supported Android releases, a selection above 60 Hz also requests the higher rate for games during the session. Games can impose a lower limit. [Measurements in a racing game](docs/game-testing.md#managed-windows-runtime-and-android-refresh-rate)
 
-In a smaller window, enable **Settings → Graphics → Fit video frames to the window** and save. The native player can then transfer fewer pixels per frame while the game renders at its configured Android resolution. Fullscreen uses the native resolution. PNG and MP4 preserve it. GIF and animated JPEG XL use native frames as input and fit the output within 720 × 720. The option is off by default and takes effect during the session. On Windows it applies while the panel copies the frames. [Windowed SuperTuxKart results](benchmarks/stk-1.5/vulkan-end-scene.md#matching-the-screenshot-stream-to-the-windows-panel)
+In a smaller window, enable **Settings → Graphics → Fit video frames to the window** and save. The native player can then transfer fewer pixels per frame while the game renders at its configured Android resolution. Fullscreen uses the native resolution. PNG and MP4 preserve it. GIF and animated JPEG XL use native frames as input and fit the output within 720 × 720. The option is off by default and takes effect during the session. On Windows it applies while the panel copies the frames. [Results in a smaller window](benchmarks/stk-1.5/vulkan-end-scene.md#matching-the-screenshot-stream-to-the-windows-panel)
 
-From v0.26.0, on Windows the panel shows the engine's own picture: the client takes the engine's render surface into its window and the engine presents each frame straight to the screen there, so no frame is copied. Control markers, notices, menus, dialogs and the controls editor stay on top of the live picture, and screenshots, recordings, clips, GIFs and instant replay still work. **Settings → Graphics → Android picture in the panel** chooses **Automatic (the engine draws straight into the window)**, the default, or **Always copy the frames**; changing it restarts Android. When the engine's surface does not appear within 30 seconds, stops being usable, its picture stands still while Android's keeps changing, or the engine's window stops answering for 3 seconds, the panel goes back to copying the frames by itself and says why in **Settings → Launcher output**. With Kemu's engine, and on Linux, the panel copies the frames as before. [If the picture looks wrong](#troubleshooting) · [Release notes](docs/releases/v0.26.0.md)
+From v0.26.0, on Windows the panel shows the engine's own picture: the client takes the engine's render surface into its window and the engine presents each frame straight to the screen there, so no frame is copied. Control markers, notices, menus, dialogs and the controls editor stay on top of the live picture, and screenshots, recordings, clips, GIFs and instant replay still work. **Settings → Graphics → Android picture in the panel** chooses **Automatic (the engine draws straight into the window)**, the default, or **Always copy the frames**; changing it restarts Android. When the engine's surface does not appear within 30 seconds, stops being usable, its picture stands still while Android's keeps changing, or the engine's window stops answering for 3 seconds, the panel goes back to copying the frames by itself and says why in **Settings → Launcher output**. With the engine of a compatible installed emulator, and on Linux, the panel copies the frames as before. [If the picture looks wrong](#troubleshooting) · [Release notes](docs/releases/v0.26.0.md)
 
 When the panel copies the frames, on Windows it reads Android's screen from a memory region it shares with the engine (from v0.25.0), instead of receiving the pixels of every frame inside the gRPC messages. Nothing has to be turned on and no temporary file is used. This was verified on the Windows test PC with the separately built performance engine, and not yet with the other engines. When the engine refuses the region, does not write into it, shows no picture through it or a read fails, the client goes back to the frames inside the messages by itself and says why in **Settings → Launcher output**. On Linux this path has never run against a real engine, so it stays off unless you ask for it. [The variable that chooses the path](#cli-and-storage) · [If the picture looks wrong](#troubleshooting) · [Release notes](docs/releases/v0.25.0.md)
 
@@ -128,101 +128,6 @@ After stopping Android, the session screen lets you start the same profile again
 
 ![Session screen after stopping Android](docs/screenshots/en-us/idle.png)
 
-## Open an installed BlueStacks instance on Windows
-
-On Windows, choose **Open BlueStacks → Use this window** to display an installed instance and its games in RustEmuDroid. Keep the original player window restored. Windows composites its live Android surface into the Rust window. Disconnecting leaves the instance and game running. Choosing this mode first shuts down the RustEmuDroid Android VM if it is running. If you close the BlueStacks player while its preview is open, RustEmuDroid returns to its launcher. Select the instance again when you want to reconnect.
-
-![Select the instance and choose Use this window to open its preview](docs/screenshots/en-us/bluestacks.png)
-
-For touch, drag, scroll, keyboard input and the Android navigation buttons, enable **Android Debug Bridge (ADB)** in BlueStacks advanced settings and reconnect. Click **Rotate screen** on the preview toolbar to switch between portrait and landscape in apps that allow rotation. RustEmuDroid uses a modern local ADB client from the managed runtime or Android Platform Tools. With ADB disabled the picture is view-only. To see frame delivery in the preview, choose **Settings → FPS counter → Android game surface**. The native Android session also offers recording and the Rust panel counter.
-
-To install a game from your PC, click **Install APK** in the toolbar above the BlueStacks preview, between the camera and folder buttons. Choose the `.apk` file and wait for the confirmation. Android installs it in the BlueStacks instance you opened. This action requires the same ADB connection as touch input. If Android rejects the file, hover over the failure message to read its reason. [Confirmation shown in the toolbar](docs/screenshots/en-us/bluestacks-apk-installed.png)
-
-![Camera, Install APK and captures folder in the BlueStacks preview. Install APK is the middle button.](docs/screenshots/en-us/bluestacks-install-apk.png)
-
-Use the camera button or **Ctrl+Shift+S** in the BlueStacks preview to save the Android screen at its native resolution. PNG capture requires an active ADB connection. The folder button opens `captures/` beside `launcher.json`.
-
-Point at the Android picture to scroll with the wheel. Click inside the picture to activate the control scheme for the current game. A wheel direction assigned in that scheme then triggers its action.
-
-In the BlueStacks preview, open a game and click the keyboard icon and choose **Controls editor**, or press **Ctrl+Shift+A**. Place the controls on the captured game image. Android keeps running while the editor is open. Save to return to the live view. **Ctrl+Shift+P** switches between the schemes saved for that game and BlueStacks instance. Hold a D-pad direction and an action button together to send two touches. The editor displays the binding markers. Live game hints and sensor tilt are available in the native Android session.
-
-![Control bindings over SuperTuxKart in the BlueStacks preview](docs/screenshots/en-us/bluestacks-editor.png)
-
-[Quick controls menu](docs/screenshots/en-us/bluestacks-quick.png)
-
-**Can I use my backed-up BlueStacks games?** On the test PC we restored a copy of the data disk to a separate Pie64 instance on the same BlueStacks build. It booted Android 9 and listed all four tested games. Select the restored instance under **Open BlueStacks → Use this window**. [Restore test](docs/bluestacks-lab.md#booting-an-archived-data-disk-with-the-installed-bluestacks-engine)
-
-**Can I boot the copied image independently of BlueStacks?** The experimental Pie64 hybrid reached Android’s system service (`system_server`) and stopped before Home. The working 29.5-second boot was measured on a stock Android 9 reference image. [Pie64 boot results](docs/bluestacks-lab.md#r2-fstab-compatibility-test)
-
-**If you downloaded the release ZIP**, choose **Extract All** and open the folder containing `rustemudroid.exe` in File Explorer. Click the address bar, type `powershell` and press **Enter**. In that window, set the executable path.
-
-```powershell
-$emu = '.\rustemudroid.exe'
-```
-
-**If you cloned the repository**, open the folder containing `Cargo.toml` in File Explorer and type `powershell` in its address bar. The `Abrir RustEmuDroid.cmd` launcher builds the executable at this path.
-
-```powershell
-$emu = '.\target\integrado\release\rustemudroid.exe'
-```
-
-For a first build, run `cargo build --locked --release --features ui --target-dir target/integrado` in this folder. If you already used Cargo’s default release build directory, set `$emu = '.\target\release\rustemudroid.exe'`.
-
-**Check the path and list your instances.** Stay in the same PowerShell window. `Test-Path` should return `True`. If it returns `False` or PowerShell says the command is unrecognized, check the folder and the executable path you selected above. The `.\` prefix starts at the current folder.
-
-```powershell
-Test-Path -LiteralPath $emu -PathType Leaf
-& $emu bluestacks list
-```
-
-Example output from `list` on the test PC
-
-```text
-Pie64    BlueStacks App Player
-```
-
-The first column is the instance ID. To open the BlueStacks home screen, replace `Pie64` with the ID from your list.
-
-```powershell
-& $emu bluestacks open --instance Pie64
-```
-
-To open SuperTuxKart directly, use the following command if the game is installed in that instance. `--package` takes the game’s Android package ID.
-
-```powershell
-& $emu bluestacks open --instance Pie64 --package org.supertuxkart.stk
-```
-
-To show the game in RustEmuDroid, run
-
-```powershell
-& $emu bluestacks mirror --instance Pie64 --package org.supertuxkart.stk
-```
-
-If the list is empty or an installation error appears, open the BlueStacks 5 Multi-instance Manager, confirm that an instance is installed and run `list` again. In the RustEmuDroid UI you can also choose **Open BlueStacks** from the session screen or Settings.
-
-Starting with v0.5.0, both desktop archives include a read-only storage check in `tools/`. Shut down the BlueStacks Pie64 instance and put copies of `fastboot.vdi` and `Data_orig.vhdx` in a `Pie64` folder beside `tools/`. Run from the extracted folder or the source checkout root. Choose a new output directory for each run.
-
-On Windows with Ubuntu 24.04 under WSL, run
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\Test-BlueStacksData.ps1 -Images .\Pie64 -Output .\data-check
-Get-Content .\data-check\result.json
-```
-
-On Linux or WSL, run
-
-```sh
-python3 -B tools/bluestacks_data_probe.py --images ./Pie64 --output ./data-check
-cat ./data-check/result.json
-```
-
-The probe accepts only the exact validated Pie64 image pair and checks its two SHA-256 hashes automatically. If the copies already have a `manifest.json`, you can add `-VerifyHashes` to the Windows probe command to check the hashes against that manifest too.
-
-A value of `true` for `factory_ext4_mounted_read_only` in `result.json` means the diagnostic guest mounted the factory ext4 data filesystem read-only. The packaged `tools/README.md` lists the requirements.
-
-In the separate source-checkout `-SystemMount` test, the copied Android system mounted and BlueStacks initialization stopped at `android_id is empty`. For a playable session with that instance, use **Open BlueStacks**. [System-mount notes](docs/bluestacks-lab.md#opt-in-system-mount)
-
 The crab moves during startup and shutdown, in About, and when Android Home has no matching items. The game view keeps the mascot off the rendering path.
 
 ![Preview of the desktop mascot animation](docs/mascot-preview.png)
@@ -251,11 +156,11 @@ Open the folder button on the sidebar to find your files in `captures/` beside `
 
 Open a game and click the keyboard icon in the sidebar to open **Game controls**. Choose keyboard/mouse or gamepad to show that device's button hints. Both devices can still send input. Adjust the hints' opacity or switch schemes here. Under **Mouse sensitivity**, change X for horizontal movement and Y for vertical movement while aiming or using mouse free look. The active game scheme saves both values. Set either axis to 1.00 for its original speed.
 
-![Game controls menu over SuperTuxKart](docs/screenshots/en-us/controls.png)
+![Game controls menu over a racing game](docs/screenshots/en-us/controls.png)
 
 **Keep several layouts for one game.** Click **Manage profiles** in the keyboard menu. Choose **New profile** for an empty layout or **Duplicate** to copy the current positions and bindings. Enter a name, such as *Driving*, and click **Apply**. Choose **Edit controls**, drag the controls onto the game's buttons and click **Save**. To switch while playing, select a saved layout under **Game profile** in the keyboard menu. Each game remembers its last selection when you reopen it. You can also rename, delete, import or export profiles in **Manage profiles**.
 
-![The profile manager showing two control layouts for SuperTuxKart](docs/screenshots/en-us/profiles.png)
+![The profile manager showing two control layouts for a racing game](docs/screenshots/en-us/profiles.png)
 
 During gameplay, press **Ctrl+Shift+P** to switch to the next saved profile for the current game. After the last, the shortcut returns to the first. The name on screen confirms the selection.
 
@@ -273,9 +178,9 @@ For an on-screen steering wheel, place **Rotate** at its center and enable **Sin
 
 The palette has 15 tiles for 14 control types. **Mouse wheel** is a ready-made **Swipe** binding for one wheel direction.
 
-![The controls editor showing a W, A, S, D D-pad over the SuperTuxKart main menu](docs/screenshots/en-us/editor.png)
+![The controls editor showing a W, A, S, D D-pad over a racing game's main menu](docs/screenshots/en-us/editor.png)
 
-*SuperTuxKart's language can be changed in the game's own settings.*
+*The game's language can be changed in its own settings.*
 
 ## Build from source
 
@@ -293,7 +198,7 @@ cargo build --locked --release --features ui
 cargo run --locked --release --features ui -- ui
 ```
 
-On Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) builds the release client and opens it, or focuses its existing window. Omitting `--features ui` builds the CLI. On Linux the build also compiles a small C library with `cc` (part of `build-essential`), which the client loads into the engine on AMD graphics.
+On Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) builds the release client and opens it, or focuses its existing window. Omitting `--features ui` builds the CLI. On Linux the build also compiles a small C library with `cc` (part of `build-essential`), which the client loads into the engine with graphics cards that need it.
 
 ## CLI and storage
 
@@ -304,11 +209,11 @@ cargo run --locked -- boot --headless --check --gpu auto
 cargo run --locked -- boot --help
 ```
 
-To use an installed Kemu image with a separate data directory on Windows:
+To use the Android image of a compatible emulator installed on Windows, with a separate data directory:
 
 ```powershell
-cargo run --locked -- --state-dir .rustemudroid/kemu init --system-dir "C:/Program Files/Kemu/system-img"
-cargo run --locked --release --features ui -- --state-dir .rustemudroid/kemu ui
+cargo run --locked -- --state-dir .rustemudroid/emulator init --system-dir "<emulator folder>/system-img"
+cargo run --locked --release --features ui -- --state-dir .rustemudroid/emulator ui
 ```
 
 Use the same `--state-dir` for initialization, boot and UI. The default is `.rustemudroid/windows/` or `.rustemudroid/linux/` relative to the working directory. `launcher.json` holds preferences. The active profile contains the AVD and `boot-*.log`. `boot --check` waits for `sys.boot_completed=1` and stops that VM. `--timeout` sets the boot deadline in seconds and `--engine sdk` explicitly selects the SDK engine. The client selects free ports and verifies the AVD path before sending shutdown commands.
@@ -319,7 +224,7 @@ On Windows, `boot --vulkan-cache-runtime <folder>` starts the profile with a pre
 .\rustemudroid.exe --state-dir 'D:\Android\MyProfile' boot --gpu host --performance-engine 'D:\Android\PerformanceEngine'
 ```
 
-On Linux with an AMD card, set `RUSTEMUDROID_AMD_LINUX` before starting the client to diagnose the video memory handling: `off` starts the engine as before v0.24.1, and `stock`, `full-size` or `all-types` forces that memory mode.
+On Linux, set `RUSTEMUDROID_AMD_LINUX` before starting the client to diagnose the video memory handling with graphics cards that use it: `off` starts the engine as before v0.24.1, and `stock`, `full-size` or `all-types` forces that memory mode.
 
 Set `RUSTEMUDROID_VIDEO_TRANSPORT` before starting the client to choose how the panel gets its picture (v0.25.0). `inline` keeps every frame inside its gRPC message, the path of v0.24, on Windows and on Linux. `shared` asks for shared memory, which is what turns it on on Linux, where it uses a file in `/dev/shm` and has never run against a real engine. Without the variable, Windows uses shared memory and Linux does not.
 
@@ -394,19 +299,19 @@ For a repeatable graphics test on Windows, try **FPS WW2 URP → Start Game → 
 
 ### Troubleshooting
 
-- **FPS.** In **Settings → FPS counter**, choose **Rust panel** (the default) to count frames processed for drawing, or **Android game surface** to count new presentations of the foreground game. Click **Save** to apply immediately. The Android counter also works in a connected BlueStacks preview with ADB enabled. A dash means the counter is warming up or Android has no identifiable game surface. A stationary surface can show zero. On Windows, while the panel shows the engine's own surface (v0.26.0), it processes no frames, so **Rust panel** shows Android's count as well. The game’s own profiler measures its internal render rate.
-- **Black screen or slow graphics.** Run `doctor`, check the selected Vulkan adapter and try Host or Auto. On Linux, **Automatic** currently ends in the emulator's software renderer, so choose **Host GPU** to use the graphics card. Software/SwiftShader can help isolate driver issues. The SDK engine uses a GLES compatibility path with the Kemu image on Linux.
-- **The picture in the panel looks wrong: torn, or two frames mixed.** When the panel on Windows copies the frames (**Always copy the frames**, Kemu's engine or after a fallback), from v0.25.0 it copies each frame from memory it shares with the engine, and the engine does not synchronise its writes with the reader, so a frame can now and then be drawn torn until the next one replaces it. **Settings → Launcher output**, and **Technical details** on the session screen, name the path in use: `Panel video: memory shared with the engine.`, or `Panel video: frames inside the control channel; shared memory was not used because …` with the reason. The client goes back to the frames inside the messages by itself when the engine refuses the memory region, does not write into it, shows no picture through it or a read fails. The new path was verified with the separately built performance engine only. To rule it out, close the client, set `RUSTEMUDROID_VIDEO_TRANSPORT=inline` and start it again; the line then says that the variable turned shared memory off. On Linux shared memory is off unless `RUSTEMUDROID_VIDEO_TRANSPORT=shared` is set, and it has never run against a real engine there. [The variable](#cli-and-storage) · [How it works and its limits](docs/releases/v0.25.0.md)
+- **FPS.** In **Settings → FPS counter**, choose **Rust panel** (the default) to count frames processed for drawing, or **Android game surface** to count new presentations of the foreground game. Click **Save** to apply immediately. A dash means the counter is warming up or Android has no identifiable game surface. A stationary surface can show zero. On Windows, while the panel shows the engine's own surface (v0.26.0), it processes no frames, so **Rust panel** shows Android's count as well. The game’s own profiler measures its internal render rate.
+- **Black screen or slow graphics.** Run `doctor`, check the selected Vulkan adapter and try Host or Auto. On Linux, **Automatic** currently ends in the emulator's software renderer, so choose **Host GPU** to use the graphics card. Software/SwiftShader can help isolate driver issues. The SDK engine uses a GLES compatibility path with the image of a compatible installed emulator on Linux.
+- **The picture in the panel looks wrong: torn, or two frames mixed.** When the panel on Windows copies the frames (**Always copy the frames**, the engine of a compatible installed emulator or after a fallback), from v0.25.0 it copies each frame from memory it shares with the engine, and the engine does not synchronise its writes with the reader, so a frame can now and then be drawn torn until the next one replaces it. **Settings → Launcher output**, and **Technical details** on the session screen, name the path in use: `Panel video: memory shared with the engine.`, or `Panel video: frames inside the control channel; shared memory was not used because …` with the reason. The client goes back to the frames inside the messages by itself when the engine refuses the memory region, does not write into it, shows no picture through it or a read fails. The new path was verified with the separately built performance engine only. To rule it out, close the client, set `RUSTEMUDROID_VIDEO_TRANSPORT=inline` and start it again; the line then says that the variable turned shared memory off. On Linux shared memory is off unless `RUSTEMUDROID_VIDEO_TRANSPORT=shared` is set, and it has never run against a real engine there. [The variable](#cli-and-storage) · [How it works and its limits](docs/releases/v0.25.0.md)
 - **The panel copies frames although Automatic is chosen, or the engine's picture looks wrong.** From v0.26.0, **Settings → Launcher output** and **Technical details** name the panel's path: `Panel: the engine's render surface, inside the client's window; …`, or `Panel: frames copied from the engine; the engine's surface was not used because …` with the reason: the surface did not appear within 30 seconds, it stopped being usable, Windows refused a call, its picture stood still while Android's kept changing or, from v0.27.1, its area stayed one flat colour while Android showed a picture (both tried again 60 seconds later, three times at most), or the engine's window stopped responding for 3 seconds. The check judges the picture only while the panel is on a monitor and nothing covers it. Up to v0.27.1 the surface stayed black in the panel on a computer whose graphics card that draws the engine's picture has no monitor of its own; from v0.27.2 the panel changes the surface's size only inside the engine's window, which keeps the picture there, and the panel is black for about a second at each size change ([v0.27.2 notes](docs/releases/v0.27.2.md)). If the panel still goes black for a few seconds every minute before it copies the frames again, the engine's surface shows nothing on that computer: choose **Always copy the frames** ([v0.27.1 notes](docs/releases/v0.27.1.md)). A small engine window shows for about 0.2 seconds at boot; that is known and needs an engine change. At 150% display scaling this path was only partly checked. With a gamepad connected the client repaints 60 times a second, which costs game FPS while control markers are shown. To rule the path out, choose **Settings → Graphics → Android picture in the panel → Always copy the frames** and save; Android restarts with the path of v0.25.0. [How it works and its limits](docs/releases/v0.26.0.md)
 - **Testing integrated graphics on a Windows PC with two GPUs.** Select the integrated adapter under **Vulkan graphics card**. Android's display compositor can still use the other GPU for OpenGL. To match both, locate the running `qemu-system-x86_64.exe` in Task Manager, add that specific executable in **Settings → System → Display → Graphics**, and choose the option that names the integrated GPU. Restart Android. This Windows preference applies to other instances using the same executable. [How we verified both renderers](docs/game-testing.md#inventory-on-the-radeon-780m)
-- **Vulkan memory allocation crashes on the Radeon 780M.** On Windows, select the **Android 17 Google Play** profile, choose **Host GPU** or **Automatic**, and explicitly select **AMD Radeon 780M Graphics**. Turn on **Shared Vulkan memory (Radeon 780M)** under **Graphics**, then save and restart Android. This experimental setting is off by default, applies per profile, and was verified with Android Emulator SDK 37.3.10.
-- **Games close or freeze Android on Linux with an AMD card.** Choose the **Host GPU** mode: on Linux, **Automatic** currently ends in the emulator's software renderer, because the client starts the engine with `-no-window`. From v0.24.1 the client prepares a video memory protection for the engine and, with the host GPU, shows Android the card's whole video memory instead of the small window the processor reaches. **Technical details** shows the line `AMD graphics on Linux: …`. If the driver still loses the device, the failure now reads `The graphics driver lost the device and the engine exited (…)` with the log path. If Android stops with a message about processor virtualization and graphics memory, enabling **Above 4G Decoding** and **Resizable BAR** in the firmware or using Linux 6.13 or newer should avoid it; neither was measured. `doctor` prints the same advice when it applies. All of this was measured on one PC with a Radeon RX 580 and Linux 6.8. [Measurements and limits](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux)
+- **Vulkan memory allocation crashes on some integrated GPUs.** On Windows, select the **Android 17 Google Play** profile, choose **Host GPU** or **Automatic**, and explicitly select the integrated GPU under **Vulkan graphics card**. Turn on **Shared Vulkan memory** under **Graphics** (the setting names the GPU it was made for), then save and restart Android. This experimental setting is off by default, applies per profile, and was verified with Android Emulator SDK 37.3.10.
+- **Games close or freeze Android on Linux with some graphics cards.** Choose the **Host GPU** mode: on Linux, **Automatic** currently ends in the emulator's software renderer, because the client starts the engine with `-no-window`. From v0.24.1 the client prepares a video memory protection for the engine and, with the host GPU, shows Android the card's whole video memory instead of the small window the processor reaches. **Technical details** shows a line about the graphics card on Linux. If the driver still loses the device, the failure now reads `The graphics driver lost the device and the engine exited (…)` with the log path. If Android stops with a message about processor virtualization and graphics memory, enabling **Above 4G Decoding** and **Resizable BAR** in the firmware or using Linux 6.13 or newer should avoid it; neither was measured. `doctor` prints the same advice when it applies. All of this was measured on one PC with a dedicated graphics card and Linux 6.8. [Measurements and limits](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux)
 - **`Engine exited (exit code: 0xc0000094)` when a game opens.** The engine stopped on a division by zero inside the graphics card's driver. This happens with some games that use a compressed texture format the graphics card does not support, with both panel paths, so **Always copy the frames** and the other settings do not avoid it. From v0.26.1 the failure says so in the three languages and names the app that was open. From v0.27.3 the client avoids the case it knows of with the default engine (next entry); otherwise start Android again and keep that game closed. [Release notes](docs/releases/v0.26.1.md)
 - **A Vulkan game ends the engine about 20 seconds after it starts.** Up to v0.27.2, on Windows, some Vulkan games ended the engine 20 to 26 seconds after they were opened, with a division by zero inside the graphics driver (the failure above), or stopped on their own and went back to Home. From v0.27.3 the client places a small compatibility layer between the engine and the Vulkan loader, with the default engine and the engines built from it, which handles the two requests behind it; the engine log shows a line beginning with `vulkan guard:` when it acts, and **Technical details** say why if the layer could not be installed. To start the engine without it, set `RUSTEMUDROID_VULKAN_GUARD=0` in the client's environment. [v0.27.3 notes](docs/releases/v0.27.3.md)
 - **No sound, or the sound plays on another device.** With **System default** the engine plays on the computer's default output itself. With another device chosen, on Windows the RustEmuDroid window plays the sound: **Settings → Sound** shows where the sound of the running session plays and why, and **Settings → Launcher output** lists every change (`Android sound moved to the system default output.`, `Android sound is back on …`, `Android sound is not playing. …` with the reason). A device that is unplugged or disabled while Android runs is replaced by the default output, and the sound returns to it within a few seconds of its return. To rule the window's player out, choose **System default**, save and restart Android: the engine then plays its own sound as before v0.27.0. On Linux the panel starts the engine without a window, which has no sound at all; the selector says so. [How it works and its limits](docs/releases/v0.27.0.md)
 - **Several ADB devices.** Run `adb devices -l` and use `adb -s <serial>` to target the correct instance. Look up the session serial in the launcher output.
-- **PUBG MOBILE closes during startup on Android 17 Google Play.** Starting with v0.2.1, the launcher selects the built-in ANGLE driver for `com.tencent.ig` when using host or automatic GPU rendering on this x86-64 image with Vulkan support. Existing per-app preferences take precedence. On Linux, v0.13.3 skips adding the preference when the session confirms that Vulkan selected a CPU device. On a GeForce RTX 5070 Ti this fixed the native EGL crash when the game presented a frame. [Android per-app graphics drivers](https://developer.android.com/games/develop/vulkan/overview)
-- **PUBG stays on the studio logos on Kemu Android 16.** Open **Settings → Game compatibility**, enable **Lightweight ARM translation for PUBG** and save. If Android is running, choose **Save and restart Android**. In RustEmuDroid’s Original profile, build 21718 reached the update prompt in 56 seconds and then the welcome screen. In a fresh Kemu Qt 0.7.1 profile, the same build crashed before the Lobby with both translation settings. This setting applies to all ARM apps during that boot. [Original profile test](docs/game-testing.md#pubg-startup-on-kemu-android-16) · [Fresh Kemu Qt test](benchmarks/pubg-mobile/windows-kemu-qt-21718.md)
+- **A large online shooter closes during startup on Android 17 Google Play.** Starting with v0.2.1, the launcher selects the built-in ANGLE driver for that game when using host or automatic GPU rendering on this x86-64 image with Vulkan support. Existing per-app preferences take precedence. On Linux, v0.13.3 skips adding the preference when the session confirms that Vulkan selected a CPU device. On the test PC's dedicated GPU this fixed the native EGL crash when the game presented a frame. [Android per-app graphics drivers](https://developer.android.com/games/develop/vulkan/overview)
+- **The same shooter stays on its studio logos on the Android 16 image of a compatible emulator.** Open **Settings → Game compatibility**, enable the **Lightweight ARM translation** setting for that game and save. If Android is running, choose **Save and restart Android**. In RustEmuDroid’s Original profile, build 21718 reached the update prompt in 56 seconds and then the welcome screen. In a fresh profile in that emulator's own player, the same build crashed before the Lobby with both translation settings. This setting applies to all ARM apps during that boot. [Original profile test](docs/game-testing.md#pubg-startup-on-kemu-android-16) · [Test in the emulator's own player](benchmarks/pubg-mobile/windows-kemu-qt-21718.md)
 - **Missing games after switching.** Return to the profile where you installed them. A fresh clone contains neither installed games nor accounts.
 
 ## Architecture and verification
@@ -414,14 +319,14 @@ For a repeatable graphics test on Windows, try **FPS WW2 URP → Start Game → 
 | Component | Role |
 |---|---|
 | [Desktop UI](src/ui.rs) | Rust, eframe/egui and Glow. Owns the native window, controls, settings and shutdown screen. |
-| [Experimental GPUI viewer](experiments/README.md) | A separate Rust window can display live Android video. Playing the same recorded kart clip with the published viewers on the Radeon 780M, Windows recorded 71.18 presentation events/s for GPUI and 82.50 for the current Glow renderer. [Measurements](experiments/results/windows-viewers-stk-presentmon.md#published-gpui-lab-v011) · [Screenshot](experiments/screenshots/gpui-en-US.png) |
-| [VM lifecycle](src/android.rs) | Discovers the SDK and images, creates AVDs, launches the selected emulator and waits for its exit. On Windows it also checks and starts the cache or performance engine chosen for the profile. On Linux it prepares the AMD video memory protection and reads the engine log for a lost graphics device or a frozen VM. |
-| [AMD video memory protection](native/linux/userptr_guard.c) | Small C library for Linux, built with the client and loaded into the engine when the computer has an AMD graphics card. |
+| [Experimental GPUI viewer](experiments/README.md) | A separate Rust window can display live Android video. Playing the same recorded kart clip with the published viewers on the test PC's integrated GPU, Windows recorded 71.18 presentation events/s for GPUI and 82.50 for the current Glow renderer. [Measurements](experiments/results/windows-viewers-stk-presentmon.md#published-gpui-lab-v011) · [Screenshot](experiments/screenshots/gpui-en-US.png) |
+| [VM lifecycle](src/android.rs) | Discovers the SDK and images, creates AVDs, launches the selected emulator and waits for its exit. On Windows it also checks and starts the cache or performance engine chosen for the profile. On Linux it prepares the video memory protection for graphics cards that need it and reads the engine log for a lost graphics device or a frozen VM. |
+| [Video memory protection](native/linux/userptr_guard.c) | Small C library for Linux, built with the client and loaded into the engine when the computer's graphics card needs it. |
 | [Display and input](src/display.rs) | Subscribes to `EmulatorController.streamScreenshot` over authenticated local gRPC, retains the latest pending RGBA frame and forwards touch and key input. On Windows the panel by default holds the engine's render surface as a child window, so the engine presents straight into the client's window, and the client draws its overlays above it in a layered window, watches that the engine answers and that the picture lives, and falls back to copied frames by itself (v0.26.0). When frames are copied, on Windows the engine writes each frame into a named memory region the client creates, and the messages only announce it (v0.25.0, verified with the performance engine). On Linux, and whenever the engine refuses the region, does not write into it, shows no picture through it or a read fails, the pixels travel inside the messages. [Engine surface](src/display/engine_window.rs) · [Shared region](src/display/shared_frames.rs) · [When it is used and when the client falls back](src/display/adaptive_video/shared.rs) |
 | [Audio output](src/audio_output.rs) | Lists the computer's audio outputs and plans the engine's start for the chosen one: nothing changes for the system default, `QEMU_PA_SINK` on Linux, `-no-audio` on Windows. There the window plays the engine's audio stream on the chosen device, falls back to the default output and returns, and stops the device stream after 5 seconds of silence (v0.27.0). [Player](src/audio_output/windows.rs) · [Device choice](src/audio_output/windows/route.rs) · [Engine stream](src/display/audio.rs) |
 | [Android Home](android/home) | Native Android activity. Reads launcher entries through PackageManager and uses app banners or icons. The desktop client installs the embedded development APK through ADB. |
 
-Run `cargo test --locked --features ui` for the offline tests. On Linux they also build and run the AMD protection library's own test, which needs a C compiler. [GitHub Actions](.github/workflows/build.yml) tests and builds release binaries for Windows and Ubuntu x86-64 on pushes, pull requests and manual runs. Guest tests require a local AVD. To repeat the native Windows close test, set `RUSTEMUDROID_TEST_STATE` to the absolute directory of an idle launcher profile, then run `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.
+Run `cargo test --locked --features ui` for the offline tests. On Linux they also build and run the video memory protection library's own test, which needs a C compiler. [GitHub Actions](.github/workflows/build.yml) tests and builds release binaries for Windows and Ubuntu x86-64 on pushes, pull requests and manual runs. Guest tests require a local AVD. To repeat the native Windows close test, set `RUSTEMUDROID_TEST_STATE` to the absolute directory of an idle launcher profile, then run `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.
 
 To rebuild Android Home, install a JDK, a platform `android.jar` and Android Build-Tools. Run `python android/home/build.py <android.jar> <build-tools-dir>`. The script uses `~/.android/debug.keystore` by default and supports `--keystore` and `--alias`. To upgrade existing installations, retain the signing identity and update the version code in the manifest and [installation check](src/controls.rs).
 

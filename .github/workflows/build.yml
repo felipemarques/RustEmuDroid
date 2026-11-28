@@ -97,67 +97,25 @@ jobs:
           VERSION: ${{ steps.package.outputs.version }}
         run: |
           $binary = if ($IsWindows) { 'rustemudroid.exe' } else { 'rustemudroid' }
-          $toolFiles = @(
-            'Test-BlueStacksData.ps1',
-            'bluestacks_data_probe.py',
-            'bluestacks_qemu.py'
-          )
           $package = Join-Path $env:RUNNER_TEMP 'rustemudroid-package'
           $verify = Join-Path $env:RUNNER_TEMP 'rustemudroid-extracted'
-          $tools = Join-Path $package 'tools'
-          New-Item -ItemType Directory -Path $tools, $verify | Out-Null
+          New-Item -ItemType Directory -Path $package, $verify | Out-Null
           Copy-Item -LiteralPath "target/release/$binary" -Destination $package
-          if ($IsWindows) {
-            Copy-Item -LiteralPath 'android/scrcpy/LICENSE.txt' -Destination (Join-Path $tools 'scrcpy-LICENSE.txt')
-          }
-          foreach ($file in $toolFiles) {
-            Copy-Item -LiteralPath "tools/$file" -Destination $tools
-          }
-          $guide = @'
-          # BlueStacks read-only storage check
-
-          Run the check from the extracted folder that contains `rustemudroid` or `rustemudroid.exe` and `tools/`. Shut down the BlueStacks Pie64 instance and put copies of `fastboot.vdi` and `Data_orig.vhdx` in a `Pie64` folder beside `tools/`. Keep disk images, manifests and run outputs private.
-
-          Install Python 3.11 or later, QEMU for x86-64 and `qemu-img` on Linux or in Ubuntu 24.04 under WSL, the Windows helper's default distribution. Choose a new output directory for each run.
-
-          On Windows, run
-
-          ```powershell
-          powershell -ExecutionPolicy Bypass -File .\tools\Test-BlueStacksData.ps1 -Images .\Pie64 -Output .\data-check
-          Get-Content .\data-check\result.json
-          ```
-
-          On Linux or WSL, run
-
-          ```sh
-          python3 -B tools/bluestacks_data_probe.py --images ./Pie64 --output ./data-check
-          cat ./data-check/result.json
-          ```
-
-          The probe accepts only the exact validated Pie64 image pair and checks its two SHA-256 hashes automatically. If the copies already have a `manifest.json`, you can add `-VerifyHashes` to the Windows probe command to check those hashes against the manifest too. The manifest is a JSON array with one entry per image and the fields `file` (filename), `bytes` (size as an integer) and `sha256` (digest recorded when the copy was made).
-
-          A value of `true` for `factory_ext4_mounted_read_only` in `result.json` means the diagnostic guest mounted the factory ext4 data filesystem read-only. This result covers the filesystem mount. Use `--help` or `Get-Help .\tools\Test-BlueStacksData.ps1` for the available options.
-
-          [Storage probe documentation for this build]({GUIDE_URL})
-          '@
-          $guideUrl = "https://github.com/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_SHA/docs/bluestacks-lab.md#opt-in-data-storage-probe"
-          Set-Content -LiteralPath (Join-Path $tools 'README.md') -Value $guide.Replace('{GUIDE_URL}', $guideUrl) -Encoding utf8
 
           $archive = Join-Path $PWD $env:ARCHIVE
           if ($IsWindows) {
-            Compress-Archive -LiteralPath @((Join-Path $package $binary), $tools) -DestinationPath $archive
+            Compress-Archive -LiteralPath (Join-Path $package $binary) -DestinationPath $archive
             Expand-Archive -LiteralPath $archive -DestinationPath $verify
           } else {
             chmod 755 (Join-Path $package $binary)
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            tar -czf $archive -C $package $binary tools
+            tar -czf $archive -C $package $binary
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
             tar -xzf $archive -C $verify
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
 
-          $expected = @($binary, 'tools/README.md') + @($toolFiles | ForEach-Object { "tools/$_" })
-          if ($IsWindows) { $expected += 'tools/scrcpy-LICENSE.txt' }
+          $expected = @($binary)
           $actual = Get-ChildItem -LiteralPath $verify -File -Force -Recurse | ForEach-Object {
             [IO.Path]::GetRelativePath($verify, $_.FullName).Replace('\', '/')
           }
@@ -174,18 +132,6 @@ jobs:
               if ($plan[0] -notmatch '^system-images;android-.+;x86_64$' -or $plan[-1] -notmatch '--accept-license') { throw "Incomplete $profile preview" }
               if (Test-Path -LiteralPath $previewRoot) { throw 'Preview wrote a runtime directory before consent' }
               Write-Output "Setup preview: $($plan[0]), $($plan[2])"
-            }
-            $python = if ($IsWindows) { 'python' } else { 'python3' }
-            $labHelp = (& $python -B tools/bluestacks_data_probe.py --help) -join "`n"
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-            foreach ($option in '--images', '--output') {
-              if (-not $labHelp.Contains($option)) { throw "Missing data probe option: $option" }
-            }
-            if ($IsWindows) {
-              $wrapper = Get-Command (Join-Path $verify 'tools/Test-BlueStacksData.ps1')
-              foreach ($option in 'Images', 'Output', 'VerifyHashes') {
-                if (-not $wrapper.Parameters.ContainsKey($option)) { throw "Missing PowerShell data probe option: $option" }
-              }
             }
           } finally {
             Pop-Location

@@ -1,6 +1,6 @@
 //! Interactive Windows experiment. DWM supplies pixels and the normal Rust controller supplies input.
+use super::window_host::{PreviewRect, thumbnail::ThumbnailPreview};
 use super::*;
-use crate::bluestacks::preview::{PreviewRect, ThumbnailPreview};
 use crate::controls::Controls;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use std::io;

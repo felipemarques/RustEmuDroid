@@ -4,7 +4,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 
 use super::{
-    Gpu, KEMU_EMULATOR, Locale, Result, RuntimeKind, Sdk,
+    Gpu, Locale, Result, RuntimeKind, STANDALONE_EMULATOR, Sdk,
     engine_folder::{StageError, find_stage, probe, read_error},
 };
 
@@ -57,10 +57,10 @@ fn verify(root: &Path, receipt: &Value, locale: Locale) -> Result<()> {
     let stock = &layout["stock_checks"];
     let core = receipt["qemu_sha256"].as_str().ok_or(invalid)?;
     if core
-        == stock[format!("emulator/{KEMU_EMULATOR}")]
+        == stock[format!("emulator/{STANDALONE_EMULATOR}")]
             .as_str()
             .ok_or(invalid)?
-        || receipt["replaced"][KEMU_EMULATOR].as_str() != Some(core)
+        || receipt["replaced"][STANDALONE_EMULATOR].as_str() != Some(core)
         || receipt["emulator_sha256"] != stock["emulator/emulator.exe"]
     {
         return Err(invalid.into());
@@ -154,9 +154,9 @@ mod tests {
         for variant in ["clock", "cache"] {
             let layout: Value = serde_json::from_str(ENGINE_LAYOUT).unwrap();
             let stock = &layout["stock_checks"];
-            let core = &stock[format!("emulator/{KEMU_EMULATOR}")];
+            let core = &stock[format!("emulator/{STANDALONE_EMULATOR}")];
             let receipt = json!({"variant": variant, "qemu_sha256": core,
-                "emulator_sha256": stock["emulator/emulator.exe"], "replaced": { (KEMU_EMULATOR): core }});
+                "emulator_sha256": stock["emulator/emulator.exe"], "replaced": { (STANDALONE_EMULATOR): core }});
             assert!(
                 verify(dir.path(), &receipt, Locale::EnUs)
                     .unwrap_err()

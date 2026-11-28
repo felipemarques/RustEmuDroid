@@ -28,7 +28,7 @@
 //! the engine stops answering.
 
 use super::{Fault, Lost, window_rect};
-use crate::bluestacks::preview::PreviewRect;
+use crate::display::window_host::PreviewRect;
 use std::{
     ptr,
     sync::{Arc, Mutex},

@@ -132,36 +132,6 @@ fn cli_command(l: Locale) -> Command {
             "Abre la ventana de RustEmuDroid.",
         ))
     });
-    #[cfg(windows)]
-    let command = command.mut_subcommand("bluestacks", |cmd| {
-        #[cfg(feature = "ui")]
-        let cmd = cmd.mut_subcommand("mirror", |sub| {
-            open_help(sub, l).about(l.pick(
-                "Exibe e controla a instância nesta janela.",
-                "View and control the instance in this window.",
-                "Muestra y controla la instancia en esta ventana.",
-            ))
-        });
-        cmd.about(l.pick(
-            "Abre uma instância ou um jogo no BlueStacks 5.",
-            "Open an instance or game in BlueStacks 5.",
-            "Abre una instancia o un juego en BlueStacks 5.",
-        ))
-        .mut_subcommand("list", |sub| {
-            sub.about(l.pick(
-                "Lista as instâncias configuradas.",
-                "List configured instances.",
-                "Enumera las instancias configuradas.",
-            ))
-        })
-        .mut_subcommand("open", |sub| {
-            open_help(sub, l).about(l.pick(
-                "Abre uma instância ou um jogo já instalado.",
-                "Open an instance or an installed game.",
-                "Abre una instancia o un juego instalado.",
-            ))
-        })
-    });
     command
 }
 
@@ -216,9 +186,9 @@ fn init_help(command: Command, l: Locale) -> Command {
                 "Identificador del paquete que utiliza sdkmanager.",
             )),
             ("system_dir", l.pick(
-                "Diretório x86-64 com system.img e build.prop, como system-img do Kemu.",
-                "x86-64 directory containing system.img and build.prop, such as Kemu's system-img.",
-                "Directorio x86-64 con system.img y build.prop, como system-img de Kemu.",
+                "Diretório x86-64 com system.img e build.prop, como o system-img de uma instalação avulsa do motor.",
+                "x86-64 directory containing system.img and build.prop, such as the system-img of a standalone engine installation.",
+                "Directorio x86-64 con system.img y build.prop, como el system-img de una instalación independiente del motor.",
             )),
     ])
 }
@@ -256,9 +226,9 @@ fn boot_help(command: Command, l: Locale) -> Command {
                 "Índice de la cámara web del equipo.",
             )),
             ("arm_lite", l.pick(
-                "Tradução ARM leve para apps na imagem Android 16 do Kemu com Berberis.",
-                "Light ARM translation for apps on Kemu's Android 16 image with Berberis.",
-                "Traducción ARM ligera para aplicaciones en la imagen Android 16 de Kemu con Berberis.",
+                "Tradução ARM leve com Berberis para apps na imagem Android 16 de uma instalação avulsa.",
+                "Light ARM translation with Berberis for apps on the Android 16 image of a standalone installation.",
+                "Traducción ARM ligera con Berberis para aplicaciones en la imagen Android 16 de una instalación independiente.",
             )),
             ("audio_output", l.pick(
                 "Saída de áudio do Android: ID ou nome mostrado por audio-outputs. Omita para seguir a saída padrão do sistema. Termina com erro se o dispositivo não existir, com --headless e no Windows, onde só a janela do RustEmuDroid reproduz o som em outro dispositivo.",
@@ -281,9 +251,9 @@ fn boot_help(command: Command, l: Locale) -> Command {
                 "Modo de renderizado de Android Emulator.",
             )),
             ("engine", l.pick(
-                "Motor da VM. O modo auto usa o motor correspondente à imagem do Kemu no Windows.",
-                "VM engine. Auto uses the matching engine for the Kemu image on Windows.",
-                "Motor de la máquina virtual. Auto utiliza el motor correspondiente a la imagen de Kemu en Windows.",
+                "Motor da VM. O modo auto usa o motor correspondente à imagem de uma instalação avulsa no Windows.",
+                "VM engine. Auto uses the matching engine for the image of a standalone installation on Windows.",
+                "Motor de la máquina virtual. Auto utiliza el motor correspondiente a la imagen de una instalación independiente en Windows.",
             )),
             ("timeout", l.pick(
                 "Tempo máximo de espera pelo Android.",
@@ -291,31 +261,6 @@ fn boot_help(command: Command, l: Locale) -> Command {
                 "Tiempo máximo de espera de Android.",
             )),
     ])
-}
-
-#[cfg(windows)]
-fn open_help(command: Command, l: Locale) -> Command {
-    arguments(
-        command,
-        [
-            (
-                "instance",
-                l.pick(
-                    "Identificador mostrado por bluestacks list.",
-                    "Instance identifier shown by bluestacks list.",
-                    "Identificador de instancia que muestra bluestacks list.",
-                ),
-            ),
-            (
-                "package",
-                l.pick(
-                    "Pacote Android, como org.supertuxkart.stk.",
-                    "Android package name, such as org.supertuxkart.stk.",
-                    "Nombre del paquete de Android, como org.supertuxkart.stk.",
-                ),
-            ),
-        ],
-    )
 }
 
 fn error_text(error: &clap::Error, l: Locale) -> String {

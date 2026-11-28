@@ -225,16 +225,7 @@ impl Mapping {
                 ),
             )
             .changed();
-        let hints_changed = if self.touch_only_preview {
-            ui.weak(l.pick(
-                "As marcações aparecem no editor. A prévia ao vivo mostra o jogo sem marcações.",
-                "Markers appear in the editor. The live preview shows the game without markers.",
-                "Los marcadores aparecen en el editor. La vista en directo muestra el juego sin marcadores.",
-            ));
-            false
-        } else {
-            self.hint_settings(ui, l)
-        };
+        let hints_changed = self.hint_settings(ui, l);
         if (changed || hints_changed)
             && let Err(err) = crate::ui::write_json(&self.quick.path, &self.quick)
         {

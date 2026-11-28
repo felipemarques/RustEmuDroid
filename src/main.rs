@@ -1,7 +1,5 @@
 mod android;
 mod audio_output;
-#[cfg(windows)]
-mod bluestacks;
 #[cfg(feature = "ui")]
 mod capture;
 mod cli_i18n;
@@ -65,14 +63,6 @@ enum Action {
     #[command(hide = true)]
     GpuInventory,
 
-    /// Abre uma instância ou jogo no BlueStacks 5 para Windows.
-    #[cfg(windows)]
-    #[command(name = "bluestacks", visible_alias = "blue-stacks")]
-    BlueStacks {
-        #[command(subcommand)]
-        action: BlueStacksAction,
-    },
-
     /// Localiza as ferramentas e verifica o hipervisor.
     Doctor,
     /// Lista as saídas de áudio do computador para boot --audio-output.
@@ -86,7 +76,7 @@ enum Action {
         #[arg(long, conflicts_with = "system_dir")]
         image: Option<String>,
 
-        /// Diretório x86-64 com system.img e build.prop, como system-img do Kemu.
+        /// Diretório x86-64 com system.img e build.prop, como o system-img de uma instalação avulsa do motor.
         #[arg(long)]
         system_dir: Option<PathBuf>,
     },
@@ -107,7 +97,7 @@ enum Action {
         #[arg(long, value_enum, default_value_t = Gpu::Auto)]
         gpu: Gpu,
 
-        /// Motor da VM. Auto usa o motor correspondente à imagem do Kemu no Windows.
+        /// Motor da VM. Auto usa o motor correspondente à imagem de uma instalação avulsa no Windows.
         #[arg(long, value_enum, default_value_t = Engine::Auto)]
         engine: Engine,
 
@@ -122,30 +112,6 @@ enum Action {
         /// Tempo máximo de espera pelo Android.
         #[arg(long, default_value_t = 180, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: u64,
-    },
-}
-
-#[cfg(windows)]
-#[derive(Subcommand)]
-enum BlueStacksAction {
-    /// Exibe a instância na janela do RustEmuDroid.
-    #[cfg(feature = "ui")]
-    Mirror {
-        #[arg(long)]
-        instance: String,
-        #[arg(long)]
-        package: Option<String>,
-    },
-    /// Lista as instâncias configuradas.
-    List,
-    /// Abre uma instância ou solicita a execução de um jogo já instalado.
-    Open {
-        /// Identificador mostrado por bluestacks list.
-        #[arg(long)]
-        instance: Option<String>,
-        /// Nome do pacote Android, como org.supertuxkart.stk.
-        #[arg(long)]
-        package: Option<String>,
     },
 }
 
@@ -182,34 +148,6 @@ fn default_state_dir() -> PathBuf {
 
 fn run(cli: Cli) -> Result<()> {
     let language = cli.lang.unwrap_or_default();
-    #[cfg(windows)]
-    if let Action::BlueStacks { action } = &cli.command {
-        match action {
-            #[cfg(feature = "ui")]
-            BlueStacksAction::Mirror { instance, package } => {
-                let state = absolute(cli.state_dir.unwrap_or_else(default_state_dir))?;
-                return ui::run(
-                    cli.sdk,
-                    state,
-                    ui::Startup::BlueStacks(instance.clone(), package.clone()),
-                    None,
-                    cli.lang,
-                );
-            }
-            BlueStacksAction::List => {
-                for instance in
-                    bluestacks::instances().map_err(|error| error.localized(language))?
-                {
-                    println!("{}\t{}", instance.id, instance.name);
-                }
-            }
-            BlueStacksAction::Open { instance, package } => {
-                bluestacks::launch(instance.as_deref(), package.as_deref())
-                    .map_err(|error| error.localized(language))?;
-            }
-        }
-        return Ok(());
-    }
     #[cfg(feature = "ui")]
     if matches!(cli.command, Action::GpuInventory) {
         return ui::print_gpu_inventory();
@@ -269,13 +207,15 @@ fn run(cli: Cli) -> Result<()> {
 
     match cli.command {
         Action::RuntimeSetup(_) | Action::AudioOutputs => unreachable!(),
-        #[cfg(windows)]
-        Action::BlueStacks { .. } => unreachable!(),
         #[cfg(feature = "ui")]
         Action::Ui { .. } | Action::GpuInventory => unreachable!(),
         Action::Doctor => {
-            let runtime = if sdk.is_standalone_kemu() {
-                "Kemu"
+            let runtime = if sdk.is_standalone() {
+                language.pick(
+                    "Instalação avulsa",
+                    "Standalone installation",
+                    "Instalación independiente",
+                )
             } else if sdk.is_portable() {
                 language.pick("Portátil", "Portable", "Portátil")
             } else {
@@ -287,7 +227,7 @@ fn run(cli: Cli) -> Result<()> {
             println!("ADB: {}", sdk.adb.display());
             let label = language.pick("Dados", "Data", "Datos");
             println!("{label}: {}", profile.root.display());
-            if let Some(advice) = android::amd_linux_advice(language) {
+            if let Some(advice) = android::gpu_memory_linux_advice(language) {
                 println!("{advice}");
             }
             sdk.check_acceleration()?;
@@ -320,7 +260,7 @@ fn run(cli: Cli) -> Result<()> {
             android::BootOptions {
                 gpu,
                 hardware,
-                amd_uma_vulkan: false,
+                uma_vulkan: false,
                 vulkan_cache_runtime,
                 performance_engine: performance_engine.map(|path| android::PerformanceEngine {
                     path,

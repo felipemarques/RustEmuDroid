@@ -1,7 +1,7 @@
 //! Failures the engine explains only in its own log: the process ends with a
 //! bare signal after the graphics driver lost the device, or it stays alive
-//! with Android frozen after a KVM error. The preload library for AMD graphics
-//! (`amd_linux`) writes there too, when the driver rejected commands and the
+//! with Android frozen after a KVM error. The preload library for the affected
+//! graphics driver (`gpu_memory_linux`) writes there too, when the driver rejected commands and the
 //! library sent them again: a long wait would otherwise look like a freeze
 //! nobody explains.
 
@@ -12,7 +12,7 @@ use std::{
     path::Path,
 };
 
-use super::{Locale, amd_linux::Host};
+use super::{Locale, gpu_memory_linux::Host};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum Fault {
@@ -300,28 +300,28 @@ impl LogWatch {
         let waited = seconds(self.longest_wait_ms, locale);
         Some(match locale {
             Locale::PtBr => format!(
-                "Placa de vídeo AMD no Linux: o driver gráfico segurou comandos por cerca de {waited} e a proteção da memória de vídeo os reenviou. O Android pode congelar por esse tempo quando isso acontece."
+                "Placa de vídeo no Linux: o driver gráfico segurou comandos por cerca de {waited} e a proteção da memória de vídeo os reenviou. O Android pode congelar por esse tempo quando isso acontece."
             ),
             Locale::EnUs => format!(
-                "AMD graphics on Linux: the graphics driver held commands back for about {waited} and the video memory protection sent them again. Android can freeze for that long when it happens."
+                "Graphics card on Linux: the graphics driver held commands back for about {waited} and the video memory protection sent them again. Android can freeze for that long when it happens."
             ),
             Locale::EsEs => format!(
-                "Gráfica AMD en Linux: el controlador gráfico ha retenido comandos durante aproximadamente {waited} y la protección de la memoria de vídeo los ha reenviado. Android puede quedarse congelado ese tiempo cuando ocurre."
+                "Tarjeta gráfica en Linux: el controlador gráfico ha retenido comandos durante aproximadamente {waited} y la protección de la memoria de vídeo los ha reenviado. Android puede quedarse congelado ese tiempo cuando ocurre."
             ),
         })
     }
 
     /// The failure to report when the engine printed a KVM error: its process
-    /// is alive but Android no longer runs. `amd`: the AMD card this boot
+    /// is alive but Android no longer runs. `card`: the graphics card this boot
     /// handled, for the known cause.
     pub(crate) fn frozen_error(
         &self,
         log: &Path,
-        amd: Option<&Host>,
+        card: Option<&Host>,
         locale: Locale,
     ) -> Option<String> {
         let line = self.frozen.as_deref()?;
-        let advice = amd
+        let advice = card
             .filter(|_| line.contains("Bad address"))
             .and_then(|host| host.kvm_mapping_advice(locale));
         // What to do comes first; the engine's own words and the log close the message.
@@ -359,13 +359,13 @@ impl LogWatch {
         log: &Path,
         status: impl Display,
         fallback: &str,
-        amd: Option<&Host>,
+        card: Option<&Host>,
         locale: Locale,
     ) -> String {
         if self.enabled {
             self.finish(log);
         }
-        if let Some(error) = self.frozen_error(log, amd, locale) {
+        if let Some(error) = self.frozen_error(log, card, locale) {
             return error;
         }
         let reason = if let Some(waited) = self.gave_up_ms {
@@ -404,13 +404,14 @@ mod tests {
 
     const LOCALES: [Locale; 3] = [Locale::PtBr, Locale::EnUs, Locale::EsEs];
 
-    // Lines from the engine log of the measured PC (Radeon RX 580, RADV, Linux 6.8).
+    // Lines from the engine log of the measured PC (a discrete 8 GB card, RADV, Linux 6.8).
     const CS_REJECTED: &str =
         "radv/amdgpu: The CS has been rejected, see dmesg for more information (-16).";
     const SUBMIT_FAILED: &str = "dispatchVkQueueSubmit failed: VK_ERROR_DEVICE_LOST";
     const DEVICE_LOST: &str = "FATAL        | Encountered device lost.";
     const KVM_FAILED: &str = "error: kvm run failed Bad address";
-    const ORDINARY: &str = "INFO         | Selecting Vulkan device: AMD Radeon RX 580 Series (RADV POLARIS10), Version: 1.4.318";
+    const ORDINARY: &str =
+        "INFO         | Selecting Vulkan device: Discrete Test GPU (RADV), Version: 1.4.318";
     const SIGABRT: &str = "signal: 6 (SIGABRT) (core dumped)";
 
     fn append(log: &Path, text: &str) {
@@ -429,8 +430,8 @@ mod tests {
         (folder, log)
     }
 
-    /// The AMD card of the measured PC, read as the client reads it.
-    fn rx580(folder: &Path) -> Host {
+    /// The graphics card of the measured PC, read as the client reads it.
+    fn measured_pc(folder: &Path) -> Host {
         let device = folder.join("drm/card1/device");
         fs::create_dir_all(&device).unwrap();
         fs::write(device.join("vendor"), "0x1002\n").unwrap();
@@ -726,10 +727,10 @@ mod tests {
     }
 
     #[test]
-    fn a_kvm_failure_is_reported_with_its_known_cause_on_amd_graphics() {
+    fn a_kvm_failure_is_reported_with_its_known_cause_on_a_small_memory_window() {
         let (folder, log) = log();
         let shown = log.display().to_string();
-        let host = rx580(folder.path());
+        let host = measured_pc(folder.path());
         let mut watch = LogWatch::new(true);
         append(&log, &format!("{ORDINARY}\n"));
         watch.poll(&log);
@@ -740,23 +741,23 @@ mod tests {
         assert_eq!(
             watch.frozen_error(&log, Some(&host), Locale::EnUs).unwrap(),
             format!(
-                "Android stopped because the processor virtualization (KVM) could not map graphics memory. This happens with AMD graphics on Linux kernels older than 6.13 when the card exposes a small memory window (here: 256 MB of 8192 MB, kernel 6.8). Enabling “Above 4G Decoding” and “Resizable BAR” in the firmware (BIOS/UEFI) or using Linux 6.13 or newer should avoid it. Engine: error: kvm run failed Bad address. Log: {shown}"
+                "Android stopped because the processor virtualization (KVM) could not map graphics memory. This happens with some graphics drivers on Linux kernels older than 6.13 when the card exposes a small memory window (here: 256 MB of 8192 MB, kernel 6.8). Enabling “Above 4G Decoding” and “Resizable BAR” in the firmware (BIOS/UEFI) or using Linux 6.13 or newer should avoid it. Engine: error: kvm run failed Bad address. Log: {shown}"
             )
         );
         assert_eq!(
             watch.frozen_error(&log, Some(&host), Locale::PtBr).unwrap(),
             format!(
-                "O Android parou porque a virtualização do processador (KVM) não conseguiu mapear a memória de vídeo. Isso acontece com placas de vídeo AMD em kernels Linux anteriores ao 6.13 quando a placa expõe uma janela de memória pequena (aqui: 256 MB de 8192 MB, kernel 6.8). Ativar «Above 4G Decoding» e «Resizable BAR» no firmware (BIOS/UEFI) ou usar o Linux 6.13 ou mais novo deve evitar o problema. Motor: error: kvm run failed Bad address. Log: {shown}"
+                "O Android parou porque a virtualização do processador (KVM) não conseguiu mapear a memória de vídeo. Isso acontece com alguns drivers de vídeo em kernels Linux anteriores ao 6.13 quando a placa expõe uma janela de memória pequena (aqui: 256 MB de 8192 MB, kernel 6.8). Ativar «Above 4G Decoding» e «Resizable BAR» no firmware (BIOS/UEFI) ou usar o Linux 6.13 ou mais novo deve evitar o problema. Motor: error: kvm run failed Bad address. Log: {shown}"
             )
         );
         assert_eq!(
             watch.frozen_error(&log, Some(&host), Locale::EsEs).unwrap(),
             format!(
-                "Android se ha detenido porque la virtualización del procesador (KVM) no ha podido mapear la memoria gráfica. Ocurre con gráficas AMD en kernels de Linux anteriores al 6.13 cuando la tarjeta expone una ventana de memoria pequeña (aquí: 256 MB de 8192 MB, kernel 6.8). Activar «Above 4G Decoding» y «Resizable BAR» en el firmware (BIOS/UEFI) o usar Linux 6.13 o posterior debería evitarlo. Motor: error: kvm run failed Bad address. Log: {shown}"
+                "Android se ha detenido porque la virtualización del procesador (KVM) no ha podido mapear la memoria gráfica. Ocurre con algunos controladores gráficos en kernels de Linux anteriores al 6.13 cuando la tarjeta expone una ventana de memoria pequeña (aquí: 256 MB de 8192 MB, kernel 6.8). Activar «Above 4G Decoding» y «Resizable BAR» en el firmware (BIOS/UEFI) o usar Linux 6.13 o posterior debería evitarlo. Motor: error: kvm run failed Bad address. Log: {shown}"
             )
         );
 
-        // Without an AMD card in use, only what the engine said.
+        // Without the affected card in use, only what the engine said.
         assert_eq!(
             watch.frozen_error(&log, None, Locale::EnUs).unwrap(),
             format!(
@@ -916,7 +917,7 @@ mod tests {
         assert_eq!((watch.resends, watch.longest_wait_ms), (6, 2400));
         assert_eq!(
             watch.stall_notice(Locale::EnUs).unwrap(),
-            "AMD graphics on Linux: the graphics driver held commands back for about 2 seconds and the video memory protection sent them again. Android can freeze for that long when it happens."
+            "Graphics card on Linux: the graphics driver held commands back for about 2 seconds and the video memory protection sent them again. Android can freeze for that long when it happens."
         );
         assert_eq!(watch.stall_notice(Locale::EnUs), None);
         watch.poll(&log);
@@ -936,7 +937,7 @@ mod tests {
         watch.poll(&log);
         assert_eq!(
             watch.stall_notice(Locale::PtBr).unwrap(),
-            "Placa de vídeo AMD no Linux: o driver gráfico segurou comandos por cerca de 5 segundos e a proteção da memória de vídeo os reenviou. O Android pode congelar por esse tempo quando isso acontece."
+            "Placa de vídeo no Linux: o driver gráfico segurou comandos por cerca de 5 segundos e a proteção da memória de vídeo os reenviou. O Android pode congelar por esse tempo quando isso acontece."
         );
         assert_eq!(watch.stall_notice(Locale::PtBr), None);
         append(&log, &accepted_line(9599));
@@ -946,7 +947,7 @@ mod tests {
         watch.poll(&log);
         assert_eq!(
             watch.stall_notice(Locale::EsEs).unwrap(),
-            "Gráfica AMD en Linux: el controlador gráfico ha retenido comandos durante aproximadamente 10 segundos y la protección de la memoria de vídeo los ha reenviado. Android puede quedarse congelado ese tiempo cuando ocurre."
+            "Tarjeta gráfica en Linux: el controlador gráfico ha retenido comandos durante aproximadamente 10 segundos y la protección de la memoria de vídeo los ha reenviado. Android puede quedarse congelado ese tiempo cuando ocurre."
         );
         assert_eq!(watch.told_wait_ms, Some(9700));
 

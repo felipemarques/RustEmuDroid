@@ -1,6 +1,6 @@
 # RustEmuDroid
 
-[English](README.md) · [Português brasileiro](README.pt-BR.md) · [Descargas para Windows y Linux](https://github.com/felipemarques/RustEmuDroid/releases/latest) · [Evolución del rendimiento frente a Kemu y BlueStacks (en inglés)](docs/performance-history.md)
+[English](README.md) · [Português brasileiro](README.pt-BR.md) · [Descargas para Windows y Linux](https://github.com/felipemarques/RustEmuDroid/releases/latest) · [Evolución del rendimiento (en inglés)](docs/performance-history.md)
 
 RustEmuDroid ejecuta juegos y aplicaciones Android en una ventana de escritorio en Windows y Linux x86-64. El cliente en Rust arranca la máquina virtual, presenta los fotogramas de Android y envía las entradas de teclado, ratón y mando. Dentro de Android, la pantalla de inicio abre la biblioteca de juegos. Tanto el cliente como la biblioteca están libres de anuncios.
 
@@ -23,15 +23,15 @@ Los juegos de la captura se instalaron en el perfil de prueba. Un perfil nuevo c
 
 Para descargar una compilación de desarrollo, inicia sesión en GitHub, abre una [ejecución correcta de Desktop builds](https://github.com/felipemarques/RustEmuDroid/actions/workflows/build.yml) y descarga el paquete en **Artifacts**.
 
-El ejecutable incluye el APK de la pantalla de inicio de RustEmuDroid. El ejecutable para Linux incluye además la pequeña biblioteca que protege la memoria de vídeo en las gráficas AMD (v0.24.1). El motor y la imagen Android se suministran por separado. Los motores experimentales para Windows, el de caché Vulkan y el de rendimiento, se compilan aparte y no forman parte de la descarga. Para compilar el proyecto también hacen falta Rust y Cargo.
+El paquete contiene solo el ejecutable, `rustemudroid.exe` en Windows o `rustemudroid` en Linux. El ejecutable incluye el APK de la pantalla de inicio de RustEmuDroid. El ejecutable para Linux incluye además la pequeña biblioteca que protege la memoria de vídeo con algunas tarjetas gráficas (v0.24.1). El motor y la imagen Android se suministran por separado. Los motores experimentales para Windows, el de caché Vulkan y el de rendimiento, se compilan aparte y no forman parte de la descarga. Para compilar el proyecto también hacen falta Rust y Cargo.
 
 ## Preparar el entorno Android
 
 | Requisito | Windows x86-64 | Linux x86-64 |
 |---|---|---|
-| Virtualización | Activa Intel VT-x o AMD-V en la BIOS/UEFI y la **Plataforma del hipervisor de Windows** en las características de Windows. | Activa la virtualización de CPU y comprueba los permisos de lectura y escritura con `test -r /dev/kvm && test -w /dev/kvm`. |
-| Gráficos y escritorio | Instala el controlador de la GPU del equipo. | Utiliza una sesión X11 o Wayland con OpenGL. El selector de APK usa el portal de archivos del escritorio. Con una gráfica AMD, elige **GPU del equipo**: RustEmuDroid prepara por sí mismo la memoria de vídeo del emulador. [Gráficas AMD en Linux, en inglés](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux) |
-| Entorno Android | Utiliza el asistente, una instalación de Kemu o un SDK compatible. | Utiliza el asistente o un entorno x86-64 compatible. |
+| Virtualización | Activa la virtualización del procesador en la BIOS/UEFI y la **Plataforma del hipervisor de Windows** en las características de Windows. | Activa la virtualización de CPU y comprueba los permisos de lectura y escritura con `test -r /dev/kvm && test -w /dev/kvm`. |
+| Gráficos y escritorio | Instala el controlador de la GPU del equipo. | Utiliza una sesión X11 o Wayland con OpenGL. El selector de APK usa el portal de archivos del escritorio. Si los juegos se cierran o congelan Android, elige **GPU del equipo**: con las tarjetas gráficas que lo necesitan, RustEmuDroid prepara por sí mismo la memoria de vídeo del emulador. [Tarjetas gráficas en Linux, en inglés](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux) |
+| Entorno Android | Utiliza el asistente, un emulador compatible ya instalado o un SDK compatible. | Utiliza el asistente o un entorno x86-64 compatible. |
 
 ### Primera instalación desde RustEmuDroid
 
@@ -45,7 +45,7 @@ El asistente funciona sin una instalación previa de Android SDK, Android Studio
 
 Desde el terminal, ejecuta el programa con `runtime-setup --image original` o `runtime-setup --image google-play` para consultar las condiciones y el tamaño. Tras leerlas, repite el comando con `--accept-license` para descargar. Si ya aceptaste exactamente las mismas condiciones, usa `--licenses-from <carpeta-de-licencias>`. Para instalar en otra carpeta, añade `--destination <carpeta>` al comando de instalación y abre el programa con `--sdk <carpeta> ui`. RustEmuDroid reconoce el emulador y el ADB instalados allí.
 
-**Windows con Kemu.** Con Kemu en la ubicación predeterminada, ejecuta `.\rustemudroid.exe ui` para abrir el perfil Original. Para una instalación en otra carpeta, indica su ruta en `RUSTEMUDROID_KEMU_ROOT`. Este modo utiliza el ADB, la imagen y el motor de Kemu con la GPU del equipo o la selección automática.
+**Windows con un emulador compatible ya instalado.** Con ese emulador en la ubicación predeterminada, ejecuta `.\rustemudroid.exe ui` para abrir el perfil Original. Para una instalación en otra carpeta, indica su ruta en `RUSTEMUDROID_KEMU_ROOT`. Este modo utiliza el ADB, la imagen y el motor de ese emulador con la GPU del equipo o la selección automática.
 
 **Entorno portátil en Windows o Linux.** Junto al ejecutable, crea una carpeta `runtime/`. Coloca en ella los paquetes completos `emulator/` y `platform-tools/` de tu sistema y el árbol `system-images/` con la imagen Android. Ejecuta `ui` desde la carpeta extraída. El cliente reconoce este entorno incluso sin Android Studio ni variables del SDK. Conserva las bibliotecas y todos los archivos de la imagen. Puedes seleccionar otra instalación mediante `--sdk`.
 
@@ -59,7 +59,7 @@ sdkmanager --install "emulator" "platform-tools" "system-images;android-37.0;goo
 
 Otra imagen compatible es `system-images;android-35;google_apis;x86_64`. Consulta los paquetes con `sdkmanager --list`. El cliente también localiza el SDK mediante `ANDROID_HOME`, `ANDROID_SDK_ROOT` y la carpeta predeterminada del sistema. [SDK Manager](https://developer.android.com/tools/sdkmanager) · [Aceleración del emulador](https://developer.android.com/studio/run/emulator-acceleration)
 
-En Ubuntu 24.04 con WSL2, la versión v0.7.0 para Linux arrancó Android 17 con Google Play mediante KVM. En WSLg, BombSquad presentó 60 fotogramas/s en una ronda de Death Match con OpenGL ES nativo en la Radeon 780M mediante Mesa D3D12. Vulkan utilizó la CPU en ese equipo. [Configuración, selección del controlador y mediciones, en inglés](docs/linux-runtime.md)
+En Ubuntu 24.04 con WSL2, la versión v0.7.0 para Linux arrancó Android 17 con Google Play mediante KVM. En WSLg, un juego de acción en arena presentó 60 fotogramas/s en una partida con OpenGL ES nativo en la GPU integrada del equipo mediante Direct3D 12. Vulkan utilizó la CPU en ese equipo. [Configuración, selección del controlador y mediciones, en inglés](docs/linux-runtime.md)
 
 ## Elegir un perfil
 
@@ -67,17 +67,17 @@ En la barra de título, abre el engranaje. Cada perfil tiene su propio disco de 
 
 | Perfil | Motor y primera ejecución |
 |---|---|
-| Original con Kemu | En Windows, una instalación de Kemu puede proporcionar su imagen Android 16 / API 36 y el motor QEMU/gfxstream correspondiente, con la GPU del equipo o la selección automática. La configuración probada utiliza ANGLE/Vulkan. Utiliza `RUSTEMUDROID_KEMU_ROOT` para otras ubicaciones. |
+| Original con un emulador compatible | En Windows, un emulador compatible ya instalado puede proporcionar su imagen Android 16 / API 36 y el motor correspondiente, con la GPU del equipo o la selección automática. La configuración probada utiliza ANGLE/Vulkan. Utiliza `RUSTEMUDROID_KEMU_ROOT` para otras ubicaciones. |
 | Original con el SDK o un entorno portátil | En el primer arranque se buscan, por orden, Google Play API 37.0, Google APIs 36, Google APIs 35 y la imagen AOSP `default` x86-64 más reciente disponible. Para elegir otra imagen, usa `init --image`. |
 | Android 17 con Google Play | Instala la imagen Google Play API 37.0, selecciona **Android 17** en Ajustes y guarda. Esta imagen del SDK incluye Play Store y los servicios de Google Play. La tarjeta indica cuándo falta la imagen. |
 
-Los perfiles de juego solicitan cuatro vCPU, 8 GiB de RAM y 1600 × 900 a 60 Hz. El perfil genérico del SDK solicita cuatro vCPU, 3 GiB y 1080 × 1920. En Windows, el disco de datos del motor de Kemu está en `gaming/`.
+Los perfiles de juego solicitan cuatro vCPU, 8 GiB de RAM y 1600 × 900 a 60 Hz. El perfil genérico del SDK solicita cuatro vCPU, 3 GiB y 1080 × 1920. En Windows, el disco de datos del motor de un emulador compatible ya instalado está en `gaming/`.
 
-Para probar una pantalla de alta frecuencia, abre **Ajustes → Gráficos → Frecuencia de actualización de Android**, elige un valor igual o inferior a la frecuencia actual de tu monitor y guarda los cambios. Android se reinicia. En la línea de comandos, usa `boot --refresh-rate 90`. **Usar la frecuencia del perfil** recupera la frecuencia original del perfil. En versiones compatibles de Android, elegir más de 60 Hz también solicita esa frecuencia para los juegos durante la sesión. Cada juego puede imponer un límite inferior. [Mediciones de SuperTuxKart](docs/game-testing.md#managed-windows-runtime-and-android-refresh-rate)
+Para probar una pantalla de alta frecuencia, abre **Ajustes → Gráficos → Frecuencia de actualización de Android**, elige un valor igual o inferior a la frecuencia actual de tu monitor y guarda los cambios. Android se reinicia. En la línea de comandos, usa `boot --refresh-rate 90`. **Usar la frecuencia del perfil** recupera la frecuencia original del perfil. En versiones compatibles de Android, elegir más de 60 Hz también solicita esa frecuencia para los juegos durante la sesión. Cada juego puede imponer un límite inferior. [Mediciones en un juego de carreras](docs/game-testing.md#managed-windows-runtime-and-android-refresh-rate)
 
-Para jugar en una ventana pequeña, activa **Ajustes → Gráficos → Ajustar el vídeo al tamaño de la ventana** y guarda los cambios. El reproductor nativo puede transferir menos píxeles por fotograma mientras el juego se renderiza a la resolución configurada en Android. La pantalla completa usa la resolución original. PNG y MP4 la conservan. El GIF y el JPEG XL animado toman los fotogramas originales y ajustan la salida a un máximo de 720 × 720. La opción viene desactivada y se puede cambiar durante la sesión. En Windows se aplica mientras el panel copia los fotogramas. [Resultados de SuperTuxKart en ventana](benchmarks/stk-1.5/vulkan-end-scene.md#matching-the-screenshot-stream-to-the-windows-panel)
+Para jugar en una ventana pequeña, activa **Ajustes → Gráficos → Ajustar el vídeo al tamaño de la ventana** y guarda los cambios. El reproductor nativo puede transferir menos píxeles por fotograma mientras el juego se renderiza a la resolución configurada en Android. La pantalla completa usa la resolución original. PNG y MP4 la conservan. El GIF y el JPEG XL animado toman los fotogramas originales y ajustan la salida a un máximo de 720 × 720. La opción viene desactivada y se puede cambiar durante la sesión. En Windows se aplica mientras el panel copia los fotogramas. [Resultados en una ventana más pequeña](benchmarks/stk-1.5/vulkan-end-scene.md#matching-the-screenshot-stream-to-the-windows-panel)
 
-Desde la v0.26.0, en Windows el panel muestra la imagen del propio motor: el cliente coloca la superficie de imagen del motor dentro de su ventana y el motor presenta cada fotograma directamente en la pantalla ahí, sin copiar fotogramas. Los marcadores de los controles, los avisos, los menús, los diálogos y el editor de controles siguen por encima de la imagen en directo, y las capturas de pantalla, las grabaciones, los clips, los GIF y la repetición instantánea siguen funcionando. **Ajustes → Gráficos → Imagen de Android en el panel** elige entre **Automática (el motor dibuja directamente en la ventana)**, la predeterminada, y **Copiar siempre los fotogramas**; el cambio reinicia Android. Cuando la superficie del motor no aparece en 30 segundos, deja de poder usarse, su imagen se queda quieta mientras la de Android cambia o la ventana del motor deja de responder durante 3 segundos, el panel vuelve por sí solo a copiar los fotogramas y explica el motivo en **Ajustes → Salida del iniciador**. Con el motor de Kemu, y en Linux, el panel copia los fotogramas como antes. [Si la imagen se ve mal](#diagnóstico) · [Notas de la versión, en inglés](docs/releases/v0.26.0.md)
+Desde la v0.26.0, en Windows el panel muestra la imagen del propio motor: el cliente coloca la superficie de imagen del motor dentro de su ventana y el motor presenta cada fotograma directamente en la pantalla ahí, sin copiar fotogramas. Los marcadores de los controles, los avisos, los menús, los diálogos y el editor de controles siguen por encima de la imagen en directo, y las capturas de pantalla, las grabaciones, los clips, los GIF y la repetición instantánea siguen funcionando. **Ajustes → Gráficos → Imagen de Android en el panel** elige entre **Automática (el motor dibuja directamente en la ventana)**, la predeterminada, y **Copiar siempre los fotogramas**; el cambio reinicia Android. Cuando la superficie del motor no aparece en 30 segundos, deja de poder usarse, su imagen se queda quieta mientras la de Android cambia o la ventana del motor deja de responder durante 3 segundos, el panel vuelve por sí solo a copiar los fotogramas y explica el motivo en **Ajustes → Salida del iniciador**. Con el motor de un emulador compatible ya instalado, y en Linux, el panel copia los fotogramas como antes. [Si la imagen se ve mal](#diagnóstico) · [Notas de la versión, en inglés](docs/releases/v0.26.0.md)
 
 Cuando el panel copia los fotogramas, en Windows lee la pantalla de Android de una región de memoria compartida con el motor (desde la v0.25.0), en lugar de recibir los píxeles de cada fotograma dentro de los mensajes gRPC. No hay que activar nada y no se usa ningún archivo temporal. Se verificó en el PC de pruebas con Windows y el motor de rendimiento compilado aparte, y todavía no con los demás motores. Cuando el motor rechaza la región, no escribe en ella, no muestra imagen a través de ella o falla una lectura, el cliente vuelve por sí solo a los fotogramas dentro de los mensajes y explica el motivo en **Ajustes → Salida del iniciador**. En Linux esta ruta nunca se ha ejecutado con un motor real, así que permanece desactivada salvo que la pidas. [La variable que elige la ruta](#línea-de-comandos-y-almacenamiento) · [Si la imagen se ve mal](#diagnóstico) · [Notas de la versión, en inglés](docs/releases/v0.25.0.md)
 
@@ -130,101 +130,6 @@ Después de apagar Android, el panel de sesión permite iniciar de nuevo el mism
 
 ![Panel de sesión después de detener Android](docs/screenshots/es-es/idle.png)
 
-## Abrir una instancia instalada de BlueStacks en Windows
-
-En Windows, selecciona **Abrir BlueStacks → Usar esta ventana** para ver la instancia instalada y sus juegos en RustEmuDroid. Mantén restaurada la ventana original del reproductor. Windows compone la imagen de Android dentro de la ventana Rust. Al desconectar, la instancia y el juego siguen abiertos. Si el Android de RustEmuDroid está en ejecución, se cierra antes de la conexión. Si cierras el reproductor de BlueStacks con la vista previa abierta, RustEmuDroid vuelve al lanzador. Para volver a conectarte, selecciona la instancia de nuevo.
-
-![Selecciona la instancia y Usar esta ventana para abrir su vista previa](docs/screenshots/es-es/bluestacks.png)
-
-Para usar toques, arrastre, desplazamiento, teclado y los botones de navegación Android, activa **Android Debug Bridge (ADB)** en los ajustes avanzados de BlueStacks y vuelve a conectarte. Pulsa **Girar pantalla** en la barra de la vista previa para cambiar entre vertical y horizontal en las aplicaciones que admiten rotación. RustEmuDroid usa un cliente ADB moderno del entorno administrado o de Android Platform Tools. Con ADB desactivado, el modo solo permite visualizar. Para ver los fotogramas en la vista previa, selecciona **Ajustes → Contador de FPS → Superficie del juego en Android**. La sesión Android nativa también ofrece grabación y el contador del panel Rust.
-
-Para instalar un juego desde tu PC, pulsa **Instalar APK** en la barra situada sobre la vista previa de BlueStacks, entre los iconos de cámara y carpeta. Elige el archivo `.apk` y espera la confirmación. Android instala el juego en la instancia de BlueStacks que has abierto. El botón usa la misma conexión ADB que los controles táctiles. Si Android rechaza el archivo, pasa el puntero sobre el mensaje de error para ver el motivo. [Confirmación en la barra](docs/screenshots/es-es/bluestacks-apk-installed.png)
-
-![Cámara, Instalar APK y carpeta de capturas en la vista previa de BlueStacks. Instalar APK es el botón central.](docs/screenshots/es-es/bluestacks-install-apk.png)
-
-Pulsa el icono de cámara o **Ctrl+Mayús+S** en la vista previa de BlueStacks para guardar la pantalla de Android a su resolución nativa. La captura PNG requiere una conexión ADB activa. El botón de carpeta abre `captures/` junto a `launcher.json`.
-
-Para desplazarte por Android, coloca el puntero sobre la imagen y usa la rueda. Haz clic en la imagen para activar el esquema del juego. A partir de ese momento, cada dirección de la rueda que hayas asignado activa el control correspondiente.
-
-En la vista previa de BlueStacks, abre un juego y pulsa el icono de teclado y elige **Editor de controles**, o pulsa **Ctrl+Mayús+A**. Coloca los controles sobre la captura. Android sigue ejecutando el juego mientras editas. Guarda para volver a la vista en directo. **Ctrl+Mayús+P** alterna entre los perfiles guardados para ese juego y esa instancia de BlueStacks. Mantén pulsados una dirección y un botón de acción a la vez para enviar dos toques. El editor muestra las marcas de las teclas. En la sesión Android nativa también puedes verlas mientras juegas y asignar el sensor de inclinación.
-
-![Controles de SuperTuxKart en la vista previa de BlueStacks](docs/screenshots/es-es/bluestacks-editor.png)
-
-[Menú rápido de controles](docs/screenshots/es-es/bluestacks-quick.png)
-
-**¿Puedo usar los juegos de mi copia de seguridad de BlueStacks?** En el PC de pruebas restauramos una copia del disco de datos en otra instancia Pie64 de la misma versión de BlueStacks. Arrancó Android 9 y mostró los cuatro juegos que comprobamos. Selecciona la instancia restaurada en **Abrir BlueStacks → Usar esta ventana**. [Prueba de restauración, en inglés](docs/bluestacks-lab.md#booting-an-archived-data-disk-with-the-installed-bluestacks-engine)
-
-**¿Puedo arrancar la copia de la imagen sin instalar BlueStacks?** El híbrido experimental Pie64 llegó al servicio de sistema de Android (`system_server`) y se detuvo antes del inicio. El arranque de 29,5 segundos se midió con la imagen de referencia de Android 9. [Resultados de Pie64, en inglés](docs/bluestacks-lab.md#r2-fstab-compatibility-test)
-
-**Si descargaste el ZIP de la versión publicada**, elige **Extraer todo** y abre en el Explorador de archivos la carpeta que contiene `rustemudroid.exe`. Haz clic en la barra de direcciones, escribe `powershell` y pulsa **Intro**. Indica en esa ventana la ruta del ejecutable.
-
-```powershell
-$emu = '.\rustemudroid.exe'
-```
-
-**Si clonaste el repositorio**, abre en el Explorador la carpeta que contiene `Cargo.toml` y escribe `powershell` en la barra de direcciones. El lanzador `Abrir RustEmuDroid.cmd` compila el ejecutable en esta ruta.
-
-```powershell
-$emu = '.\target\integrado\release\rustemudroid.exe'
-```
-
-Si es la primera compilación, ejecuta `cargo build --locked --release --features ui --target-dir target/integrado` en esa carpeta. Si ya utilizaste el directorio de compilación predeterminado de Cargo, usa `$emu = '.\target\release\rustemudroid.exe'`.
-
-**Comprueba la ruta y enumera tus instancias.** Continúa en la misma ventana de PowerShell. `Test-Path` debe devolver `True`. Si devuelve `False` o PowerShell indica que no reconoce el comando, comprueba la carpeta y la ruta del ejecutable elegida arriba. El prefijo `.\` parte de la carpeta actual.
-
-```powershell
-Test-Path -LiteralPath $emu -PathType Leaf
-& $emu bluestacks list
-```
-
-Ejemplo de salida de `list` en el equipo de prueba
-
-```text
-Pie64    BlueStacks App Player
-```
-
-La primera columna es el ID de la instancia. Para abrir la pantalla de inicio de BlueStacks, sustituye `Pie64` por el ID que aparezca en tu lista.
-
-```powershell
-& $emu bluestacks open --instance Pie64
-```
-
-Para abrir SuperTuxKart directamente, utiliza el siguiente comando si el juego está instalado en esa instancia. `--package` recibe el identificador del paquete Android del juego.
-
-```powershell
-& $emu bluestacks open --instance Pie64 --package org.supertuxkart.stk
-```
-
-Para ver el juego en RustEmuDroid, ejecuta
-
-```powershell
-& $emu bluestacks mirror --instance Pie64 --package org.supertuxkart.stk
-```
-
-Si la lista está vacía o aparece un error de instalación, abre el administrador de instancias de BlueStacks 5, confirma que hay una instancia instalada y vuelve a ejecutar `list`. En la interfaz de RustEmuDroid también puedes elegir **Abrir BlueStacks** en la pantalla de sesión o en los ajustes.
-
-A partir de la v0.5.0, ambos paquetes incluyen una comprobación de almacenamiento de solo lectura en `tools/`. Apaga la instancia BlueStacks Pie64 y guarda copias de `fastboot.vdi` y `Data_orig.vhdx` en una carpeta `Pie64` junto a `tools/`. Ejecuta los comandos desde la carpeta extraída o desde la raíz del código fuente. Elige una carpeta nueva para los resultados en cada ejecución.
-
-En Windows con Ubuntu 24.04 en WSL, ejecuta
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\Test-BlueStacksData.ps1 -Images .\Pie64 -Output .\data-check
-Get-Content .\data-check\result.json
-```
-
-En Linux o WSL, ejecuta
-
-```sh
-python3 -B tools/bluestacks_data_probe.py --images ./Pie64 --output ./data-check
-cat ./data-check/result.json
-```
-
-La comprobación solo acepta el par exacto de imágenes Pie64 validado y verifica automáticamente los dos hashes SHA-256. Si las copias ya tienen un `manifest.json`, añade `-VerifyHashes` al comando de comprobación de Windows para verificar también los hashes de ese manifiesto.
-
-El valor `true` en `factory_ext4_mounted_read_only` dentro de `result.json` indica que el entorno de diagnóstico montó el sistema de archivos ext4 de datos de fábrica en modo de solo lectura. El archivo `tools/README.md` del paquete enumera los requisitos.
-
-En una prueba aparte con `-SystemMount` desde el código fuente, se montó la copia del sistema Android y el inicio de BlueStacks se detuvo en `android_id is empty`. Para jugar en esa instancia, usa **Abrir BlueStacks**. [Notas sobre el montaje del sistema, en inglés](docs/bluestacks-lab.md#opt-in-system-mount)
-
 El cangrejo se mueve durante el arranque y el apagado, en la ventana de información y cuando la búsqueda de la pantalla de inicio queda vacía. La animación se detiene durante la partida.
 
 ![Vista previa del cangrejo animado del escritorio](docs/mascot-preview.png)
@@ -253,11 +158,11 @@ El botón de carpeta abre `captures/` junto a `launcher.json`. Rust guarda los P
 
 Abre el juego y pulsa el icono del teclado de la barra lateral para abrir **Controles del juego**. Elige teclado y ratón o mando para mostrar las indicaciones de ese dispositivo. Ambos siguen funcionando. En este menú también puedes ajustar la opacidad de las indicaciones y cambiar de esquema. En **Sensibilidad del ratón**, X ajusta el movimiento horizontal e Y el vertical al apuntar o usar la vista libre con el ratón. El esquema activo del juego guarda los dos valores. Utiliza 1,00 para recuperar la velocidad original de un eje.
 
-![Menú de controles del juego sobre SuperTuxKart](docs/screenshots/es-es/controls.png)
+![Menú de controles del juego sobre un juego de carreras](docs/screenshots/es-es/controls.png)
 
 **Usa varios perfiles de controles en un mismo juego.** Pulsa **Gestionar perfiles** en el menú del teclado. Elige **Nuevo perfil** para empezar de cero o **Duplicar** para copiar las posiciones y asignaciones actuales. Ponle un nombre, por ejemplo *Conducción*, y pulsa **Aplicar**. En **Editar controles**, arrastra los controles sobre los botones del juego y pulsa **Guardar**. Para cambiar de perfil durante la partida, selecciónalo en **Perfil del juego** en el menú del teclado. Cada juego recuerda el último perfil que usaste, incluso después de cerrar el emulador. También puedes renombrar, eliminar, importar o exportar un perfil en **Gestionar perfiles**.
 
-![Gestor con dos perfiles de controles para SuperTuxKart](docs/screenshots/es-es/profiles.png)
+![Gestor con dos perfiles de controles para un juego de carreras](docs/screenshots/es-es/profiles.png)
 
 Durante la partida, pulsa **Ctrl+Mayús+P** para activar el siguiente perfil guardado del juego. Después del último vuelves al primero. El nombre aparece en pantalla para confirmar el cambio.
 
@@ -275,9 +180,9 @@ Para conducir con un volante en pantalla, coloca **Girar** en el centro del vola
 
 La paleta tiene 15 opciones para 14 tipos de control. **Rueda del ratón** ofrece un control **Deslizar** ya configurado para una dirección de la rueda.
 
-![Editor de controles con una cruceta W, A, S, D sobre el menú principal de SuperTuxKart](docs/screenshots/es-es/editor.png)
+![Editor de controles con una cruceta W, A, S, D sobre el menú principal de un juego de carreras](docs/screenshots/es-es/editor.png)
 
-*El idioma de SuperTuxKart se puede cambiar en los ajustes del propio juego.*
+*El idioma del juego se puede cambiar en sus propios ajustes.*
 
 ## Compilar desde el código fuente
 
@@ -292,7 +197,7 @@ cargo build --locked --release --features ui
 cargo run --locked --release --features ui -- --lang es-es ui
 ```
 
-En Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) compila el cliente y abre o enfoca su ventana. Para compilar solo la línea de comandos, omite `--features ui`. En Linux, la compilación también genera una pequeña biblioteca en C con `cc` (incluido en `build-essential`), que el cliente carga en el motor con gráficas AMD.
+En Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) compila el cliente y abre o enfoca su ventana. Para compilar solo la línea de comandos, omite `--features ui`. En Linux, la compilación también genera una pequeña biblioteca en C con `cc` (incluido en `build-essential`), que el cliente carga en el motor con las tarjetas gráficas que la necesitan.
 
 ## Línea de comandos y almacenamiento
 
@@ -303,11 +208,11 @@ cargo run --locked -- boot --headless --check --gpu auto
 cargo run --locked -- --lang es-es boot --help
 ```
 
-Para usar la imagen instalada de Kemu en Windows con un directorio independiente:
+Para usar la imagen Android de un emulador compatible instalado en Windows, con un directorio independiente:
 
 ```powershell
-cargo run --locked -- --state-dir .rustemudroid/kemu init --system-dir "C:/Program Files/Kemu/system-img"
-cargo run --locked --release --features ui -- --state-dir .rustemudroid/kemu ui
+cargo run --locked -- --state-dir .rustemudroid/emulator init --system-dir "<carpeta del emulador>/system-img"
+cargo run --locked --release --features ui -- --state-dir .rustemudroid/emulator ui
 ```
 
 Usa el mismo `--state-dir` para inicializar, arrancar y abrir la interfaz. El directorio predeterminado es `.rustemudroid/windows/` o `.rustemudroid/linux/`, relativo al directorio de trabajo. `launcher.json` conserva las preferencias. En el perfil activo encontrarás el AVD y `boot-*.log`. El comando `boot --check` espera a `sys.boot_completed=1` y detiene esa VM. `--timeout` establece el límite en segundos y `--engine sdk` selecciona el motor del SDK. El cliente elige puertos libres y comprueba la ruta del AVD antes de apagarlo.
@@ -318,7 +223,7 @@ En Windows, `boot --vulkan-cache-runtime <carpeta>` inicia el perfil con un moto
 .\rustemudroid.exe --state-dir 'D:\Android\MyProfile' boot --gpu host --performance-engine 'D:\Android\PerformanceEngine'
 ```
 
-En Linux con una gráfica AMD, define `RUSTEMUDROID_AMD_LINUX` antes de abrir el cliente para diagnosticar la gestión de la memoria de vídeo: `off` inicia el motor como antes de la v0.24.1, y `stock`, `full-size` o `all-types` fuerza ese modo de memoria.
+En Linux, define `RUSTEMUDROID_AMD_LINUX` antes de abrir el cliente para diagnosticar la gestión de la memoria de vídeo en las tarjetas gráficas que la usan: `off` inicia el motor como antes de la v0.24.1, y `stock`, `full-size` o `all-types` fuerza ese modo de memoria.
 
 Define `RUSTEMUDROID_VIDEO_TRANSPORT` antes de abrir el cliente para elegir cómo recibe la imagen el panel (v0.25.0). `inline` mantiene cada fotograma dentro de su mensaje gRPC, la ruta de la v0.24, en Windows y en Linux. `shared` pide la memoria compartida; es lo que la activa en Linux, donde usa un archivo en `/dev/shm` y nunca se ha ejecutado con un motor real. Sin la variable, Windows usa la memoria compartida y Linux no.
 
@@ -393,19 +298,19 @@ Para comparar las tarjetas gráficas en Windows, abre **FPS WW2 URP → Start Ga
 
 ### Diagnóstico
 
-- **FPS.** En **Ajustes → Contador de FPS**, elige **Panel Rust** (predeterminado) para contar los fotogramas procesados por el panel o **Superficie del juego en Android** para contar los fotogramas que Android presenta para el juego en primer plano. Pulsa **Guardar** para aplicar el cambio al instante. La segunda opción también funciona en la vista previa de BlueStacks con ADB conectado. Un guion indica que la medición está comenzando o que Android no ha identificado la superficie del juego. Una escena estática puede marcar cero. En Windows, mientras el panel muestra la superficie del propio motor (v0.26.0), no procesa fotogramas; por eso **Panel Rust** también muestra el recuento de Android. El contador interno de cada juego mide su propia tasa de renderizado.
-- **Pantalla en negro o gráficos lentos.** Ejecuta `doctor`, comprueba el adaptador Vulkan y prueba el modo de GPU del equipo o automático. En Linux, la opción **Automática** termina por ahora en el renderizador por software del emulador; elige **GPU del equipo** para usar la tarjeta gráfica. El modo por software (Software/SwiftShader) permite aislar fallos del controlador. En Linux, el motor del SDK usa una ruta de compatibilidad GLES con la imagen de Kemu.
-- **La imagen del panel se ve mal: rasgada, o con dos fotogramas mezclados.** Cuando el panel en Windows copia los fotogramas (**Copiar siempre los fotogramas**, motor de Kemu o tras volver a la ruta anterior), desde la v0.25.0 copia cada fotograma de una memoria compartida con el motor, y el motor no sincroniza sus escrituras con quien lee; por eso un fotograma puede aparecer rasgado de vez en cuando hasta que el siguiente lo sustituye. **Ajustes → Salida del iniciador**, y los **Detalles técnicos** de la pantalla de sesión, indican la ruta en uso: `Vídeo del panel: memoria compartida con el motor.`, o `Vídeo del panel: fotogramas dentro del canal de control; no se usó la memoria compartida porque …` con el motivo. El cliente vuelve por sí solo a los fotogramas dentro de los mensajes cuando el motor rechaza la región de memoria, no escribe en ella, no muestra imagen a través de ella o falla una lectura. La ruta nueva solo se ha verificado con el motor de rendimiento compilado aparte. Para descartarla, cierra el cliente, define `RUSTEMUDROID_VIDEO_TRANSPORT=inline` y ábrelo de nuevo; la línea indicará entonces que la variable desactivó la memoria compartida. En Linux la memoria compartida está desactivada salvo que se defina `RUSTEMUDROID_VIDEO_TRANSPORT=shared`, y allí nunca se ha ejecutado con un motor real. [La variable](#línea-de-comandos-y-almacenamiento) · [Cómo funciona y cuáles son sus límites, en inglés](docs/releases/v0.25.0.md)
+- **FPS.** En **Ajustes → Contador de FPS**, elige **Panel Rust** (predeterminado) para contar los fotogramas procesados por el panel o **Superficie del juego en Android** para contar los fotogramas que Android presenta para el juego en primer plano. Pulsa **Guardar** para aplicar el cambio al instante. Un guion indica que la medición está comenzando o que Android no ha identificado la superficie del juego. Una escena estática puede marcar cero. En Windows, mientras el panel muestra la superficie del propio motor (v0.26.0), no procesa fotogramas; por eso **Panel Rust** también muestra el recuento de Android. El contador interno de cada juego mide su propia tasa de renderizado.
+- **Pantalla en negro o gráficos lentos.** Ejecuta `doctor`, comprueba el adaptador Vulkan y prueba el modo de GPU del equipo o automático. En Linux, la opción **Automática** termina por ahora en el renderizador por software del emulador; elige **GPU del equipo** para usar la tarjeta gráfica. El modo por software (Software/SwiftShader) permite aislar fallos del controlador. En Linux, el motor del SDK usa una ruta de compatibilidad GLES con la imagen de un emulador compatible ya instalado.
+- **La imagen del panel se ve mal: rasgada, o con dos fotogramas mezclados.** Cuando el panel en Windows copia los fotogramas (**Copiar siempre los fotogramas**, motor de un emulador compatible ya instalado o tras volver a la ruta anterior), desde la v0.25.0 copia cada fotograma de una memoria compartida con el motor, y el motor no sincroniza sus escrituras con quien lee; por eso un fotograma puede aparecer rasgado de vez en cuando hasta que el siguiente lo sustituye. **Ajustes → Salida del iniciador**, y los **Detalles técnicos** de la pantalla de sesión, indican la ruta en uso: `Vídeo del panel: memoria compartida con el motor.`, o `Vídeo del panel: fotogramas dentro del canal de control; no se usó la memoria compartida porque …` con el motivo. El cliente vuelve por sí solo a los fotogramas dentro de los mensajes cuando el motor rechaza la región de memoria, no escribe en ella, no muestra imagen a través de ella o falla una lectura. La ruta nueva solo se ha verificado con el motor de rendimiento compilado aparte. Para descartarla, cierra el cliente, define `RUSTEMUDROID_VIDEO_TRANSPORT=inline` y ábrelo de nuevo; la línea indicará entonces que la variable desactivó la memoria compartida. En Linux la memoria compartida está desactivada salvo que se defina `RUSTEMUDROID_VIDEO_TRANSPORT=shared`, y allí nunca se ha ejecutado con un motor real. [La variable](#línea-de-comandos-y-almacenamiento) · [Cómo funciona y cuáles son sus límites, en inglés](docs/releases/v0.25.0.md)
 - **El panel copia los fotogramas aunque esté elegida la opción Automática, o la imagen del motor se ve mal.** Desde la v0.26.0, **Ajustes → Salida del iniciador** y los **Detalles técnicos** indican la ruta del panel: `Panel: la superficie de imagen del motor, dentro de la ventana del cliente; …`, o `Panel: fotogramas copiados del motor; no se usó la superficie del motor porque …` con el motivo: la superficie no apareció en 30 segundos, dejó de poder usarse, Windows rechazó una llamada, su imagen se quedó quieta mientras la de Android cambiaba o, desde la v0.27.1, su área se quedó de un solo color mientras Android mostraba una imagen (en ambos casos, nuevo intento 60 segundos después, tres veces como máximo), o la ventana del motor dejó de responder durante 3 segundos. La comprobación solo juzga la imagen mientras el panel está en un monitor y nada lo cubre. Hasta la v0.27.1 la superficie se quedaba negra en el panel en un equipo cuya tarjeta gráfica que dibuja la imagen del motor no tiene monitor propio; desde la v0.27.2 el panel solo cambia el tamaño de la superficie dentro de la ventana del motor, lo que mantiene la imagen, y el panel queda negro durante un segundo aproximadamente en cada cambio de tamaño ([notas de la v0.27.2, en inglés](docs/releases/v0.27.2.md)). Si el panel aún se queda negro unos segundos cada minuto antes de volver a copiar los fotogramas, la superficie del motor no muestra nada en ese equipo: elige **Copiar siempre los fotogramas** ([notas de la v0.27.1, en inglés](docs/releases/v0.27.1.md)). Una ventana pequeña del motor aparece durante unos 0,2 segundos al arrancar; es un fallo conocido que necesita un cambio en el motor. Con la pantalla escalada al 150 % esta ruta solo se comprobó en parte. Con un mando conectado, el cliente se redibuja 60 veces por segundo, lo que cuesta FPS al juego mientras se muestran los marcadores de los controles. Para descartar esta ruta, elige **Ajustes → Gráficos → Imagen de Android en el panel → Copiar siempre los fotogramas** y guarda; Android se reinicia con la ruta de la v0.25.0. [Cómo funciona y cuáles son sus límites, en inglés](docs/releases/v0.26.0.md)
 - **Probar la gráfica integrada en un PC Windows con dos GPU.** Elige la integrada en **Tarjeta gráfica Vulkan**. El compositor de pantalla de Android puede seguir usando la otra GPU para OpenGL. Para usar la integrada en ambos casos, localiza el `qemu-system-x86_64.exe` en ejecución en el Administrador de tareas, añade ese ejecutable en **Configuración → Sistema → Pantalla → Gráficos** y selecciona la opción con el nombre de la GPU integrada. Reinicia Android. La preferencia de Windows también se aplica a otras instancias que usen el mismo ejecutable. [Cómo verificamos ambos renderizadores](docs/game-testing.md#inventory-on-the-radeon-780m)
-- **Fallos de asignación de memoria Vulkan en la Radeon 780M.** En Windows, selecciona el perfil **Android 17 Google Play**, elige **GPU del equipo** o **Automática** y selecciona explícitamente **AMD Radeon 780M Graphics**. Activa **Memoria Vulkan compartida (Radeon 780M)** en **Gráficos**, guarda y reinicia Android. Esta opción experimental está desactivada de forma predeterminada, se aplica por perfil y se verificó con Android Emulator SDK 37.3.10.
-- **Los juegos se cierran o congelan Android en Linux con una gráfica AMD.** Elige **GPU del equipo**: en Linux, la opción **Automática** termina por ahora en el renderizador por software del emulador, porque el cliente inicia el motor con `-no-window`. Desde la v0.24.1 el cliente prepara una protección de la memoria de vídeo para el motor y, con la GPU del equipo, muestra a Android toda la memoria de vídeo de la tarjeta, en lugar de la ventana pequeña que alcanza el procesador. Los **Detalles técnicos** muestran la línea `Gráfica AMD en Linux: …`. Si aun así el controlador pierde el dispositivo, el fallo aparece ahora como `El controlador gráfico ha perdido el dispositivo y el motor se ha cerrado (…)`, con la ruta del registro. Si Android se detiene con un mensaje sobre la virtualización del procesador y la memoria gráfica, activar **Above 4G Decoding** y **Resizable BAR** en el firmware o usar Linux 6.13 o posterior debería evitarlo; ninguna de las dos opciones se ha medido. `doctor` muestra el mismo consejo cuando corresponde. Todo esto se midió en un solo PC, con una Radeon RX 580 y Linux 6.8. [Mediciones y límites, en inglés](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux)
+- **Fallos de asignación de memoria Vulkan en algunas GPU integradas.** En Windows, selecciona el perfil **Android 17 Google Play**, elige **GPU del equipo** o **Automática** y selecciona explícitamente la GPU integrada en **Tarjeta gráfica Vulkan**. Activa **Memoria Vulkan compartida** en **Gráficos** (la opción indica el nombre de la GPU para la que se hizo), guarda y reinicia Android. Esta opción experimental está desactivada de forma predeterminada, se aplica por perfil y se verificó con Android Emulator SDK 37.3.10.
+- **Los juegos se cierran o congelan Android en Linux con algunas tarjetas gráficas.** Elige **GPU del equipo**: en Linux, la opción **Automática** termina por ahora en el renderizador por software del emulador, porque el cliente inicia el motor con `-no-window`. Desde la v0.24.1 el cliente prepara una protección de la memoria de vídeo para el motor y, con la GPU del equipo, muestra a Android toda la memoria de vídeo de la tarjeta, en lugar de la ventana pequeña que alcanza el procesador. Los **Detalles técnicos** muestran una línea sobre la tarjeta gráfica en Linux. Si aun así el controlador pierde el dispositivo, el fallo aparece ahora como `El controlador gráfico ha perdido el dispositivo y el motor se ha cerrado (…)`, con la ruta del registro. Si Android se detiene con un mensaje sobre la virtualización del procesador y la memoria gráfica, activar **Above 4G Decoding** y **Resizable BAR** en el firmware o usar Linux 6.13 o posterior debería evitarlo; ninguna de las dos opciones se ha medido. `doctor` muestra el mismo consejo cuando corresponde. Todo esto se midió en un solo PC, con una tarjeta gráfica dedicada y Linux 6.8. [Mediciones y límites, en inglés](docs/linux-runtime.md#amd-graphics-on-bare-metal-linux)
 - **`El motor se cerró (exit code: 0xc0000094)` al abrir un juego.** El motor se ha detenido en una división por cero dentro del controlador de la tarjeta gráfica. Ocurre con algunos juegos que usan un formato de textura comprimida que la tarjeta gráfica no admite, en las dos rutas del panel, así que **Copiar siempre los fotogramas** y los demás ajustes no lo evitan. Desde la v0.26.1 el fallo lo explica en los tres idiomas e indica la app que estaba abierta. Desde la v0.27.3 el cliente evita el caso conocido con el motor predeterminado (siguiente entrada); en los demás, vuelve a iniciar Android y deja ese juego cerrado. [Notas de la versión](docs/releases/v0.26.1.md)
 - **Un juego Vulkan cierra el motor unos 20 segundos después de iniciarse.** Hasta la v0.27.2, en Windows, algunos juegos Vulkan cerraban el motor entre 20 y 26 segundos después de abrirse, con una división por cero dentro del controlador de la tarjeta gráfica (el fallo anterior), o se detenían por sí solos y volvían a la pantalla de inicio. Desde la v0.27.3 el cliente coloca una pequeña capa de compatibilidad entre el motor y el cargador de Vulkan, con el motor predeterminado y los motores compilados a partir de él, que atiende las dos peticiones que lo causaban; el registro del motor muestra una línea que empieza por `vulkan guard:` cuando actúa, y los **Detalles técnicos** indican el motivo si no se pudo instalar la capa. Para iniciar el motor sin ella, define `RUSTEMUDROID_VULKAN_GUARD=0` en el entorno del cliente. [Notas de la v0.27.3, en inglés](docs/releases/v0.27.3.md)
 - **Sin sonido, o el sonido suena en otro dispositivo.** Con **Predeterminada del sistema** el propio motor reproduce en la salida predeterminada del equipo. Con otro dispositivo elegido, en Windows reproduce el sonido la ventana de RustEmuDroid: **Ajustes → Sonido** muestra dónde suena la sesión en curso y por qué, y **Ajustes → Salida del iniciador** enumera cada cambio (`El sonido de Android ha pasado a la salida predeterminada del sistema.`, `El sonido de Android ha vuelto a …`, `El sonido de Android no se está reproduciendo. …` con el motivo). Un dispositivo que se desconecta o se desactiva con Android abierto se sustituye por la salida predeterminada, y el sonido vuelve a él pocos segundos después de que reaparezca. Para descartar el reproductor de la ventana, elige **Predeterminada del sistema**, guarda y reinicia Android: el motor vuelve a reproducir su propio sonido como antes de la v0.27.0. En Linux el panel inicia el motor sin ventana, y así no tiene sonido; el selector lo indica. [Cómo funciona y sus límites](docs/releases/v0.27.0.md)
 - **Varios dispositivos ADB.** Usa `adb devices -l` y dirige cada comando al dispositivo correcto con `adb -s <serial>`. La salida del iniciador indica el identificador de la sesión.
-- **PUBG MOBILE se cierra al iniciar en Android 17 Google Play.** Desde la v0.2.1, el lanzador selecciona el controlador ANGLE integrado para `com.tencent.ig` en esta imagen x86-64 con Vulkan y renderizado automático o mediante la GPU del equipo. Se respeta una preferencia previa para el juego. En Linux, desde la v0.13.3 el lanzador omite la selección automática de ANGLE cuando el registro confirma que Vulkan seleccionó un dispositivo de CPU. En una RTX 5070 Ti, esto solucionó el fallo del controlador EGL al presentar un fotograma. [Selección de controlador por aplicación en Android](https://developer.android.com/games/develop/vulkan/overview)
-- **PUBG se queda en los logotipos iniciales en Android 16 de Kemu.** Abre **Ajustes → Compatibilidad de juegos**, activa **Traducción ARM ligera para PUBG** y guarda el cambio. Si Android está en marcha, selecciona **Guardar y reiniciar Android**. En el perfil Original de RustEmuDroid, la compilación 21718 mostró el aviso de actualización a los 56 segundos y después la pantalla de bienvenida. En un perfil nuevo de Kemu Qt 0.7.1, la misma compilación se cerró antes de llegar al vestíbulo con ambos modos de traducción. El ajuste se aplica a todas las aplicaciones ARM durante ese arranque. [Prueba en el perfil Original](docs/game-testing.md#pubg-startup-on-kemu-android-16) · [Prueba en Kemu Qt](benchmarks/pubg-mobile/windows-kemu-qt-21718.md)
+- **Un gran juego de disparos en línea se cierra al iniciar en Android 17 Google Play.** Desde la v0.2.1, el lanzador selecciona el controlador ANGLE integrado para ese juego en esta imagen x86-64 con Vulkan y renderizado automático o mediante la GPU del equipo. Se respeta una preferencia previa para el juego. En Linux, desde la v0.13.3 el lanzador omite la selección automática de ANGLE cuando el registro confirma que Vulkan seleccionó un dispositivo de CPU. En la GPU dedicada del PC de pruebas, esto solucionó el fallo del controlador EGL al presentar un fotograma. [Selección de controlador por aplicación en Android](https://developer.android.com/games/develop/vulkan/overview)
+- **El mismo juego de disparos se queda en los logotipos iniciales en la imagen Android 16 de un emulador compatible.** Abre **Ajustes → Compatibilidad de juegos**, activa la opción **Traducción ARM ligera** de ese juego y guarda el cambio. Si Android está en marcha, selecciona **Guardar y reiniciar Android**. En el perfil Original de RustEmuDroid, la compilación 21718 mostró el aviso de actualización a los 56 segundos y después la pantalla de bienvenida. En un perfil nuevo del propio reproductor de ese emulador, la misma compilación se cerró antes de llegar al vestíbulo con ambos modos de traducción. El ajuste se aplica a todas las aplicaciones ARM durante ese arranque. [Prueba en el perfil Original](docs/game-testing.md#pubg-startup-on-kemu-android-16) · [Prueba en el reproductor del emulador](benchmarks/pubg-mobile/windows-kemu-qt-21718.md)
 - **Faltan juegos después de cambiar de perfil.** Vuelve al perfil donde se instalaron. Una copia recién clonada del repositorio no contiene juegos instalados ni cuentas.
 
 ## Arquitectura y verificación
@@ -413,14 +318,14 @@ Para comparar las tarjetas gráficas en Windows, abre **FPS WW2 URP → Start Ga
 | Componente | Función |
 |---|---|
 | [Cliente de escritorio](src/ui.rs) | Rust con eframe/egui y Glow. Gestiona la ventana nativa, los controles, los ajustes y la pantalla de apagado. |
-| [Prototipo con GPUI](experiments/README.md) | Una ventana independiente de Rust muestra Android en directo. Al reproducir la misma grabación del kart con ambos visores publicados en la Radeon 780M, Windows registró 71,18 presentaciones/s con GPUI y 82,50 con Glow, el renderizador actual. [Mediciones](experiments/results/windows-viewers-stk-presentmon.md#published-gpui-lab-v011) · [Ver la interfaz](experiments/screenshots/gpui-es-ES.png) |
-| [Ciclo de vida de la VM](src/android.rs) | Descubre el SDK y las imágenes, crea los AVD, inicia el motor elegido y espera a que termine. En Windows también comprueba e inicia el motor de caché o de rendimiento elegido para el perfil. En Linux prepara la protección de la memoria de vídeo en gráficas AMD y lee el registro del motor para detectar la pérdida del dispositivo gráfico o una VM congelada. |
-| [Protección de la memoria de vídeo AMD](native/linux/userptr_guard.c) | Pequeña biblioteca en C para Linux, compilada con el cliente y cargada en el motor cuando el equipo tiene una gráfica AMD. |
+| [Prototipo con GPUI](experiments/README.md) | Una ventana independiente de Rust muestra Android en directo. Al reproducir la misma grabación del kart con ambos visores publicados en la GPU integrada del PC de pruebas, Windows registró 71,18 presentaciones/s con GPUI y 82,50 con Glow, el renderizador actual. [Mediciones](experiments/results/windows-viewers-stk-presentmon.md#published-gpui-lab-v011) · [Ver la interfaz](experiments/screenshots/gpui-es-ES.png) |
+| [Ciclo de vida de la VM](src/android.rs) | Descubre el SDK y las imágenes, crea los AVD, inicia el motor elegido y espera a que termine. En Windows también comprueba e inicia el motor de caché o de rendimiento elegido para el perfil. En Linux prepara la protección de la memoria de vídeo para las tarjetas gráficas que la necesitan y lee el registro del motor para detectar la pérdida del dispositivo gráfico o una VM congelada. |
+| [Protección de la memoria de vídeo](native/linux/userptr_guard.c) | Pequeña biblioteca en C para Linux, compilada con el cliente y cargada en el motor cuando la tarjeta gráfica del equipo la necesita. |
 | [Vídeo y entrada](src/display.rs) | Se suscribe a `EmulatorController.streamScreenshot` mediante gRPC local autenticado, conserva el fotograma RGBA pendiente más reciente y reenvía los eventos táctiles y de teclado. En Windows, el panel mantiene de forma predeterminada la superficie de imagen del motor como ventana hija, así que el motor presenta directamente en la ventana del cliente; el cliente dibuja sus superposiciones encima en una ventana en capas, vigila que el motor responda y que la imagen siga viva, y vuelve por sí solo a los fotogramas copiados (v0.26.0). Cuando se copian los fotogramas, en Windows el motor escribe cada fotograma en una región de memoria con nombre que crea el cliente, y los mensajes solo lo anuncian (v0.25.0, verificado con el motor de rendimiento). En Linux, y siempre que el motor rechaza la región, no escribe en ella, no muestra imagen a través de ella o falla una lectura, los píxeles viajan dentro de los mensajes. [Superficie del motor](src/display/engine_window.rs) · [Región compartida](src/display/shared_frames.rs) · [Cuándo se usa y cuándo el cliente vuelve a la ruta anterior](src/display/adaptive_video/shared.rs) |
 | [Salida de audio](src/audio_output.rs) | Enumera las salidas de audio del equipo y planifica el arranque del motor para la elegida: nada cambia con la predeterminada del sistema, `QEMU_PA_SINK` en Linux, `-no-audio` en Windows. Allí la ventana reproduce el flujo de audio del motor en el dispositivo elegido, pasa a la salida predeterminada y vuelve, y detiene el flujo del dispositivo tras 5 segundos de silencio (v0.27.0). [Reproductor](src/audio_output/windows.rs) · [Elección del dispositivo](src/audio_output/windows/route.rs) · [Flujo del motor](src/display/audio.rs) |
 | [Pantalla de inicio](android/home) | Actividad nativa de Android que consulta el PackageManager y muestra las imágenes de portada o los iconos de las aplicaciones. El cliente instala mediante ADB el APK de desarrollo incluido. |
 
-Ejecuta `cargo test --locked --features ui` para las pruebas sin conexión. En Linux también compilan y ejecutan la prueba propia de la biblioteca de protección AMD, lo que requiere un compilador de C. [GitHub Actions](.github/workflows/build.yml) prueba y compila los ejecutables de versión para Windows y Ubuntu x86-64 en cada push, pull request y ejecución manual. Las pruebas con Android real necesitan un AVD local. Para repetir la prueba de cierre de la ventana nativa en Windows, configura `RUSTEMUDROID_TEST_STATE` con la ruta absoluta de un perfil inactivo y ejecuta `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.
+Ejecuta `cargo test --locked --features ui` para las pruebas sin conexión. En Linux también compilan y ejecutan la prueba propia de la biblioteca de protección de la memoria de vídeo, lo que requiere un compilador de C. [GitHub Actions](.github/workflows/build.yml) prueba y compila los ejecutables de versión para Windows y Ubuntu x86-64 en cada push, pull request y ejecución manual. Las pruebas con Android real necesitan un AVD local. Para repetir la prueba de cierre de la ventana nativa en Windows, configura `RUSTEMUDROID_TEST_STATE` con la ruta absoluta de un perfil inactivo y ejecuta `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.
 
 Para reconstruir la pantalla de inicio necesitas un JDK, el `android.jar` de una plataforma y las herramientas de compilación de Android. Ejecuta `python android/home/build.py <android.jar> <build-tools-dir>`. El script usa `~/.android/debug.keystore` de forma predeterminada y admite `--keystore` y `--alias`. Para actualizar instalaciones existentes, conserva la identidad de firma y actualiza el código de versión en el manifiesto y en la [comprobación de instalación](src/controls.rs).
 

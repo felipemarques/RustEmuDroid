@@ -171,7 +171,7 @@ fn capture_localized_session_frames() {
     write_json(
         &fixture.path().join("touch-maps.json"),
         &serde_json::json!({
-            PACKAGE: {"active": "SuperTuxKart", "layouts": {"SuperTuxKart": {
+            PACKAGE: {"active": "Racing", "layouts": {"Racing": {
                 "buttons": {"Space": [0.56, 0.78]}, "stick": null, "controls": [{
                     "input": "", "at": [0.22, 0.76], "gesture": {
                         "kind": "dpad", "directions": ["W", "S", "A", "D"],

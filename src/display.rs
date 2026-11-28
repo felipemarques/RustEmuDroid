@@ -20,6 +20,8 @@ mod preview;
 mod profile_shortcut_tests;
 mod shared_frames;
 mod tilt;
+#[cfg(windows)]
+mod window_host;
 
 use crate::{capture::Shot, ui::i18n::Locale};
 use eframe::egui::{self, ColorImage, Key, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
@@ -78,7 +80,7 @@ pub(crate) fn trace_clock_ms() -> u128 {
 /// The panel's place in physical client pixels (Windows: the engine's own
 /// picture is put there).
 #[cfg(windows)]
-type PanelSlot = crate::bluestacks::preview::PreviewRect;
+type PanelSlot = window_host::PreviewRect;
 #[cfg(not(windows))]
 type PanelSlot = ();
 
@@ -1036,7 +1038,7 @@ impl Display {
         let covered = std::mem::take(&mut self.covered);
         #[cfg(windows)]
         if let Some(engine) = &mut self.engine_window {
-            use crate::bluestacks::preview::PreviewRect;
+            use crate::display::window_host::PreviewRect;
             let Some((hole, slot)) = covered else {
                 if self.covering {
                     engine.hide();
@@ -1096,7 +1098,7 @@ impl Display {
         ctx: &egui::Context,
         rect: Rect,
     ) -> Option<(Rect, PanelSlot)> {
-        use crate::bluestacks::preview::PreviewRect;
+        use crate::display::window_host::PreviewRect;
         use engine_window::Shown;
         let engine = self.engine_window.as_mut()?;
         let scale = ctx.pixels_per_point();

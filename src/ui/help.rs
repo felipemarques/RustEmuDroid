@@ -57,11 +57,6 @@ impl Launcher {
                             .max_height((ctx.content_rect().height() - 155.).clamp(80., 400.))
                             .auto_shrink([false, true])
                             .show(ui, |ui| {
-                                #[cfg(windows)]
-                                if self.blue_mirror.active() {
-                                    mirror_shortcuts(ui, l);
-                                    return;
-                                }
                                 shortcuts(ui, l);
                             });
                     }),
@@ -101,72 +96,6 @@ fn entry(ui: &mut egui::Ui, keys: &str, description: &str) {
         ui.add(egui::Label::new(description).wrap());
     });
     ui.add_space(5.);
-}
-
-#[cfg(windows)]
-fn mirror_shortcuts(ui: &mut egui::Ui, l: Locale) {
-    heading(ui, "BlueStacks");
-    entry(
-        ui,
-        "F11",
-        l.pick(
-            "Alterne a tela cheia.",
-            "Toggle fullscreen.",
-            "Alterna la pantalla completa.",
-        ),
-    );
-    ui.label(l.pick(
-        "Ative o ADB nas configurações avançadas do BlueStacks e clique na imagem do jogo para usar o teclado.",
-        "Enable ADB in BlueStacks advanced settings and click the game image to use the keyboard.",
-        "Activa ADB en los ajustes avanzados de BlueStacks y haz clic en la imagen del juego para usar el teclado.",
-    ));
-    entry(ui, &chord(egui::Key::A, l), l.pick(
-        "Abra o editor sobre uma imagem do jogo para posicionar os controles. Salve para voltar ao jogo.",
-        "Open the editor over a still of the game to position controls. Save to return to the game.",
-        "Abre el editor sobre una captura del juego para colocar los controles. Guarda para volver al juego.",
-    ));
-    entry(ui, &chord(crate::toolbar::PROFILE_KEY, l), l.pick(
-        "Selecione o próximo perfil de controle salvo para o jogo aberto nesta instância.",
-        "Switch to the next control scheme saved for the current game in this instance.",
-        "Cambia al siguiente perfil de controles guardado para el juego abierto en esta instancia.",
-    ));
-    entry(ui, &chord(crate::toolbar::SCREENSHOT_KEY, l), l.pick(
-        "Com o ADB conectado, use este atalho ou o ícone de câmera para salvar a tela do Android em PNG. O botão de pasta abre as capturas.",
-        "With ADB connected, use this shortcut or the camera icon to save the Android display as a PNG. Use the folder button to find your captures.",
-        "Con ADB conectado, usa este atajo o el icono de cámara para guardar la pantalla de Android como PNG. El botón de carpeta abre las capturas.",
-    ));
-    entry(
-        ui,
-        l.pick("Clique e arraste", "Click and drag", "Clic y arrastre"),
-        l.pick(
-            "Toque ou deslize na tela do Android.",
-            "Tap or swipe the Android display.",
-            "Toca o desliza en la pantalla de Android.",
-        ),
-    );
-    entry(
-        ui,
-        l.pick("Roda do mouse", "Mouse wheel", "Rueda del ratón"),
-        l.pick(
-            "Role o conteúdo sob o ponteiro.",
-            "Scroll the content under the pointer.",
-            "Desplaza el contenido bajo el puntero.",
-        ),
-    );
-    entry(
-        ui,
-        l.pick(
-            "Botão direito / Esc",
-            "Right click / Esc",
-            "Clic derecho / Esc",
-        ),
-        l.pick(
-            "Volte para a tela anterior do Android.",
-            "Go back to the previous Android screen.",
-            "Vuelve a la pantalla anterior de Android.",
-        ),
-    );
-    entry(ui, l.pick("Teclado", "Keyboard", "Teclado"), l.pick("Letras, números, setas, espaço, Tab, Enter, Backspace e Delete são enviados ao aplicativo.", "Letters, digits, arrows, Space, Tab, Enter, Backspace and Delete go to the app.", "Las letras, números, flechas, espacio, Tab, Intro, Retroceso y Supr se envían a la aplicación."));
 }
 
 fn shortcuts(ui: &mut egui::Ui, l: Locale) {

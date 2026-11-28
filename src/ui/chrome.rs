@@ -85,8 +85,6 @@ impl Launcher {
                             .is_some_and(crate::display::Display::frames_bypassed);
                         if self.config.android_fps || through {
                             let fps = self.controls.as_ref().and_then(|c| c.surface_fps.value());
-                            #[cfg(windows)]
-                            let fps = if self.blue_mirror.active() { self.blue_mirror.surface_fps() } else { fps };
                             let value = fps.map_or_else(|| "—".to_owned(), |v| format!("{v:.0}"));
                             divider(ui);
                             ui.label(RichText::new(format!("Android {value} FPS")).size(12.).color(MINT))

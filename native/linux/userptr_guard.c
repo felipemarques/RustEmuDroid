@@ -1,5 +1,6 @@
 /*
- * userptr_guard: preload library for the Android Emulator engine on Linux with AMD graphics (amdgpu/RADV).
+ * userptr_guard: preload library for the Android Emulator engine on Linux with the kernel graphics driver whose
+ * user-pointer calls it wraps (RADV in user space).
  *
  * Why: with the VulkanAllocateHostMemory feature the engine allocates ordinary process memory and imports it
  * into the graphics driver as "user pointer" buffers. The engine also fork()s helper programs (adb, chattr).
@@ -19,7 +20,7 @@
  * graphics stack already resends a submission this way when the driver answers EAGAIN.
  *
  * Optional second part (RUSTEMUDROID_AMD_VISIBLE_VRAM=all): the emulator hides from Android every Vulkan memory
- * type that is not device local when the GPU is AMD, so the only mappable heap is the part of the video memory
+ * type that is not device local when the GPU is of the vendor this library targets, so the only mappable heap is the part of the video memory
  * the CPU can address directly. Without Resizable BAR that window is 256 MiB and games run out of memory,
  * although their mappable allocations really live in imported process memory. With this setting the memory
  * query of the driver reports the whole video memory as CPU visible, so the heap Android sees has the real
@@ -29,7 +30,7 @@
  *        cc -O2 -fPIC -shared -Wall -Wextra -o libuserptr_guard.so native/linux/userptr_guard.c -ldl -lpthread
  * Test:  native/linux/userptr_guard_test.c includes this file and runs it against a simulated driver.
  * Use:   the client writes the library next to its managed runtime, adds it to the engine's LD_PRELOAD and sets
- *        RUSTEMUDROID_AMD_VISIBLE_VRAM when its memory mode asks for it (src/android/amd_linux.rs).
+ *        RUSTEMUDROID_AMD_VISIBLE_VRAM when its memory mode asks for it (src/android/gpu_memory_linux.rs).
  *        By hand: LD_PRELOAD=/path/libuserptr_guard.so emulator ...
  *        RUSTEMUDROID_USERPTR_GUARD=0 disables it; RUSTEMUDROID_USERPTR_GUARD_LOG=1 prints a line every 64 buffers.
  *        RUSTEMUDROID_USERPTR_GUARD_TEST=allow-fork is for testing the second line of defence only: the buffers

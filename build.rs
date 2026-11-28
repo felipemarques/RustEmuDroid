@@ -98,7 +98,7 @@ fn build_vulkan_guard() {
 }
 
 /// Linux: the preload library the client embeds and gives to the engine on
-/// AMD graphics (`src/android/amd_linux.rs`).
+/// the affected graphics driver (`src/android/gpu_memory_linux.rs`).
 ///
 /// A native build uses `CC` or `cc`; a Linux Rust toolchain already needs `cc`
 /// to link, so no extra tool is required. A build for another machine only
@@ -129,7 +129,7 @@ fn build_userptr_guard() {
         fs::write(&library, b"").expect("write the empty protection library");
         println!(
             "cargo:warning=RustEmuDroid for {target} is being built on {host} without a C compiler \
-             for the target: this Linux build is made WITHOUT the AMD graphics protection library \
+             for the target: this Linux build is made WITHOUT the video memory protection library \
              ({SOURCE}). To include it, set {target_variable} or TARGET_CC to a C compiler that \
              produces code for {target}."
         );

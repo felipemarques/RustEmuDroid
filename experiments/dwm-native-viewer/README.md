@@ -1,6 +1,6 @@
 # Windows DWM native viewer
 
-This experiment asks whether Desktop Window Manager can show the existing Qt/Kemu game surface in a separate Rust window. It uses a DWM thumbnail relationship with a crop in physical client pixels. The crate does not change the Qt window hierarchy, send input to Qt, start or stop a VM, or read the Android framebuffer. Closing the viewer releases the thumbnail and leaves Qt running.
+This experiment asks whether Desktop Window Manager can show the existing game surface of a Qt emulator window in a separate Rust window. It uses a DWM thumbnail relationship with a crop in physical client pixels. The crate does not change the Qt window hierarchy, send input to Qt, start or stop a VM, or read the Android framebuffer. Closing the viewer releases the thumbnail and leaves Qt running.
 
 The shipping embedded player starts the emulator with its own window hidden or disabled and receives frames over gRPC. The lab needs a visible, restored Qt source window on the same Windows desktop. The viewer accepts Escape to close. The source emulator retains control of the game. [Native session startup](../../src/android.rs) · [Microsoft DWM thumbnails](https://learn.microsoft.com/en-us/windows/win32/dwm/thumbnail-ovw)
 
@@ -45,7 +45,7 @@ Run the smoke test in an interactive Windows desktop running DWM. It creates two
 
 ## Attach to a selected Qt window
 
-On Windows, open the lab emulator with its Qt window visible. From the same PowerShell session as the build, list the running QEMU processes and choose the PID whose command line identifies your test profile. These commands use the `subWin` render child found in the tested Kemu 0.7.1 runtime.
+On Windows, open the lab emulator with its Qt window visible. From the same PowerShell session as the build, list the running QEMU processes and choose the PID whose command line identifies your test profile. These commands use the `subWin` render child found in the tested Qt emulator runtime.
 
 ```powershell
 Get-CimInstance Win32_Process -Filter "Name='qemu-system-x86_64.exe'" |
@@ -79,4 +79,4 @@ The first JSON line, `destination_ready`, records both window identities, client
 
 `viewer_source_started` marks the start of warm-up. A normal run returns `viewer_finished` with observed wall time, separate process CPU deltas, and destination geometry and foreground sample counts. A close during observation returns `viewer_closed` with `completed:false`. A source identity, visibility or geometry failure returns an error and unregisters the thumbnail. The viewer uses a 100 ms message-wait interval between checks. Its CPU figure is based on process user and kernel time. It excludes participating Windows processes such as the desktop compositor. Source CPU includes the guest and its original Qt display in this configuration.
 
-The experiment has no count of completed frames. For a live A/B test, reuse the same AVD, replay, renderer and destination viewport while changing only the separate viewer. Track the guest SurfaceView and game metrics independently. A per-window PresentMon stream for the DWM-hosted preview may be absent or measure a different part of composition than an application swapchain. Keep pixel evidence, CPU, and ETW attribution separate. The test does not establish zero-copy, display scanout timing, or the cost of removing the existing Qt presentation.
+The experiment has no count of completed frames. For a live A/B test, reuse the same AVD, replay, renderer and destination viewport while changing only the separate viewer. Track the guest SurfaceView and game metrics independently. A per-window presentation trace for the DWM-hosted preview may be absent or measure a different part of composition than an application swapchain. Keep pixel evidence, CPU, and ETW attribution separate. The test does not establish zero-copy, display scanout timing, or the cost of removing the existing Qt presentation.

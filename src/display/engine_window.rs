@@ -30,8 +30,8 @@ mod overlay;
 pub(crate) use liveness::SAMPLE;
 pub(crate) use overlay::{FontCopy, remember_texture};
 
-use crate::bluestacks::player_process::process_creation_time;
-use crate::bluestacks::preview::PreviewRect;
+use crate::display::window_host::PreviewRect;
+use crate::display::window_host::process_creation_time;
 use crate::ui::i18n::Locale;
 use eframe::egui::{ColorImage, epaint::ClippedPrimitive};
 use keeper::{HUNG_AFTER, Keeper};

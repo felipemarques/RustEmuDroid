@@ -30,14 +30,6 @@ struct Layout {
     mouse_sensitivity: MouseSensitivity,
 }
 
-impl Layout {
-    fn uses_gamepad(&self) -> bool {
-        // The classic joystick has always accepted both WASD and the left analog stick.
-        self.stick.is_some()
-            || self.buttons.keys().any(|key| key.starts_with("Pad:"))
-            || self.controls.iter().any(Binding::uses_gamepad)
-    }
-}
 fn default_radius() -> f32 {
     0.10
 }
@@ -139,32 +131,9 @@ pub(crate) struct Mapping {
     pub(crate) blocked_rect: Option<Rect>,
     pub(crate) quick: quick::QuickControls,
     editor: editor::Editor,
-    touch_only_preview: bool,
 }
 
 impl Mapping {
-    #[cfg(windows)]
-    pub(crate) fn use_touch_only_preview(&mut self) {
-        self.touch_only_preview = true;
-    }
-
-    #[cfg(windows)]
-    pub(crate) fn editor_is_pinned(&self) -> bool {
-        self.deferred_package.is_some()
-    }
-
-    #[cfg(windows)]
-    pub(crate) fn has_preview_mapping(&self) -> bool {
-        self.layout().is_some_and(|layout| {
-            layout.stick.is_some()
-                || !layout.buttons.is_empty()
-                || layout
-                    .controls
-                    .iter()
-                    .any(|binding| !matches!(binding.gesture, Gesture::Tilt { .. }))
-        })
-    }
-
     pub fn load(&mut self, path: PathBuf) {
         if let Ok(file) = std::fs::File::open(&path) {
             match serde_json::from_reader::<_, BTreeMap<String, StoredMapping>>(file) {
@@ -538,10 +507,10 @@ impl Mapping {
         self.layout().is_some_and(|layout| {
             layout.buttons.contains_key(input)
                 || (layout.stick.is_some() && direction(input).is_some())
-                || layout.controls.iter().any(|binding| {
-                    (!self.touch_only_preview || !matches!(binding.gesture, Gesture::Tilt { .. }))
-                        && binding.captures(input)
-                })
+                || layout
+                    .controls
+                    .iter()
+                    .any(|binding| binding.captures(input))
         })
     }
 
@@ -735,15 +704,10 @@ impl Mapping {
                 .is_some_and(|layout| layout.buttons.contains_key(input))
         {
             let advanced = Self::advanced_layout(&self.profiles, self.package.as_deref());
-            if advanced.iter().any(|binding| {
-                (!self.touch_only_preview || !matches!(binding.gesture, Gesture::Tilt { .. }))
-                    && binding.captures(input)
-            }) {
-                if !self.touch_only_preview
-                    && advanced.iter().any(|binding| {
-                        matches!(binding.gesture, Gesture::Tilt { .. }) && binding.captures(input)
-                    })
-                {
+            if advanced.iter().any(|binding| binding.captures(input)) {
+                if advanced.iter().any(|binding| {
+                    matches!(binding.gesture, Gesture::Tilt { .. }) && binding.captures(input)
+                }) {
                     if pressed {
                         self.tilt_held.insert(input.into());
                     } else {
@@ -869,39 +833,6 @@ impl Mapping {
         modifiers: egui::Modifiers,
         locale: Locale,
     ) -> Vec<Contact> {
-        self.frame_with_wheel_start(ui, rect, events, modifiers, locale, None)
-    }
-
-    #[cfg(windows)]
-    pub(crate) fn preview_frame(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        events: &[egui::Event],
-        modifiers: egui::Modifiers,
-        locale: Locale,
-        pointer_before_events: Option<egui::Pos2>,
-    ) -> Vec<Contact> {
-        self.frame_with_wheel_start(
-            ui,
-            rect,
-            events,
-            modifiers,
-            locale,
-            Some(pointer_before_events),
-        )
-    }
-
-    fn frame_with_wheel_start(
-        &mut self,
-        ui: &mut egui::Ui,
-        rect: Rect,
-        events: &[egui::Event],
-        modifiers: egui::Modifiers,
-        locale: Locale,
-        // None uses egui's frame hover. The preview can explicitly have no known pointer yet.
-        wheel_start: Option<Option<egui::Pos2>>,
-    ) -> Vec<Contact> {
         let mut changes = vec![];
         if (!self.editing && self.layout().is_none()) || rect.width() < 1. || rect.height() < 1. {
             return changes;
@@ -918,13 +849,10 @@ impl Mapping {
         }
         if self.editing {
             self.canvas(ui, rect);
-        } else if self.quick.show_hints && !self.touch_only_preview {
+        } else if self.quick.show_hints {
             self.paint_hints(ui, rect, locale);
         }
-        let poll_pad = !self.touch_only_preview
-            || self.editing
-            || self.layout().is_some_and(Layout::uses_gamepad);
-        if poll_pad && !self.pad_initialized {
+        if !self.pad_initialized {
             self.gamepad = Gilrs::new().ok();
             self.pad_initialized = true;
         }
@@ -976,11 +904,8 @@ impl Mapping {
             .layout()
             .map(|layout| layout.mouse_sensitivity)
             .unwrap_or_default();
-        let mut wheel_pointer = wheel_start.unwrap_or(pointer);
+        let wheel_pointer = pointer;
         for event in events {
-            if wheel_start.is_some() {
-                wheel_pointer = pointer_position_after_event(wheel_pointer, event);
-            }
             match *event {
                 egui::Event::Key {
                     key,
@@ -1084,7 +1009,7 @@ impl Mapping {
                 _ => {}
             }
         }
-        while poll_pad && let Some(event) = self.gamepad.as_mut().and_then(Gilrs::next_event) {
+        while let Some(event) = self.gamepad.as_mut().and_then(Gilrs::next_event) {
             let id = usize::from(event.id);
             match event.event {
                 EventType::ButtonPressed(button, _) => {
@@ -1125,14 +1050,7 @@ impl Mapping {
                 ui.ctx().set_cursor_icon(egui::CursorIcon::None);
             }
         }
-        let tick_gestures = if self.touch_only_preview {
-            self.gestures.preview_needs_tick(Self::advanced_layout(
-                &self.profiles,
-                self.package.as_deref(),
-            ))
-        } else {
-            self.gestures.waiting()
-        };
+        let tick_gestures = self.gestures.waiting();
         // Gamepads are read 60 times a second only while one is connected:
         // a client that repaints that often costs the engine's own picture
         // (Windows) a quarter of the game's frame rate. Without one, a
@@ -1141,10 +1059,10 @@ impl Mapping {
             .gamepad
             .as_ref()
             .is_some_and(|pads| pads.gamepads().next().is_some());
-        if (poll_pad && pad_connected) || tick_gestures || !self.wheel_releases.is_empty() {
+        if pad_connected || tick_gestures || !self.wheel_releases.is_empty() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(16));
-        } else if poll_pad && self.gamepad.is_some() {
+        } else if self.gamepad.is_some() {
             ui.ctx()
                 .request_repaint_after(std::time::Duration::from_millis(250));
         }
@@ -1287,17 +1205,6 @@ fn pointer_id(button: PointerButton) -> &'static str {
     }
 }
 
-pub(crate) fn pointer_position_after_event(
-    previous: Option<egui::Pos2>,
-    event: &egui::Event,
-) -> Option<egui::Pos2> {
-    match *event {
-        egui::Event::PointerMoved(pos) | egui::Event::PointerButton { pos, .. } => Some(pos),
-        egui::Event::PointerGone => None,
-        _ => previous,
-    }
-}
-
 fn wheel_id(delta: Vec2) -> Option<&'static str> {
     if delta == Vec2::ZERO {
         None
@@ -1340,41 +1247,6 @@ fn label(input: &str) -> &str {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn preview_polls_controllers_only_for_usable_bindings_and_legacy_sticks() {
-        let mut layout = Layout::default();
-        layout.buttons.insert("J".to_owned(), [0.5, 0.5]);
-        assert!(!layout.uses_gamepad());
-        layout.stick = Some([0.25, 0.75]);
-        assert!(layout.uses_gamepad());
-        layout.stick = None;
-        layout.buttons.insert("Pad:South".to_owned(), [0.75, 0.25]);
-        assert!(layout.uses_gamepad());
-        layout.buttons.clear();
-        layout.controls.push(Binding {
-            input: "Y".to_owned(),
-            at: [0.5, 0.5],
-            gesture: Gesture::Aim {
-                sensitivity: 1.,
-                mouse: false,
-                right_stick: true,
-                toggle: false,
-            },
-        });
-        assert!(layout.uses_gamepad());
-        layout.controls[0].gesture = Gesture::Dpad {
-            directions: ["W".into(), "S".into(), "A".into(), "D".into()],
-            radius: 0.12,
-            left_stick: false,
-            right_stick: false,
-        };
-        assert!(!layout.uses_gamepad());
-        if let Gesture::Dpad { directions, .. } = &mut layout.controls[0].gesture {
-            directions[0] = "Pad:DPadUp".into();
-        }
-        assert!(layout.uses_gamepad());
-    }
 
     #[test]
     fn scroll_override_respects_the_game_canvas_and_existing_wheel_mapping() {

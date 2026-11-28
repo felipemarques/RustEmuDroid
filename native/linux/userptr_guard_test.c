@@ -4,7 +4,7 @@
  *
  * Build and run: cc -O1 -g -Wall -Wextra -o userptr_guard_test native/linux/userptr_guard_test.c -ldl -lpthread
  *                ./userptr_guard_test        (prints "ok" and exits with 0)
- * `cargo test` on Linux does this in src/android/amd_linux.rs.
+ * `cargo test` on Linux does this in src/android/gpu_memory_linux.rs.
  */
 #define GUARD_SELFTEST 1
 #define GUARD_RETRY_LIMIT_MS 400

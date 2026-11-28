@@ -1,7 +1,3 @@
-#[cfg(windows)]
-mod blue_mirror;
-#[cfg(windows)]
-mod bluestacks;
 mod capture_panel;
 mod chrome;
 mod help;
@@ -137,8 +133,6 @@ mod window_icon;
 
 pub enum Startup {
     Android,
-    #[cfg(windows)]
-    BlueStacks(String, Option<String>),
 }
 
 pub fn run(
@@ -167,25 +161,17 @@ pub fn run(
                 prefs_file,
                 matches!(&startup, Startup::Android),
             );
-            #[cfg(windows)]
-            let launcher = {
-                let mut launcher = launcher;
-                if let Startup::BlueStacks(instance, package) = startup {
-                    launcher.blue_mirror.queue(instance, package);
-                }
-                launcher
-            };
             Ok(Box::new(launcher))
         }),
     )?;
     Ok(())
 }
 
-fn default_kemu_image(sdk: &Sdk) -> Option<PathBuf> {
+fn default_standalone_image(sdk: &Sdk) -> Option<PathBuf> {
     if sdk.is_portable() || !cfg!(windows) {
         return None;
     }
-    android::kemu_install_root()
+    android::standalone_install_root()
         .map(|path| path.join("system-img"))
         .filter(|path| path.join("system.img").is_file())
 }
@@ -214,10 +200,6 @@ struct Launcher {
     controls: Option<Controls>,
     help_open: bool,
     help_tab: help::HelpTab,
-    #[cfg(windows)]
-    blue: bluestacks::BlueStacksPanel,
-    #[cfg(windows)]
-    blue_mirror: blue_mirror::MirrorPanel,
     playing: bool,
     play: bool,
     stage: BootStage,
@@ -288,10 +270,6 @@ impl Launcher {
             controls: None,
             help_open: false,
             help_tab: help::HelpTab::About,
-            #[cfg(windows)]
-            blue: Default::default(),
-            #[cfg(windows)]
-            blue_mirror: Default::default(),
             playing: false,
             play,
             stage: BootStage::Idle,
@@ -306,8 +284,6 @@ impl Launcher {
         if self.closing || self.task.is_some() || self.installer.is_some() {
             return;
         }
-        #[cfg(windows)]
-        self.blue_mirror.disconnect();
         let sdk = self.config.sdk.trim().to_owned();
         let state = PathBuf::from(self.config.state.trim());
         let base_state = self
@@ -317,7 +293,7 @@ impl Launcher {
         let image = self.config.image.trim().to_owned();
         let gpu = self.config.gpu;
         let hardware = self.config.hardware.clone();
-        let amd_uma_vulkan = self.config.amd_uma_vulkan();
+        let uma_vulkan = self.config.uma_vulkan();
         let vulkan_cache_runtime = if cfg!(windows) {
             self.config.vulkan_cache_runtime().map(PathBuf::from)
         } else {
@@ -380,7 +356,7 @@ impl Launcher {
                     BootOptions {
                         gpu,
                         hardware,
-                        amd_uma_vulkan,
+                        uma_vulkan,
                         vulkan_cache_runtime,
                         performance_engine,
                         performance_power,
@@ -682,11 +658,6 @@ impl eframe::App for Launcher {
         let close_requested = ctx.input(|input| input.viewport().close_requested());
         if close_requested && !self.closing {
             self.closing = true;
-            #[cfg(windows)]
-            {
-                self.blue_mirror.cancel_apk();
-                self.blue_mirror.hide();
-            }
             self.play = false;
             self.restart = false;
             self.request_stop();
@@ -714,57 +685,26 @@ impl eframe::App for Launcher {
         if self.capture.busy() {
             ctx.request_repaint_after(Duration::from_millis(50));
         }
-        #[cfg(windows)]
-        let disconnecting = {
-            if self.closing && !self.capture.busy() && self.blue_mirror.active() {
-                self.blue_mirror.disconnect();
-            }
-            self.blue_mirror.poll_cleanup(ctx)
-        };
-        #[cfg(not(windows))]
-        let disconnecting = false;
         if self.closing {
-            if disconnecting
-                || self.task.is_some()
+            if self.task.is_some()
                 || self.capture.busy()
                 || self.installer.as_ref().is_some_and(|w| w.installing())
             {
                 if close_requested {
                     ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
                 }
-                self.show_shutdown(ctx, disconnecting);
+                self.show_shutdown(ctx);
             } else if !close_requested {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
             return;
         }
-        #[cfg(windows)]
-        self.blue_mirror.update(
-            ctx,
-            frame,
-            self.task.is_none(),
-            &self.config.sdk,
-            self.prefs_file
-                .parent()
-                .unwrap_or(std::path::Path::new(".")),
-        );
         self.show_main(ctx, frame);
         self.show_capture_notice(ctx);
         self.adapters.poll(ctx);
         self.audio_outputs.poll(ctx);
         if !self.external_dialog_open() {
             self.show_settings(ctx, Some(frame));
-        }
-        #[cfg(windows)]
-        if let Some((instance, package)) = self.blue.show(ctx, self.config.locale) {
-            self.settings = None;
-            self.play = false;
-            self.restart = false;
-            if self.task.is_some() {
-                self.request_stop();
-            }
-            self.blue_mirror.queue(instance, package);
-            ctx.request_repaint();
         }
         if self.help_open {
             self.show_help(ctx);
@@ -780,10 +720,6 @@ impl eframe::App for Launcher {
 
 impl Launcher {
     fn has_player_view(&self) -> bool {
-        #[cfg(windows)]
-        if self.blue_mirror.active() {
-            return true;
-        }
         self.playing
     }
 
@@ -821,11 +757,6 @@ impl Launcher {
         if let Some(controls) = &mut self.controls {
             controls.update_surface_fps(native_fps, ctx);
         }
-        #[cfg(windows)]
-        self.blue_mirror.update_surface_fps(
-            self.config.show_fps && self.config.android_fps && self.blue_mirror.active(),
-            ctx,
-        );
         let toggling_fullscreen = (self.has_player_view() || fullscreen)
             && ctx.input(|i| {
                 i.events.iter().any(|e| {
@@ -857,39 +788,9 @@ impl Launcher {
             || self.external_dialog_open()
             || replay_menu_was_open
             || self.display.as_ref().is_some_and(|d| d.controls_open());
-        #[cfg(windows)]
-        let show_chrome = if self.blue_mirror.active()
-            && self.settings.is_none()
-            && !self.help_open
-            && !self.external_dialog_open()
-        {
-            self.blue_mirror.controls_chrome().unwrap_or(show_chrome)
-        } else {
-            show_chrome
-        };
         let resizing = chrome::handle_resize(ctx);
         if show_chrome {
             self.title_bar(ctx, fullscreen, resizing);
-        }
-        #[cfg(windows)]
-        if self.blue_mirror.active() {
-            let obscured = self.settings.is_some() || self.help_open || self.external_dialog_open();
-            let notice = capture_panel::result_notice(self.capture_notice.as_ref(), locale, ctx);
-            if let Some(tool) = self.blue_mirror.show(
-                ctx,
-                locale,
-                obscured,
-                show_chrome,
-                resizing || toggling_fullscreen,
-                notice,
-            ) {
-                if tool == Tool::Install {
-                    self.blue_mirror.choose_apk(ctx, _frame, locale);
-                } else {
-                    self.capture_action(tool);
-                }
-            }
-            return;
         }
         if self.playing {
             let stopping = self.stopping();
@@ -1018,13 +919,7 @@ impl Launcher {
     }
 
     fn external_dialog_open(&self) -> bool {
-        if self.installer.is_some() {
-            return true;
-        }
-        #[cfg(windows)]
-        return self.blue.is_open();
-        #[cfg(not(windows))]
-        false
+        self.installer.is_some()
     }
 }
 

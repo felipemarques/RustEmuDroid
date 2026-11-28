@@ -66,7 +66,7 @@
       "lib64/libgfxstream_backend.dll": {"sha256": "7d01cde7d9450e050effb4805c87dcf4c0cfaa274a290ac8f526f192eac085fe", "bytes": 23054336}
     },
     "measured": {
-      "description": "Used for the night timings of 2026-11-25/26 and the Cipó Livre series. Same sources minus P0, L2, P, Q, A3 and R.",
+      "description": "Used for the night timings of 2026-11-25/26 and the 60 Hz forest game series. Same sources minus P0, L2, P, Q, A3 and R.",
       "qemu/windows-x86_64/qemu-system-x86_64.exe": {"sha256": "a55d48c6d412693caebd7664744fd9f2f0d85d2a693e203c1d150a25a30b37f5", "bytes": 66869760},
       "lib64/libgfxstream_backend.dll": {"sha256": "d92f6060d3dc054c54000ba5231b62bbcbcd61d6e1c08820c98ea4f2cc8360d0", "bytes": 23053312}
     },

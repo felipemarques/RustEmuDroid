@@ -28,7 +28,7 @@ fn commands(out: &FullOutput) -> &[ViewportCommand] {
     &out.viewport_output[&egui::ViewportId::ROOT].commands
 }
 
-// The AMD crash occurred only when the process already owned a live OpenGL context.
+// The graphics driver crash occurred only when the process already owned a live OpenGL context.
 #[cfg(windows)]
 #[test]
 #[ignore = "opens a real Windows OpenGL window; set RUSTEMUDROID_TEST_EXE to the UI binary"]
@@ -216,7 +216,7 @@ fn title_bar_layout_and_window_actions() {
             image: String::new(),
             gpu: Gpu::Auto,
             hardware: Default::default(),
-            amd_uma_vulkan_by_profile: Default::default(),
+            uma_vulkan_by_profile: Default::default(),
             vulkan_cache_runtime_by_profile: Default::default(),
             performance_engine_by_profile: Default::default(),
             performance_power_by_profile: Default::default(),

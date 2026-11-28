@@ -779,13 +779,13 @@ mod tests {
                 "--pid",
                 "42",
                 "--exe",
-                "C:/Kemu/player.exe",
+                "C:/Emu/player.exe",
                 "--hwnd",
                 "0xA1"
             ])
             .is_err()
         );
-        assert!(args(&["--inspect", "--pid", "42", "--exe", "C:/Kemu/player.exe"]).is_ok());
+        assert!(args(&["--inspect", "--pid", "42", "--exe", "C:/Emu/player.exe"]).is_ok());
         assert!(args(&["--smoke", "--pid", "42"]).is_err());
         assert!(args(&["--smoke", "--warmup", "0", "--seconds", "1"]).is_ok());
         assert!(
@@ -793,7 +793,7 @@ mod tests {
                 "--pid",
                 "42",
                 "--exe",
-                "C:/Kemu/player.exe",
+                "C:/Emu/player.exe",
                 "--hwnd",
                 "0xA1",
                 "--class",

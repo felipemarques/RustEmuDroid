@@ -2,7 +2,7 @@
 
 [Guia de uso em português](README.pt-BR.md)
 
-This lab builds the experimental WHPX clock fix from pinned Android Emulator source and stages it beside a locally obtained official runtime. The 0.21.1 panel benchmark used Android 17 Google Play, four vCPUs, WHPX, an RTX 5070 Ti, and cold boots. The environment option changed whether Linux selected HPET or synchronized TSC. The experiment is scoped to the tested profile. [Patch and clock evidence](../../benchmarks/stk-1.5/whpx-tsc-sync.md) [Game measurements](../../benchmarks/stk-1.5/windows-whpx-clock-kart.md)
+This lab builds the experimental WHPX clock fix from pinned Android Emulator source and stages it beside a locally obtained official runtime. The 0.21.1 panel benchmark used Android 17 Google Play, four vCPUs, WHPX, the test PC's discrete GPU, and cold boots. The environment option changed whether Linux selected HPET or synchronized TSC. The experiment is scoped to the tested profile. [Patch and clock evidence](../../benchmarks/stk-1.5/whpx-tsc-sync.md) [Game measurements](../../benchmarks/stk-1.5/windows-whpx-clock-kart.md)
 
 ## 1. Get the host tools and source
 
@@ -94,18 +94,19 @@ $Runner = Join-Path $Project 'experiments\whpx-clock\run.py'
 $App = 'C:\Lab\rustemudroid.exe'
 $Profile = 'C:\Lab\disposable-state'
 $Sdk = Join-Path $Out 'sdk'
-python -B $Runner check --app $App --sdk $Sdk --profile $Profile --hz 90 --gpu-device 'NVIDIA GeForce RTX 5070 Ti' --lang en-us
-python -B $Runner off --app $App --sdk $Sdk --profile $Profile --hz 90 --gpu-device 'NVIDIA GeForce RTX 5070 Ti' --lang en-us
-python -B $Runner on --app $App --sdk $Sdk --profile $Profile --hz 90 --gpu-device 'NVIDIA GeForce RTX 5070 Ti' --lang en-us
+$Gpu = '<GPU name shown by RustEmuDroid>'
+python -B $Runner check --app $App --sdk $Sdk --profile $Profile --hz 90 --gpu-device $Gpu --lang en-us
+python -B $Runner off --app $App --sdk $Sdk --profile $Profile --hz 90 --gpu-device $Gpu --lang en-us
+python -B $Runner on --app $App --sdk $Sdk --profile $Profile --hz 90 --gpu-device $Gpu --lang en-us
 ```
 
-The runner checks Android boot completion and the selected engine markers after the window closes. [Game measurements](../../benchmarks/stk-1.5/windows-cached-memory-kart.md)
+Set `$Gpu` to the adapter name RustEmuDroid shows for your GPU. The runner checks Android boot completion and the selected engine markers after the window closes. [Game measurements](../../benchmarks/stk-1.5/windows-cached-memory-kart.md)
 
 The two conditions need the same executable. For clock comparisons, confirm the four-vCPU synchronization markers and stable guest TSC in the enabled boot. The normal desktop archives and release workflow are separate from these lab tools. [Desktop release guide](../../docs/releases.md)
 
 ## 4. Build the performance engine
 
-The `performance` variant rebuilds the QEMU core and the gfxstream renderer with the changes used for the November 26 uncapped Mailbox measurements, plus the later prompt proof lines, three options that are off by default and the hypervisor local APIC option (see the build table below). On the RTX 5070 Ti, with the earlier build, the recipe below measured 356 game FPS with the Windows Balanced power mode and 375 with Best performance, against 164–176 with the stock engine. [Measurements, recipe and limits](../../docs/performance-history.md#performance-engine-in-uncapped-mailbox)
+The `performance` variant rebuilds the QEMU core and the gfxstream renderer with the changes used for the November 26 uncapped Mailbox measurements, plus the later prompt proof lines, three options that are off by default and the hypervisor local APIC option (see the build table below). On the test PC's discrete GPU, with the earlier build, the recipe below measured 356 game FPS with the Windows Balanced power mode and 375 with Best performance, against 164–176 with the stock engine. [Measurements, recipe and limits](../../docs/performance-history.md#performance-engine-in-uncapped-mailbox)
 
 ### Sources
 
@@ -120,7 +121,7 @@ The QEMU patch is layered on the two published clock and cache patches, which st
 |---|---|---|---|
 | Published sources | `fc990b45532c16008327a15e07a15297963716d7dadb9e46ecab4acf3c1cb94f` | `7d01cde7d9450e050effb4805c87dcf4c0cfaa274a290ac8f526f192eac085fe` | Pinned commits plus exactly these patches. Used, with and without `RUSTEMUDROID_QA_WHPX_APIC=hv`, for the daytime hypervisor APIC series. |
 | v0.23.0 kit | `1c7a05e30e6d2f21a8d716e18cab7181c2e3a3e25756daa2137123b2502ea0c6` | `7d01cde7d9450e050effb4805c87dcf4c0cfaa274a290ac8f526f192eac085fe` | The same sources without R (below). Used for the daytime client and operator path series. |
-| Night measurements | `a55d48c6d412693caebd7664744fd9f2f0d85d2a693e203c1d150a25a30b37f5` | `d92f6060d3dc054c54000ba5231b62bbcbcd61d6e1c08820c98ea4f2cc8360d0` | The same sources without P0, L2, P, Q, A3 and R. Used for the night figures (356 and 375 FPS) and the Cipó Livre series. |
+| Night measurements | `a55d48c6d412693caebd7664744fd9f2f0d85d2a693e203c1d150a25a30b37f5` | `d92f6060d3dc054c54000ba5231b62bbcbcd61d6e1c08820c98ea4f2cc8360d0` | The same sources without P0, L2, P, Q, A3 and R. Used for the night figures (356 and 375 FPS) and the 60 Hz forest game series. |
 
 The later builds differ from the night build in one default-on change and in changes that are off unless their variable is set:
 
@@ -129,7 +130,7 @@ The later builds differ from the night build in one default-on change and in cha
 - **P** `RUSTEMUDROID_QA_ASG_SPIN_RENDERING=1` (gfxstream, needs `RUSTEMUDROID_QA_ASG_SPIN_US`): the host reports itself as rendering while it spins, so the guest skips its wake-up ping after each command commit. The measurement so far is inconclusive.
 - **Q** `RUSTEMUDROID_QA_MMIO_FASTPATH=1` (QEMU): extends the LAPIC MOV fast path to every MMIO page. Not measured.
 - **A3** (QEMU): extra per-vCPU timing statistics under the existing `RUSTEMUDROID_QA_WHPX_EXIT_STATS` gate.
-- **R** `RUSTEMUDROID_QA_WHPX_APIC=hv` (QEMU, published-source build only): the Windows hypervisor emulates each vCPU's local APIC (xAPIC) instead of QEMU's user-mode APIC. The engine requires the hypervisor's local APIC emulation, the INIT/SIPI exit and `WHvRequestInterrupt`; MSIs and I/O APIC interrupts are delivered through `WHvRequestInterrupt`, while the I/O APIC, PIC, PIT and HPET stay in QEMU. x2APIC, TSC-deadline and MONITOR are hidden from the guest. It forces `RUSTEMUDROID_QA_KVM_PV_EOI` off, so the guest no longer reports KVM, and the LAPIC fast path has nothing left to handle. Proof line: `RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)`. When the host cannot provide it, the engine prints `RustEmuDroid QA: WHPX hypervisor local APIC unavailable (<reason>, hr=…), using the user-mode APIC` and continues with the user-mode APIC. In one daytime series it raised SuperTuxKart from 345.2 to 380.1 FPS. Tested with cold boots of one image on one AMD PC only; snapshots, guest reboots, injected NMIs and x2APIC are untested. [Measurements](../../docs/performance-history.md#hypervisor-local-apic)
+- **R** `RUSTEMUDROID_QA_WHPX_APIC=hv` (QEMU, published-source build only): the Windows hypervisor emulates each vCPU's local APIC (xAPIC) instead of QEMU's user-mode APIC. The engine requires the hypervisor's local APIC emulation, the INIT/SIPI exit and `WHvRequestInterrupt`; MSIs and I/O APIC interrupts are delivered through `WHvRequestInterrupt`, while the I/O APIC, PIC, PIT and HPET stay in QEMU. x2APIC, TSC-deadline and MONITOR are hidden from the guest. It forces `RUSTEMUDROID_QA_KVM_PV_EOI` off, so the guest no longer reports KVM, and the LAPIC fast path has nothing left to handle. Proof line: `RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)`. When the host cannot provide it, the engine prints `RustEmuDroid QA: WHPX hypervisor local APIC unavailable (<reason>, hr=…), using the user-mode APIC` and continues with the user-mode APIC. In one daytime series it raised the 3D racing game from 345.2 to 380.1 FPS. Tested with cold boots of one image on one PC only; snapshots, guest reboots, injected NMIs and x2APIC are untested. [Measurements](../../docs/performance-history.md#hypervisor-local-apic)
 
 P and Q have no client capability and the client never enables them. R is the client capability `whpx_apic_hv` (v0.24.0).
 

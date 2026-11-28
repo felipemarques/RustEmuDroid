@@ -1,23 +1,24 @@
-//! AMD graphics on Linux (amdgpu with RADV) and the stock Android Emulator.
+//! Video memory on Linux with some graphics drivers (RADV) and the stock
+//! Android Emulator.
 //!
-//! When the host Vulkan vendor is AMD on Linux, the emulator turns on two
-//! features by itself (`emugl_config.cpp`, bug 324086743):
+//! When the host Vulkan vendor is the one this module handles (PCI vendor
+//! `0x1002`) on Linux, the emulator turns on two features by itself (`emugl_config.cpp`, bug 324086743):
 //!
 //! - `VulkanAllocateDeviceMemoryOnly` hides from Android every Vulkan memory
 //!   type without DEVICE_LOCAL. The only mappable heap left is the video
 //!   memory the processor can reach, whose size is the card's PCI BAR: 256 MB
-//!   when "Above 4G Decoding" / "Resizable BAR" is off in the firmware. Unity
+//!   when "Above 4G Decoding" / "Resizable BAR" is off in the firmware. Some
 //!   games then stop with `Vulkan - Out of memory!`.
 //! - `VulkanAllocateHostMemory` backs host-visible Vulkan memory with ordinary
 //!   process memory that the driver imports as user-pointer buffers. The
 //!   engine fork()s helpers (adb, `chattr`); a fork write-protects those
-//!   pages, amdgpu can not get them back within about one second and rejects
+//!   pages, the kernel driver can not get them back within about one second and rejects
 //!   the next command submission (`The CS has been rejected (-16)`). The
 //!   engine treats that as a lost device and aborts. The same rejection was
 //!   seen once with no helper involved; its cause was not identified.
 //!
 //! What the client does, only on Linux, only for the host or automatic GPU
-//! mode, when an AMD card exists and the chosen Vulkan adapter does not name
+//! mode, when a card of that vendor exists and the chosen Vulkan adapter does not name
 //! another vendor:
 //!
 //! 1. It writes the library built from `native/linux/userptr_guard.c` next to
@@ -42,8 +43,8 @@
 //!    was built without it. On a successful install the libraries of other
 //!    client versions are removed from the folder.
 //! 2. It chooses a memory mode ([`Memory`]). A default only uses a mode that
-//!    was measured, and everything was measured on Linux 6.8 (Radeon RX 580
-//!    8 GB with a 256 MB window):
+//!    was measured, and everything was measured on Linux 6.8 (a discrete
+//!    8 GB card with a 256 MB window):
 //!    - A processor-visible window smaller than the video memory: *full
 //!      size*, whatever the kernel. The emulator's options stay, and the
 //!      library is started with `RUSTEMUDROID_AMD_VISIBLE_VRAM=all`: the
@@ -110,8 +111,8 @@ const PRELOAD_VARIABLE: &str = "LD_PRELOAD";
 const SYSFS_DRM: &str = "/sys/class/drm";
 const KERNEL_RELEASE: &str = "/proc/sys/kernel/osrelease";
 const MOUNT_INFO: &str = "/proc/self/mountinfo";
-/// PCI vendor of AMD graphics cards, as sysfs prints it.
-const AMD_VENDOR: &str = "0x1002";
+/// PCI vendor of the graphics cards this module handles, as sysfs prints it.
+const CARD_VENDOR: &str = "0x1002";
 
 /// The preload library, compiled by `build.rs` for Linux targets. Empty when
 /// the build had no C compiler for the target; the boot note then says so.
@@ -218,8 +219,8 @@ impl fmt::Display for Kernel {
     }
 }
 
-/// One AMD card from `/sys/class/drm/card*/device`. Sizes are in bytes and
-/// missing with a driver other than amdgpu.
+/// One card of that vendor from `/sys/class/drm/card*/device`. Sizes are in
+/// bytes and missing with another kernel driver.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Card {
     /// `mem_info_vis_vram_total`: the VRAM the processor can reach (the PCI BAR).
@@ -244,8 +245,8 @@ impl Card {
     }
 }
 
-/// Every AMD card under `drm` (`/sys/class/drm`), in card order.
-fn amd_cards(drm: &Path) -> Vec<Card> {
+/// Every card of that vendor under `drm` (`/sys/class/drm`), in card order.
+fn vendor_cards(drm: &Path) -> Vec<Card> {
     let mut cards: Vec<(u32, Card)> = fs::read_dir(drm)
         .into_iter()
         .flatten()
@@ -260,7 +261,7 @@ fn amd_cards(drm: &Path) -> Vec<Card> {
                 .ok()?;
             let device = entry.path().join("device");
             let vendor = fs::read_to_string(device.join("vendor")).ok()?;
-            if !vendor.trim().eq_ignore_ascii_case(AMD_VENDOR) {
+            if !vendor.trim().eq_ignore_ascii_case(CARD_VENDOR) {
                 return None;
             }
             let bytes = |name: &str| -> Option<u64> {
@@ -292,7 +293,7 @@ fn deciding_card(cards: Vec<Card>) -> Option<Card> {
         .max_by_key(|card| (card.small_window(), card.total.unwrap_or(0)))
 }
 
-/// The AMD card and the running kernel.
+/// The graphics card and the running kernel.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Host {
     card: Card,
@@ -303,12 +304,12 @@ impl Host {
     /// `drm`: `/sys/class/drm`. `kernel_release`: `/proc/sys/kernel/osrelease`.
     pub(super) fn read(drm: &Path, kernel_release: &Path) -> Option<Self> {
         Some(Self {
-            card: deciding_card(amd_cards(drm))?,
+            card: deciding_card(vendor_cards(drm))?,
             kernel: Kernel::read(kernel_release),
         })
     }
 
-    /// This computer, when it runs Linux and has an AMD card.
+    /// This computer, when it runs Linux and has a card of that vendor.
     fn detect() -> Option<Self> {
         cfg!(target_os = "linux")
             .then(|| Self::read(Path::new(SYSFS_DRM), Path::new(KERNEL_RELEASE)))
@@ -348,9 +349,9 @@ impl Host {
         Some(format!(
             "{}{}. {}",
             locale.pick(
-                "Isso acontece com placas de vídeo AMD em kernels Linux anteriores ao 6.13 quando a placa expõe uma janela de memória pequena",
-                "This happens with AMD graphics on Linux kernels older than 6.13 when the card exposes a small memory window",
-                "Ocurre con gráficas AMD en kernels de Linux anteriores al 6.13 cuando la tarjeta expone una ventana de memoria pequeña",
+                "Isso acontece com alguns drivers de vídeo em kernels Linux anteriores ao 6.13 quando a placa expõe uma janela de memória pequena",
+                "This happens with some graphics drivers on Linux kernels older than 6.13 when the card exposes a small memory window",
+                "Ocurre con algunos controladores gráficos en kernels de Linux anteriores al 6.13 cuando la tarjeta expone una ventana de memoria pequeña",
             ),
             self.here(locale),
             remedy(locale)
@@ -366,15 +367,15 @@ impl Host {
             .filter(|kernel| *kernel < Kernel::MAPS_DRIVER_MEMORY)?;
         Some(match locale {
             Locale::PtBr => format!(
-                "Placa de vídeo AMD: o processador alcança só {visible} MB dos {total} MB da placa (janela de memória pequena) e este kernel Linux ({kernel}) é anterior ao 6.13. Alguns jogos podem congelar o Android quando a virtualização do processador (KVM) não consegue mapear a memória de vídeo. {}",
+                "Placa de vídeo: o processador alcança só {visible} MB dos {total} MB da placa (janela de memória pequena) e este kernel Linux ({kernel}) é anterior ao 6.13. Alguns jogos podem congelar o Android quando a virtualização do processador (KVM) não consegue mapear a memória de vídeo. {}",
                 remedy(locale)
             ),
             Locale::EnUs => format!(
-                "AMD graphics: the processor reaches only {visible} MB of the card's {total} MB (small memory window) and this Linux kernel ({kernel}) is older than 6.13. Some games can freeze Android when the processor virtualization (KVM) can not map graphics memory. {}",
+                "Graphics card: the processor reaches only {visible} MB of the card's {total} MB (small memory window) and this Linux kernel ({kernel}) is older than 6.13. Some games can freeze Android when the processor virtualization (KVM) can not map graphics memory. {}",
                 remedy(locale)
             ),
             Locale::EsEs => format!(
-                "Gráfica AMD: el procesador solo alcanza {visible} MB de los {total} MB de la tarjeta (ventana de memoria pequeña) y este kernel de Linux ({kernel}) es anterior al 6.13. Algunos juegos pueden congelar Android cuando la virtualización del procesador (KVM) no puede mapear la memoria gráfica. {}",
+                "Tarjeta gráfica: el procesador solo alcanza {visible} MB de los {total} MB de la tarjeta (ventana de memoria pequeña) y este kernel de Linux ({kernel}) es anterior al 6.13. Algunos juegos pueden congelar Android cuando la virtualización del procesador (KVM) no puede mapear la memoria gráfica. {}",
                 remedy(locale)
             ),
         })
@@ -397,9 +398,9 @@ pub(crate) fn doctor_advice(locale: Locale) -> Option<String> {
 
 /// The chosen Vulkan adapter (empty for automatic) clearly belongs to another
 /// vendor or to a software renderer. An unknown name does not count: the
-/// library does nothing unless the amdgpu user-pointer call is used.
+/// library does nothing unless the driver's user-pointer call is used.
 fn names_another_vendor(adapter: &str) -> bool {
-    const AMD: [&str; 4] = ["amd", "radeon", "radv", "ati "];
+    const THIS_VENDOR: [&str; 4] = ["amd", "radeon", "radv", "ati "];
     const OTHERS: [&str; 12] = [
         "nvidia",
         "geforce",
@@ -415,17 +416,18 @@ fn names_another_vendor(adapter: &str) -> bool {
         "d3d12",
     ];
     let name = adapter.to_ascii_lowercase();
-    !AMD.iter().any(|mark| name.contains(mark)) && OTHERS.iter().any(|mark| name.contains(mark))
+    !THIS_VENDOR.iter().any(|mark| name.contains(mark))
+        && OTHERS.iter().any(|mark| name.contains(mark))
 }
 
-/// This launch can end up on the AMD card: host or automatic GPU mode, and no
+/// This launch can end up on that card: host or automatic GPU mode, and no
 /// other vendor's adapter selected.
-fn launch_can_use_amd(gpu: Gpu, adapter: &str) -> bool {
+fn launch_can_use_card(gpu: Gpu, adapter: &str) -> bool {
     matches!(gpu, Gpu::Host | Gpu::Auto) && !names_another_vendor(adapter)
 }
 
 /// The memory mode for this computer. `None`: nothing is done at all, because
-/// there is no AMD card or the override switched the behaviour off.
+/// there is no such card or the override switched the behaviour off.
 fn policy(choice: Override, host: Option<&Host>) -> Option<Memory> {
     let host = host?;
     Some(match choice {
@@ -441,7 +443,7 @@ fn policy(choice: Override, host: Option<&Host>) -> Option<Memory> {
     })
 }
 
-/// What this boot does about the AMD card.
+/// What this boot does about the card.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Decision {
     host: Host,
@@ -460,7 +462,7 @@ pub(crate) struct Applied {
 
 impl Decision {
     fn new(choice: Override, gpu: Gpu, adapter: &str, host: Option<Host>) -> Option<Self> {
-        let host = host.filter(|_| launch_can_use_amd(gpu, adapter))?;
+        let host = host.filter(|_| launch_can_use_card(gpu, adapter))?;
         Some(Self {
             memory: policy(choice, Some(&host))?,
             host,
@@ -468,7 +470,7 @@ impl Decision {
         })
     }
 
-    /// `None` outside Linux, without an AMD card, with a software GPU mode,
+    /// `None` outside Linux, without such a card, with a software GPU mode,
     /// with another vendor's adapter selected or with the behaviour switched off.
     pub(crate) fn detect(gpu: Gpu, adapter: &str) -> Option<Self> {
         Self::new(Override::from_environment(), gpu, adapter, Host::detect())
@@ -593,9 +595,9 @@ impl Decision {
         format!(
             "{} {protection}; {memory}{}.",
             locale.pick(
-                "Placa de vídeo AMD no Linux:",
-                "AMD graphics on Linux:",
-                "Gráfica AMD en Linux:",
+                "Placa de vídeo no Linux:",
+                "Graphics card on Linux:",
+                "Tarjeta gráfica en Linux:",
             ),
             self.choice.shown()
         )
@@ -902,8 +904,8 @@ mod tests {
         }
     }
 
-    /// The measured PC: Radeon RX 580 8 GB, 256 MB BAR, Linux 6.8.
-    fn rx580() -> Host {
+    /// The measured PC: a discrete 8 GB card, 256 MB BAR, Linux 6.8.
+    fn measured_pc() -> Host {
         Host {
             card: card(256, 8192),
             kernel: kernel(6, 8),
@@ -1032,7 +1034,7 @@ mod tests {
                 "{choice:?} {kernel:?} {card:?}"
             );
         }
-        // No AMD card: nothing, whatever the override.
+        // No such card: nothing, whatever the override.
         for choice in [
             Override::Auto,
             Override::Off,
@@ -1067,39 +1069,61 @@ mod tests {
         ] {
             assert_eq!(names_another_vendor(adapter), another, "{adapter}");
             for gpu in [Gpu::Host, Gpu::Auto] {
-                assert_eq!(launch_can_use_amd(gpu, adapter), !another, "{adapter}");
+                assert_eq!(launch_can_use_card(gpu, adapter), !another, "{adapter}");
             }
             for gpu in [Gpu::Software, Gpu::SwiftShader] {
-                assert!(!launch_can_use_amd(gpu, adapter), "{adapter}");
+                assert!(!launch_can_use_card(gpu, adapter), "{adapter}");
             }
         }
 
         let decide = |choice, gpu, adapter, host| Decision::new(choice, gpu, adapter, host);
-        let decision = decide(Override::Auto, Gpu::Auto, "", Some(rx580())).unwrap();
+        let decision = decide(Override::Auto, Gpu::Auto, "", Some(measured_pc())).unwrap();
         assert_eq!(decision.memory, Memory::FullSize);
-        assert_eq!(decision.host(), &rx580());
-        let stock = decide(Override::Stock, Gpu::Host, "", Some(rx580())).unwrap();
+        assert_eq!(decision.host(), &measured_pc());
+        let stock = decide(Override::Stock, Gpu::Host, "", Some(measured_pc())).unwrap();
         assert_eq!(stock.memory, Memory::Stock);
-        let radeon = "AMD Radeon RX 580 Series (RADV POLARIS10)";
-        let forced = decide(Override::AllTypes, Gpu::Host, radeon, Some(rx580())).unwrap();
+        let this_vendor = "AMD Radeon RX 580 Series (RADV POLARIS10)";
+        let forced = decide(
+            Override::AllTypes,
+            Gpu::Host,
+            this_vendor,
+            Some(measured_pc()),
+        )
+        .unwrap();
         assert_eq!(forced.memory, Memory::AllTypes);
-        assert!(decide(Override::Off, Gpu::Auto, "", Some(rx580())).is_none());
-        assert!(decide(Override::Auto, Gpu::Software, "", Some(rx580())).is_none());
-        assert!(decide(Override::AllTypes, Gpu::SwiftShader, "", Some(rx580())).is_none());
-        let nvidia = "NVIDIA GeForce RTX 5070 Ti";
-        assert!(decide(Override::Auto, Gpu::Auto, nvidia, Some(rx580())).is_none());
-        assert!(decide(Override::FullSize, Gpu::Auto, nvidia, Some(rx580())).is_none());
-        // No AMD card, or not Linux.
+        assert!(decide(Override::Off, Gpu::Auto, "", Some(measured_pc())).is_none());
+        assert!(decide(Override::Auto, Gpu::Software, "", Some(measured_pc())).is_none());
+        assert!(
+            decide(
+                Override::AllTypes,
+                Gpu::SwiftShader,
+                "",
+                Some(measured_pc())
+            )
+            .is_none()
+        );
+        let other_vendor = "NVIDIA GeForce RTX 5070 Ti";
+        assert!(decide(Override::Auto, Gpu::Auto, other_vendor, Some(measured_pc())).is_none());
+        assert!(
+            decide(
+                Override::FullSize,
+                Gpu::Auto,
+                other_vendor,
+                Some(measured_pc())
+            )
+            .is_none()
+        );
+        // No such card, or not Linux.
         assert!(decide(Override::AllTypes, Gpu::Auto, "", None).is_none());
     }
 
     #[test]
-    fn amd_cards_are_read_from_sysfs() {
+    fn vendor_cards_are_read_from_sysfs() {
         let folder = tempfile::tempdir().unwrap();
         let drm = folder.path().join("drm");
         let release = folder.path().join("osrelease");
         // Nothing there, as on a system without the folder.
-        assert!(amd_cards(&drm).is_empty());
+        assert!(vendor_cards(&drm).is_empty());
         assert_eq!(Host::read(&drm, &release), None);
 
         fs::create_dir_all(&drm).unwrap();
@@ -1111,7 +1135,7 @@ mod tests {
         // The measured card, with one of its connectors beside it.
         sysfs_card(&drm, "card1", "0x1002", Some((268435456, 8589934592)));
         sysfs_card(&drm, "card1-DP-1", "0x1002", Some((1, 2)));
-        assert_eq!(amd_cards(&drm), [card(256, 8192)]);
+        assert_eq!(vendor_cards(&drm), [card(256, 8192)]);
         assert_eq!(
             Host::read(&drm, &release),
             Some(Host {
@@ -1120,14 +1144,14 @@ mod tests {
             })
         );
         fs::write(&release, "6.8.0-151-generic\n").unwrap();
-        assert_eq!(Host::read(&drm, &release), Some(rx580()));
+        assert_eq!(Host::read(&drm, &release), Some(measured_pc()));
 
-        // An integrated AMD card too: the one with the small window decides.
+        // An integrated card of that vendor too: the one with the small window decides.
         sysfs_card(&drm, "card2", "0X1002", Some((2048 * MB, 2048 * MB)));
-        assert_eq!(amd_cards(&drm), [card(256, 8192), card(2048, 2048)]);
+        assert_eq!(vendor_cards(&drm), [card(256, 8192), card(2048, 2048)]);
         assert_eq!(Host::read(&drm, &release).unwrap().card, card(256, 8192));
 
-        // Without the amdgpu memory files the card still counts.
+        // Without the driver's memory files the card still counts.
         let other = folder.path().join("other");
         sysfs_card(&other, "card0", "0x1002", None);
         fs::write(
@@ -1485,22 +1509,22 @@ mod tests {
         let preloaded = Some(Some(GUARD_PATH.to_owned()));
 
         // Full size: the measured PC. The emulator's options stay.
-        let full_size = Decision::new(Override::Auto, Gpu::Auto, "", Some(rx580())).unwrap();
+        let full_size = Decision::new(Override::Auto, Gpu::Auto, "", Some(measured_pc())).unwrap();
         let (command, applied) = apply(&full_size, true, Locale::EnUs);
         assert!(!applied.all_memory_types);
         assert_eq!(
             applied.note,
-            "AMD graphics on Linux: video memory protection prepared; with the host GPU, Android sees the whole 8192 MB instead of the 256 MB window."
+            "Graphics card on Linux: video memory protection prepared; with the host GPU, Android sees the whole 8192 MB instead of the 256 MB window."
         );
         assert_eq!(environment(&command, "LD_PRELOAD"), preloaded);
         assert_eq!(environment(&command, VISIBLE), Some(Some("all".into())));
         assert_eq!(
             apply(&full_size, true, Locale::PtBr).1.note,
-            "Placa de vídeo AMD no Linux: proteção da memória de vídeo preparada; com a GPU do computador, o Android vê os 8192 MB inteiros em vez da janela de 256 MB."
+            "Placa de vídeo no Linux: proteção da memória de vídeo preparada; com a GPU do computador, o Android vê os 8192 MB inteiros em vez da janela de 256 MB."
         );
         assert_eq!(
             apply(&full_size, true, Locale::EsEs).1.note,
-            "Gráfica AMD en Linux: protección de la memoria de vídeo preparada; con la GPU del equipo, Android ve los 8192 MB completos en lugar de la ventana de 256 MB."
+            "Tarjeta gráfica en Linux: protección de la memoria de vídeo preparada; con la GPU del equipo, Android ve los 8192 MB completos en lugar de la ventana de 256 MB."
         );
 
         // A newer kernel changes nothing: the same card gets the same mode and note.
@@ -1512,22 +1536,23 @@ mod tests {
         assert_eq!(environment(&command, VISIBLE), Some(Some("all".into())));
 
         // All types: only through the override. A stale variable never reaches the engine.
-        let all_types = Decision::new(Override::AllTypes, Gpu::Host, "", Some(rx580())).unwrap();
+        let all_types =
+            Decision::new(Override::AllTypes, Gpu::Host, "", Some(measured_pc())).unwrap();
         let (command, applied) = apply(&all_types, true, Locale::EnUs);
         assert!(applied.all_memory_types);
         assert_eq!(
             applied.note,
-            "AMD graphics on Linux: video memory protection prepared; all memory types released (RUSTEMUDROID_AMD_LINUX=all-types)."
+            "Graphics card on Linux: video memory protection prepared; all memory types released (RUSTEMUDROID_AMD_LINUX=all-types)."
         );
         assert_eq!(environment(&command, "LD_PRELOAD"), preloaded);
         assert_eq!(environment(&command, VISIBLE), Some(None));
         assert_eq!(
             apply(&all_types, true, Locale::PtBr).1.note,
-            "Placa de vídeo AMD no Linux: proteção da memória de vídeo preparada; todos os tipos de memória liberados (RUSTEMUDROID_AMD_LINUX=all-types)."
+            "Placa de vídeo no Linux: proteção da memória de vídeo preparada; todos os tipos de memória liberados (RUSTEMUDROID_AMD_LINUX=all-types)."
         );
         assert_eq!(
             apply(&all_types, true, Locale::EsEs).1.note,
-            "Gráfica AMD en Linux: protección de la memoria de vídeo preparada; todos los tipos de memoria liberados (RUSTEMUDROID_AMD_LINUX=all-types)."
+            "Tarjeta gráfica en Linux: protección de la memoria de vídeo preparada; todos los tipos de memoria liberados (RUSTEMUDROID_AMD_LINUX=all-types)."
         );
         // The same on a kernel expected to support it: the note claims nothing about the kernel.
         let new_kernel = host(256, 8192, kernel(6, 13));
@@ -1541,17 +1566,17 @@ mod tests {
         assert!(!applied.all_memory_types);
         assert_eq!(
             applied.note,
-            "AMD graphics on Linux: video memory protection prepared; emulator memory options unchanged."
+            "Graphics card on Linux: video memory protection prepared; emulator memory options unchanged."
         );
         assert_eq!(environment(&command, "LD_PRELOAD"), preloaded);
         assert_eq!(environment(&command, VISIBLE), Some(None));
         assert_eq!(
             apply(&stock, true, Locale::PtBr).1.note,
-            "Placa de vídeo AMD no Linux: proteção da memória de vídeo preparada; opções de memória do emulador inalteradas."
+            "Placa de vídeo no Linux: proteção da memória de vídeo preparada; opções de memória do emulador inalteradas."
         );
         assert_eq!(
             apply(&stock, true, Locale::EsEs).1.note,
-            "Gráfica AMD en Linux: protección de la memoria de vídeo preparada; opciones de memoria del emulador sin cambios."
+            "Tarjeta gráfica en Linux: protección de la memoria de vídeo preparada; opciones de memoria del emulador sin cambios."
         );
 
         // The override is named, and decides against the card.
@@ -1578,7 +1603,7 @@ mod tests {
                 "all memory types released (RUSTEMUDROID_AMD_LINUX=all-types).",
             ),
         ] {
-            let decision = Decision::new(choice, Gpu::Auto, "", Some(rx580())).unwrap();
+            let decision = Decision::new(choice, Gpu::Auto, "", Some(measured_pc())).unwrap();
             assert_eq!(decision.memory, memory);
             let (command, applied) = apply(&decision, true, Locale::EnUs);
             assert_eq!(applied.all_memory_types, all_types, "{choice:?}");
@@ -1600,7 +1625,7 @@ mod tests {
         let blind = Decision::new(Override::FullSize, Gpu::Auto, "", Some(unknown)).unwrap();
         assert_eq!(
             apply(&blind, true, Locale::EnUs).1.note,
-            "AMD graphics on Linux: video memory protection prepared; with the host GPU, Android sees the whole video memory instead of the processor-visible window (RUSTEMUDROID_AMD_LINUX=full-size)."
+            "Graphics card on Linux: video memory protection prepared; with the host GPU, Android sees the whole video memory instead of the processor-visible window (RUSTEMUDROID_AMD_LINUX=full-size)."
         );
         for (locale, start) in [
             (
@@ -1664,7 +1689,7 @@ mod tests {
             )
         };
         // Full size needs the library: without it the emulator's options are all there is.
-        let full_size = Decision::new(Override::Auto, Gpu::Auto, "", Some(rx580())).unwrap();
+        let full_size = Decision::new(Override::Auto, Gpu::Auto, "", Some(measured_pc())).unwrap();
         let mut command = Command::new("emulator");
         let applied = full_size.apply_with(&mut command, true, Err(failure()), None, Locale::EnUs);
         assert!(!applied.all_memory_types);
@@ -1672,7 +1697,7 @@ mod tests {
         assert_eq!(environment(&command, VISIBLE), Some(None));
         assert!(
             applied.note.starts_with(
-                "AMD graphics on Linux: could not prepare the video memory protection ("
+                "Graphics card on Linux: could not prepare the video memory protection ("
             ),
             "{}",
             applied.note
@@ -1705,13 +1730,14 @@ mod tests {
             assert_eq!(
                 applied.note,
                 format!(
-                    "AMD graphics on Linux: could not prepare the video memory protection {reason}; Android starts without it and games may close if the graphics driver loses the device; emulator memory options unchanged."
+                    "Graphics card on Linux: could not prepare the video memory protection {reason}; Android starts without it and games may close if the graphics driver loses the device; emulator memory options unchanged."
                 )
             );
         }
 
         // All types does not depend on the library.
-        let all_types = Decision::new(Override::AllTypes, Gpu::Host, "", Some(rx580())).unwrap();
+        let all_types =
+            Decision::new(Override::AllTypes, Gpu::Host, "", Some(measured_pc())).unwrap();
         let mut command = Command::new("emulator");
         let applied = all_types.apply_with(&mut command, true, Err(failure()), None, Locale::EnUs);
         assert!(applied.all_memory_types);
@@ -1751,14 +1777,14 @@ mod tests {
 
     #[test]
     fn advice_is_given_only_for_a_small_window_on_an_old_kernel() {
-        let host = rx580();
+        let host = measured_pc();
         assert_eq!(
             host.doctor_advice(Locale::EnUs).unwrap(),
-            "AMD graphics: the processor reaches only 256 MB of the card's 8192 MB (small memory window) and this Linux kernel (6.8) is older than 6.13. Some games can freeze Android when the processor virtualization (KVM) can not map graphics memory. Enabling “Above 4G Decoding” and “Resizable BAR” in the firmware (BIOS/UEFI) or using Linux 6.13 or newer should avoid it."
+            "Graphics card: the processor reaches only 256 MB of the card's 8192 MB (small memory window) and this Linux kernel (6.8) is older than 6.13. Some games can freeze Android when the processor virtualization (KVM) can not map graphics memory. Enabling “Above 4G Decoding” and “Resizable BAR” in the firmware (BIOS/UEFI) or using Linux 6.13 or newer should avoid it."
         );
         assert_eq!(
             host.kvm_mapping_advice(Locale::EnUs).unwrap(),
-            "This happens with AMD graphics on Linux kernels older than 6.13 when the card exposes a small memory window (here: 256 MB of 8192 MB, kernel 6.8). Enabling “Above 4G Decoding” and “Resizable BAR” in the firmware (BIOS/UEFI) or using Linux 6.13 or newer should avoid it."
+            "This happens with some graphics drivers on Linux kernels older than 6.13 when the card exposes a small memory window (here: 256 MB of 8192 MB, kernel 6.8). Enabling “Above 4G Decoding” and “Resizable BAR” in the firmware (BIOS/UEFI) or using Linux 6.13 or newer should avoid it."
         );
         for locale in LOCALES {
             for text in [
@@ -1779,15 +1805,15 @@ mod tests {
         }
         let new_kernel = Host {
             kernel: kernel(6, 13),
-            ..rx580()
+            ..measured_pc()
         };
         let full_window = Host {
             card: card(8192, 8192),
-            ..rx580()
+            ..measured_pc()
         };
         let unknown_kernel = Host {
             kernel: None,
-            ..rx580()
+            ..measured_pc()
         };
         assert_eq!(new_kernel.doctor_advice(Locale::EnUs), None);
         assert_eq!(new_kernel.kvm_mapping_advice(Locale::EnUs), None);

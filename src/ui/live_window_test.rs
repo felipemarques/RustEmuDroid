@@ -56,7 +56,6 @@ fn capture_localized_session_dialogs() {
         app: Launcher,
         dir: PathBuf,
         language: usize,
-        capture_bluestacks: bool,
         pending: bool,
         next: Instant,
     }
@@ -66,18 +65,10 @@ fn capture_localized_session_dialogs() {
                 if let egui::Event::Screenshot { image, .. } = event {
                     let dir = self.dir.join(self.app.config.locale.tag());
                     std::fs::create_dir_all(&dir).unwrap();
-                    if self.app.blue.is_open() {
-                        WindowTest::save(&dir, "bluestacks", image);
-                        self.app.blue = Default::default();
-                        self.advance_locale();
-                    } else if self.app.settings.is_some() {
+                    if self.app.settings.is_some() {
                         WindowTest::save(&dir, "settings", image);
                         self.app.settings = None;
-                        if self.capture_bluestacks {
-                            self.app.blue.open();
-                        } else {
-                            self.advance_locale();
-                        }
+                        self.advance_locale();
                     } else if self.app.help_tab == help::HelpTab::About {
                         WindowTest::save(&dir, "about", image);
                         self.app.help_tab = help::HelpTab::Shortcuts;
@@ -138,7 +129,6 @@ fn capture_localized_session_dialogs() {
                 app,
                 dir,
                 language: 0,
-                capture_bluestacks: crate::bluestacks::instances().is_ok(),
                 pending: false,
                 next: Instant::now() + Duration::from_millis(850),
             }))

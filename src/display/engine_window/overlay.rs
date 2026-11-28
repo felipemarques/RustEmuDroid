@@ -13,7 +13,7 @@
 //! nothing is drawn over the panel.
 
 use super::Fault;
-use crate::bluestacks::preview::PreviewRect;
+use crate::display::window_host::PreviewRect;
 use eframe::egui::{
     ColorImage, TextureId,
     epaint::{ClippedPrimitive, Primitive},
