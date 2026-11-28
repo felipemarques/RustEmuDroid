@@ -102,6 +102,9 @@ pub(crate) struct Shared {
     pub scheme: Option<Scheme>,
     pub safety_number: String,
     pub stats: ClientStats,
+    /// Sound packets played, and dropped to keep the delay down.
+    pub audio_played: u64,
+    pub audio_dropped: u64,
     /// Keyframes decoded, and when the last one was.
     pub keyframes: u64,
     pub last_keyframe: Option<Instant>,
@@ -126,6 +129,8 @@ impl Shared {
             scheme: None,
             safety_number: String::new(),
             stats: ClientStats::default(),
+            audio_played: 0,
+            audio_dropped: 0,
             keyframes: 0,
             last_keyframe: None,
             offset_us: None,
@@ -405,6 +410,9 @@ async fn run(
                         }
                         if let Some(player) = &mut player {
                             player.play(&data, contiguous);
+                            let mut shared = shared.lock().unwrap();
+                            shared.audio_played = player.played;
+                            shared.audio_dropped = player.dropped;
                         }
                     }
                     SessionEvent::Data(bytes) => {
@@ -534,7 +542,7 @@ fn print_stats(shared: &Shared) {
     println!(
         "remote_client fps={:.1} kbps={} p50_ms={:.1} p95_ms={:.1} gap_ms={} measured={} \
          grab_ms={grab:.1} encode_ms={encode:.1} transit_ms={transit:.1} display_ms={display:.1} \
-         rtt_ms={:.2} size={}x{} keyframes={}",
+         rtt_ms={:.2} size={}x{} keyframes={} audio_played={} audio_dropped={}",
         stats.fps,
         stats.bitrate_bps / 1000,
         stats.latency_p50_ms.unwrap_or(0.0),
@@ -545,6 +553,8 @@ fn print_stats(shared: &Shared) {
         stats.width,
         stats.height,
         shared.keyframes,
+        shared.audio_played,
+        shared.audio_dropped,
     );
 }
 

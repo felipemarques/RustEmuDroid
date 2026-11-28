@@ -293,7 +293,7 @@ impl Queue {
         samples.drain(..excess);
     }
 
-    #[cfg(test)]
+    /// Samples waiting (both channels counted).
     pub(crate) fn len(&self) -> usize {
         self.samples.lock().unwrap().len()
     }
