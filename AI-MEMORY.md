@@ -2,7 +2,13 @@
 
 ## Handoff
 
-Last updated 2026-11-28. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
+Last updated 2026-11-29. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
+
+### Handoff · 2026-11-29, engine picture shown without composition, v0.29.0
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| The engine's surface in the panel was composed by Windows on every frame on a PC with two graphics cards (v0.29.0) | Branch `perf/direct-flip` from `main` (`2687fa8`): the fix commit (new `src/engine_parking.rs`: a spot off every monitor that is clearly nearest to the client's monitor; `src/android.rs`: the engine starts there through `emulator-user.ini` (next to the primary monitor); `src/display/engine_window/keeper.rs`: keeps the main window there and reports it parked; `engine_window.rs`/`child.rs`: the surface is taken only once parked, sized there with a refresh, and sized again when the client's window changes monitor), a separate commit that makes the build without the `ui` feature compile again, and the delivering commit (0.29.0, [notes](docs/releases/v0.29.0.md), READMEs). Cause, reproduced with a small test program: a swap chain presents through the card of the monitor its window was nearest to when it was made, and keeps it after the window is reparented; the old spot (-25000, -25000) was nearest to the monitor of the other card. Measured on the test PC in one session, alternated with v0.27.3: maximised 374.5 → 517.3 FPS, 1600×900 403.4 → 527.0, engine presents composed 100% → independent flip on a plane of the card 97–99%. Live: minimise/restore, other monitor and back, engine rotation and back, copied-frames mode, control markers. Both monitors were off at the power plug during the measurements. | Confirm once with the monitors on; display scaling other than 100% untested; the README's latest benchmark section still shows the v0.27.3 duel (a new duel with v0.29.0 is planned). |
 
 ### Handoff · 2026-11-28, external player integration removed, v0.28.0
 
