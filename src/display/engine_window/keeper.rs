@@ -7,12 +7,13 @@
 //! asynchronous or bounded in time, except giving the surface back, which
 //! waits for the engine's thread on the watchdog thread only.
 
+use super::taskbar::Taskbar;
 use super::{
     child, creation_time, engine_process, on_desktop, render_surface, visible_windows, window_pid,
     window_rect,
 };
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet},
     ptr,
     sync::{
         Mutex,
@@ -43,6 +44,11 @@ pub(super) const PING_INTERVAL: Duration = Duration::from_millis(250);
 pub(super) const HUNG_AFTER: Duration = Duration::from_secs(3);
 /// How often the windows are looked at once the panel copies frames.
 const QUIET_INTERVAL: Duration = Duration::from_secs(1);
+/// The engine's main window first shows with a title bar and the default
+/// title, like a dialog: until the main window is known, a window with a
+/// title bar is kept with the helpers for this long before it counts as a
+/// dialog.
+const UNDECIDED_FOR: Duration = Duration::from_secs(1);
 /// `Keeper::parked` while the main window is not where it should wait.
 pub(super) const NOT_PARKED: isize = isize::MIN;
 
@@ -85,6 +91,17 @@ pub(super) fn classify(
         Role::Dialog
     } else {
         Role::Helper
+    }
+}
+
+/// A window that looks like a dialog before the main window is known is kept
+/// with the helpers (off the desktop, no button) for `UNDECIDED_FOR`: the
+/// main window itself looks like that for its first moments.
+pub(super) fn held_back(role: Role, main_known: bool, waited: Duration) -> Role {
+    if role == Role::Dialog && !main_known && waited < UNDECIDED_FOR {
+        Role::Helper
+    } else {
+        role
     }
 }
 
@@ -227,6 +244,12 @@ impl Keeper {
         // The windows asked to move lately: the engine's thread may take a while.
         let mut moved: Vec<(isize, Instant)> = Vec::new();
         let mut dialogs: HashSet<isize> = HashSet::new();
+        let taskbar = Taskbar::start();
+        // The windows kept off the taskbar, with their extended style and spot
+        // when their button was last dropped.
+        let mut off_taskbar: HashMap<isize, (isize, (i32, i32))> = HashMap::new();
+        // Windows with a title bar seen before the main window was known.
+        let mut undecided: HashMap<isize, Instant> = HashMap::new();
         let mut next_lookup = Instant::now();
         while !self.stop.load(Ordering::Acquire) {
             if engine.is_none() && Instant::now() >= next_lookup {
@@ -259,15 +282,24 @@ impl Keeper {
                     let surface = render_surface(window);
                     let owned = !unsafe { GetWindow(window, GW_OWNER) }.is_null();
                     let style = unsafe { GetWindowLongPtrW(window, GWL_STYLE) } as u32;
-                    let role = classify(
+                    let mut role = classify(
                         owned,
                         surface.is_some(),
                         window as isize == main_window,
                         &title(window),
                         style,
                     );
+                    if role == Role::Dialog && !dialogs.contains(&(window as isize)) {
+                        let since = *undecided
+                            .entry(window as isize)
+                            .or_insert_with(Instant::now);
+                        role = held_back(role, main_window != 0, since.elapsed());
+                    }
                     if role == Role::Dialog {
                         if dialogs.insert(window as isize) {
+                            if off_taskbar.remove(&(window as isize)).is_some() {
+                                taskbar.restore_button(window as isize);
+                            }
                             self.show_dialog(window);
                         }
                         continue;
@@ -305,8 +337,16 @@ impl Keeper {
                         }
                         hidden = window_rect(window).is_some_and(|rect| !on_desktop(rect));
                     }
+                    // Its button, if the shell gave it one when it showed, goes
+                    // now, and again whenever its styles or its spot change.
+                    let seen = (unsafe { GetWindowLongPtrW(window, GWL_EXSTYLE) }, spot);
+                    if off_taskbar.insert(window as isize, seen) != Some(seen) {
+                        taskbar.drop_button(window as isize);
+                    }
                 }
                 dialogs.retain(|window| windows.contains(window));
+                off_taskbar.retain(|window, _| windows.contains(window));
+                undecided.retain(|window, _| windows.contains(window));
                 // Copying frames: the engine's own picture is not wanted. A
                 // minimised window is not presented to; it comes back when
                 // the panel tries the engine's surface again.
@@ -427,7 +467,9 @@ impl Keeper {
         if style == wanted || self.answering(Duration::from_millis(500)) != Some(true) {
             return false;
         }
-        // The shell only drops the button of a window that is shown again.
+        // Hidden and shown again with the new styles. The shell keeps the
+        // button the window got when it first showed, whatever its styles
+        // become, so `taskbar` drops that button.
         unsafe {
             ShowWindowAsync(window, SW_HIDE);
             SetWindowLongPtrW(window, GWL_EXSTYLE, wanted);
@@ -487,6 +529,20 @@ mod tests {
             Role::Dialog
         );
         assert_eq!(classify(true, false, false, title, titled), Role::Dialog);
+    }
+
+    #[test]
+    fn a_window_like_a_dialog_waits_for_a_moment_until_the_main_window_is_known() {
+        let early = Duration::from_millis(200);
+        // The main window at its first show: untitled, with a title bar.
+        let first = classify(false, false, false, "Emulator", WS_CAPTION | WS_SYSMENU);
+        assert_eq!(first, Role::Dialog);
+        assert_eq!(held_back(first, false, early), Role::Helper);
+        // A real dialog is shown once the moment is over, or at once when
+        // the main window is known.
+        assert_eq!(held_back(first, false, UNDECIDED_FOR), Role::Dialog);
+        assert_eq!(held_back(first, true, early), Role::Dialog);
+        assert_eq!(held_back(Role::Main, false, early), Role::Main);
     }
 
     #[test]

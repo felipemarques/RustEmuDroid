@@ -26,6 +26,7 @@ mod host;
 mod keeper;
 mod liveness;
 mod overlay;
+mod taskbar;
 
 pub(crate) use liveness::SAMPLE;
 pub(crate) use overlay::{FontCopy, remember_texture};
