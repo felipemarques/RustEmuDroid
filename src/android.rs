@@ -1576,6 +1576,7 @@ pub fn boot(
             adb: sdk.adb.clone(),
             #[cfg(feature = "ui")]
             engine_window: engine_window.then(|| vm.0.id()),
+            #[cfg(feature = "ui")]
             audio_output: audio_output.clone(),
         });
     }
