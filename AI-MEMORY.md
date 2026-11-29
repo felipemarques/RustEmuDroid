@@ -4,6 +4,12 @@
 
 Last updated 2026-11-29. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
+### Handoff · 2026-11-29, engine window kept off the taskbar, v0.29.1
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| The engine's main window kept a taskbar button for the whole session when another program had the foreground at boot (v0.29.1) | Branch `fix/engine-taskbar-button` from `main` (`8f833ef`): the fix commit (new `src/display/engine_window/taskbar.rs`: drops the buttons of given windows through the shell's taskbar list, on its own thread, again after 0.25, 1 and 3 s, and gives a button back; `keeper.rs`: drops the button of the main window and its helpers when first seen and when their style or spot changes, and keeps a window with a title bar with the helpers for 1 s until the main window is known, so the untitled main window is no longer shown as a dialog and activated) and the delivering commit (0.29.1, [notes](docs/releases/v0.29.1.md), READMEs' current release). Cause, measured with a window and taskbar log (UI Automation) and reproduced with a small test program: the keeper took the untitled main window for a dialog and asked for the foreground; refused while another program has it, Windows flashes the window's button, and a flashing button survives the restyle and the hide and show. Same in v0.27.3. With the foreground held at boot: v0.27.3 and v0.29.0 kept the button until Android closed, v0.29.1 never showed it; uncomposed presentation and frame rate unchanged (timed-lap medians 523.7 v0.29.0, 519.6 v0.29.1, maximised). | The window still shows for a moment before it leaves the desktop (an engine change); Alt+Tab was judged from the window's styles, not by pressing it. |
+
 ### Handoff · 2026-11-29, engine picture shown without composition, v0.29.0
 
 | Work item | State | Where to continue |
