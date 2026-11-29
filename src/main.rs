@@ -7,6 +7,8 @@ mod cli_i18n;
 mod controls;
 #[cfg(feature = "ui")]
 mod display;
+#[cfg(windows)]
+mod engine_parking;
 mod locale;
 mod runtime_install;
 #[cfg(feature = "ui")]

@@ -864,8 +864,16 @@ fn engine_window_panel(value: Option<&str>, chosen: bool) -> bool {
 }
 
 /// Where the engine's own window starts when the client holds its render
-/// surface: far off the desktop, as `engine_window` keeps it.
-const ENGINE_WINDOW_AT: (i32, i32) = (-25_000, -25_000);
+/// surface: off the desktop, next to the primary monitor until the panel
+/// keeps it next to the client's window (see `engine_parking`).
+#[cfg(windows)]
+fn engine_window_at() -> (i32, i32) {
+    crate::engine_parking::spot(0).0
+}
+#[cfg(not(windows))]
+fn engine_window_at() -> (i32, i32) {
+    (-25_000, -25_000)
+}
 /// Its scale when it starts, so that it is small for the moment it is shown
 /// before it moves there.
 const ENGINE_WINDOW_SCALE: &str = "0.200000";
@@ -904,7 +912,7 @@ fn read_or_empty(path: &Path) -> io::Result<String> {
 /// the window leaves the desktop by itself right after it first shows. The
 /// other entries of the file are kept; the window entries it had are kept
 /// aside the first time and put back by `restore_engine_window`.
-fn prepare_engine_window(avd: &Path) -> io::Result<()> {
+fn prepare_engine_window(avd: &Path, at: (i32, i32)) -> io::Result<()> {
     let path = avd.join(USER_INI);
     let text = read_or_empty(&path)?;
     let backup = avd.join(USER_INI_BACKUP);
@@ -919,7 +927,7 @@ fn prepare_engine_window(avd: &Path) -> io::Result<()> {
             .collect();
         write_atomically(&backup, &(before.join("\n") + "\n"))?;
     }
-    write_atomically(&path, &engine_window_settings(&text))
+    write_atomically(&path, &engine_window_settings(&text, at))
 }
 
 /// Frames are copied: the engine's window entries go back to what they were
@@ -938,10 +946,10 @@ fn restore_engine_window(avd: &Path) -> io::Result<()> {
     fs::remove_file(backup)
 }
 
-fn engine_window_settings(text: &str) -> String {
+fn engine_window_settings(text: &str, at: (i32, i32)) -> String {
     let wanted = [
-        format!("window.x = {}", ENGINE_WINDOW_AT.0),
-        format!("window.y = {}", ENGINE_WINDOW_AT.1),
+        format!("window.x = {}", at.0),
+        format!("window.y = {}", at.1),
         format!("window.scale = {ENGINE_WINDOW_SCALE}"),
     ];
     with_window_entries(text, wanted.iter().map(String::as_str))
@@ -1434,7 +1442,7 @@ pub fn boot(
         let _ = restore_engine_window(&avd);
     }
     if engine_window {
-        match prepare_engine_window(&avd) {
+        match prepare_engine_window(&avd, engine_window_at()) {
             Ok(()) => {
                 command.arg("-fixed-scale");
             }
@@ -2576,23 +2584,24 @@ mod tests {
 
     #[test]
     fn the_engine_window_is_asked_to_open_off_the_desktop_and_small_and_put_back_later() {
+        const FAR: (i32, i32) = (-25_000, -25_000);
         let saved = "window.x = 100\nwindow.y = 100\nwindow.scale = -1.000000\nresizable.config.id = -1\nposture = 0\nuuid = 1795717770811\n";
         let wanted = "window.x = -25000\nwindow.y = -25000\nwindow.scale = 0.200000\nresizable.config.id = -1\nposture = 0\nuuid = 1795717770811\n";
-        assert_eq!(super::engine_window_settings(saved), wanted);
+        assert_eq!(super::engine_window_settings(saved, FAR), wanted);
         // Applied again, or to a file the engine has not written yet.
-        assert_eq!(super::engine_window_settings(wanted), wanted);
+        assert_eq!(super::engine_window_settings(wanted, FAR), wanted);
         assert_eq!(
-            super::engine_window_settings(""),
+            super::engine_window_settings("", FAR),
             "window.x = -25000\nwindow.y = -25000\nwindow.scale = 0.200000\n"
         );
         let dir = tempfile::tempdir().unwrap();
         let ini = dir.path().join("emulator-user.ini");
         std::fs::write(&ini, saved).unwrap();
-        super::prepare_engine_window(dir.path()).unwrap();
+        super::prepare_engine_window(dir.path(), FAR).unwrap();
         assert_eq!(std::fs::read_to_string(&ini).unwrap(), wanted);
         // The engine rewrites its file meanwhile; the first values are kept.
         std::fs::write(&ini, wanted.replace("uuid = 1795717770811", "uuid = 7")).unwrap();
-        super::prepare_engine_window(dir.path()).unwrap();
+        super::prepare_engine_window(dir.path(), FAR).unwrap();
         super::restore_engine_window(dir.path()).unwrap();
         assert_eq!(
             std::fs::read_to_string(&ini).unwrap(),
@@ -2607,7 +2616,7 @@ mod tests {
         );
         // A file without window entries gets none back.
         let empty = tempfile::tempdir().unwrap();
-        super::prepare_engine_window(empty.path()).unwrap();
+        super::prepare_engine_window(empty.path(), FAR).unwrap();
         super::restore_engine_window(empty.path()).unwrap();
         assert_eq!(
             std::fs::read_to_string(empty.path().join("emulator-user.ini")).unwrap(),

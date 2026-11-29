@@ -8,8 +8,8 @@
 //! waits for the engine's thread on the watchdog thread only.
 
 use super::{
-    OFF_DESKTOP, child, creation_time, engine_process, on_desktop, render_surface, visible_windows,
-    window_pid, window_rect,
+    child, creation_time, engine_process, on_desktop, render_surface, visible_windows, window_pid,
+    window_rect,
 };
 use std::{
     collections::HashSet,
@@ -43,6 +43,8 @@ pub(super) const PING_INTERVAL: Duration = Duration::from_millis(250);
 pub(super) const HUNG_AFTER: Duration = Duration::from_secs(3);
 /// How often the windows are looked at once the panel copies frames.
 const QUIET_INTERVAL: Duration = Duration::from_secs(1);
+/// `Keeper::parked` while the main window is not where it should wait.
+pub(super) const NOT_PARKED: isize = isize::MIN;
 
 /// The engine process and whether its window is out of the user's sight.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -116,6 +118,10 @@ pub(super) struct Keeper {
     pub(super) quiet: AtomicBool,
     /// Engine dialogs put in front of the client so far.
     pub(super) dialogs: AtomicU32,
+    /// The monitor the engine's main window waits next to (see
+    /// `engine_parking`; 0 when no monitor could be told apart), or
+    /// `NOT_PARKED` while it is not there.
+    pub(super) parked: AtomicIsize,
 }
 
 impl Keeper {
@@ -132,6 +138,7 @@ impl Keeper {
             hung: AtomicBool::new(false),
             quiet: AtomicBool::new(false),
             dialogs: AtomicU32::new(0),
+            parked: AtomicIsize::new(NOT_PARKED),
         }
     }
 
@@ -228,6 +235,8 @@ impl Keeper {
                     .and_then(|pid| creation_time(pid).map(|created| (pid, created)));
             }
             let quiet = self.quiet.load(Ordering::Acquire);
+            // Off the desktop, next to the monitor of the client's window.
+            let (spot, beside) = crate::engine_parking::spot(self.host.load(Ordering::Acquire));
             let mut hidden = false;
             if let Some((pid, created)) = engine {
                 if creation_time(pid) != Some(created) {
@@ -271,8 +280,8 @@ impl Keeper {
                             SetWindowPos(
                                 window,
                                 ptr::null_mut(),
-                                OFF_DESKTOP.0,
-                                OFF_DESKTOP.1,
+                                spot.0,
+                                spot.1,
                                 0,
                                 0,
                                 SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
@@ -289,6 +298,7 @@ impl Keeper {
                     if role == Role::Main {
                         main_window = window as isize;
                         inside = surface;
+                        self.park(window, spot, beside, &mut moved);
                         // An engine that puts its styles back keeps its button.
                         if restyled < 3 && self.keep_out_of_the_taskbar(window) {
                             restyled += 1;
@@ -330,6 +340,50 @@ impl Keeper {
             } else {
                 Duration::from_millis(5)
             });
+        }
+    }
+
+    /// Keeps the main window, once off the desktop, at `spot` next to the
+    /// monitor `beside`, and tells whether it is there.
+    fn park(
+        &self,
+        window: HWND,
+        spot: (i32, i32),
+        beside: isize,
+        moved: &mut Vec<(isize, Instant)>,
+    ) {
+        let at = window_rect(window).map(|rect| (rect.left, rect.top));
+        let away = window_rect(window).is_some_and(|rect| !on_desktop(rect))
+            && unsafe { IsIconic(window) } == 0;
+        if away && at != Some(spot) && !moved.iter().any(|(which, _)| *which == window as isize) {
+            // Asynchronous: the window belongs to the engine's thread.
+            unsafe {
+                SetWindowPos(
+                    window,
+                    ptr::null_mut(),
+                    spot.0,
+                    spot.1,
+                    0,
+                    0,
+                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS,
+                )
+            };
+            moved.push((window as isize, Instant::now()));
+        }
+        let parked = if away && at == Some(spot) {
+            beside
+        } else {
+            NOT_PARKED
+        };
+        if self.parked.swap(parked, Ordering::AcqRel) != parked
+            && std::env::var_os("RUSTEMUDROID_FRAME_STATS").is_some()
+        {
+            println!(
+                "engine_window parked={} at={},{}",
+                parked != NOT_PARKED,
+                spot.0,
+                spot.1
+            );
         }
     }
 

@@ -59,9 +59,6 @@ use windows_sys::Win32::{
     },
 };
 
-/// Where the engine's windows are kept: far outside any monitor arrangement
-/// and inside the 16-bit range of window coordinates.
-pub(crate) const OFF_DESKTOP: (i32, i32) = (-25_000, -25_000);
 /// The engine's render surface must show up within this time once the panel
 /// has a picture from the frame stream.
 const APPEAR_TIMEOUT: Duration = Duration::from_secs(30);
@@ -543,6 +540,9 @@ pub(crate) struct EngineWindow {
     reported: Option<PanelPath>,
     report_pending: Option<PanelPath>,
     trace: Option<(PreviewRect, (i32, i32))>,
+    /// The monitor the engine's window waited next to when it last sized
+    /// the held surface (its swap chain is made there, see `engine_parking`).
+    sized_beside: Option<isize>,
 }
 
 impl EngineWindow {
@@ -579,6 +579,7 @@ impl EngineWindow {
             reported: None,
             report_pending: None,
             trace: None,
+            sized_beside: None,
         }
     }
 
@@ -822,22 +823,28 @@ impl EngineWindow {
             Ok(surface) => surface,
             Err(fault) => return self.fail(fault, now),
         };
+        let parked = self.keeper.parked.load(Ordering::Acquire);
         if surface.is_none()
             && !holder.taking()
             && let Some(inside) = found.surface
             && answers
+            && parked != keeper::NOT_PARKED
         {
             // Placed first, so the surface lands where it is shown, and sized
-            // like the panel while it is still inside the engine's window.
+            // like the panel while it is still inside the engine's window,
+            // which waits next to the client's monitor by now: sized there
+            // even when it has that size already, so that its swap chain is
+            // made there.
             holder.place(slot);
             self.keeper
                 .ui_thread
                 .store(unsafe { GetCurrentThreadId() }, Ordering::Release);
             let wanted = (slot.right - slot.left, slot.bottom - slot.top);
-            if let Err(fault) = holder.adopt(inside, found.main, Some(wanted)) {
+            if let Err(fault) = holder.adopt(inside, found.main, Some(wanted), true) {
                 return self.fail(fault, now);
             }
             self.resize_asked = Some((wanted, 0));
+            self.sized_beside = Some(parked);
         }
         self.keeper
             .adopted
@@ -878,6 +885,9 @@ impl EngineWindow {
             self.geometry_wanted = true;
         }
         if let Err(fault) = self.match_size(slot, size, now) {
+            return self.fail(fault, now);
+        }
+        if let Err(fault) = self.follow_monitor(size, parked) {
             return self.fail(fault, now);
         }
         self.report(PanelPath::EngineChild);
@@ -975,8 +985,30 @@ impl EngineWindow {
                 );
             }
             holder.resize(size, refresh)?;
+            self.sized_beside = Some(self.keeper.parked.load(Ordering::Acquire));
         }
         Ok(())
+    }
+
+    /// The client's window went to another monitor (and the engine's window
+    /// with it, see `keeper`): the held surface, of `size`, is sized again
+    /// there so that the engine's swap chain presents through the card of
+    /// that monitor.
+    fn follow_monitor(&mut self, size: (i32, i32), parked: isize) -> Result<(), Fault> {
+        let Some(holder) = self.holder.as_mut() else {
+            return Ok(());
+        };
+        if parked == keeper::NOT_PARKED
+            || holder.taking()
+            || self.sized_beside.is_none_or(|beside| beside == parked)
+        {
+            return Ok(());
+        }
+        if std::env::var_os("RUSTEMUDROID_FRAME_STATS").is_some() {
+            println!("engine_child monitor_changed size={}x{}", size.0, size.1);
+        }
+        self.sized_beside = Some(parked);
+        holder.resize(size, true)
     }
 }
 
@@ -1058,11 +1090,12 @@ mod tests {
 
     #[test]
     fn a_window_counts_as_on_the_desktop_only_where_a_monitor_can_be() {
+        let (spot, _) = crate::engine_parking::spot(0);
         let far = RECT {
-            left: OFF_DESKTOP.0,
-            top: OFF_DESKTOP.1,
-            right: OFF_DESKTOP.0 + 1920,
-            bottom: OFF_DESKTOP.1 + 1080,
+            left: spot.0,
+            top: spot.1,
+            right: spot.0 + 1920,
+            bottom: spot.1 + 1080,
         };
         assert!(!on_desktop(far));
         let (left, top) = unsafe {
@@ -1149,6 +1182,8 @@ mod tests {
             surface: Some(engine.surface),
         };
         *panel.keeper.found.lock().unwrap() = Some(found);
+        // The keeper of a real session reports the engine's window parked.
+        panel.keeper.parked.store(0, Ordering::Release);
         let slot = PreviewRect::from_points([0., 0.], [320., 180.], 1.);
         let mut clock = Instant::now();
         for attempt in 0..=RETRIES {
@@ -1213,6 +1248,7 @@ mod tests {
             main: engine.main,
             surface: Some(engine.surface),
         });
+        panel.keeper.parked.store(0, Ordering::Release);
         let slot = PreviewRect::from_points([0., 0.], [320., 180.], 1.);
         let mut shown = Shown::Frames;
         child::tests::pump_until(

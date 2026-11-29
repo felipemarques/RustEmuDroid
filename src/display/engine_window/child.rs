@@ -222,13 +222,15 @@ impl Holder {
 
     /// Starts making the engine's render surface `surface`, found in the
     /// engine's window `main`, a child of this window, from a thread of its
-    /// own, once the engine sized it to `size` inside its own window; `held`
-    /// tells when it is.
+    /// own, once the engine sized it to `size` inside its own window (first
+    /// to another size when it has that one already and `refresh` is set);
+    /// `held` tells when it is.
     pub(super) fn adopt(
         &mut self,
         surface: isize,
         main: isize,
         size: Option<(i32, i32)>,
+        refresh: bool,
     ) -> Result<(), Fault> {
         let (surface_thread, main_thread) = unsafe {
             (
@@ -241,7 +243,7 @@ impl Holder {
         if surface_thread == 0 || surface_thread != main_thread {
             return Err(Fault::Lost(Lost::OtherThread));
         }
-        self.start(surface, main, size, false, false)
+        self.start(surface, main, size, false, refresh)
     }
 
     /// The thread that sizes the surface inside the engine's window (given
@@ -740,7 +742,9 @@ pub(super) mod tests {
         // returns at once and the surface arrives once it reads them again.
         engine.stall(Duration::from_millis(500));
         let started = Instant::now();
-        holder.adopt(engine.surface, engine.main, None).unwrap();
+        holder
+            .adopt(engine.surface, engine.main, None, false)
+            .unwrap();
         assert!(started.elapsed() < Duration::from_millis(100));
         assert!(holder.taking());
         pump_until(
@@ -783,7 +787,7 @@ pub(super) mod tests {
         };
         // Taken once the engine sized it inside its own window.
         holder
-            .adopt(engine.surface, engine.main, Some((320, 180)))
+            .adopt(engine.surface, engine.main, Some((320, 180)), false)
             .unwrap();
         held(&mut holder);
         assert_eq!(client_size(engine.surface), Some((320, 180)));
@@ -843,7 +847,9 @@ pub(super) mod tests {
         let host = window(WS_OVERLAPPEDWINDOW, ptr::null_mut());
         let engine = Engine::start();
         let mut holder = Holder::create(host).unwrap();
-        holder.adopt(engine.surface, engine.main, None).unwrap();
+        holder
+            .adopt(engine.surface, engine.main, None, false)
+            .unwrap();
         pump_until(
             || holder.held() == Ok(Some(engine.surface)),
             Duration::from_secs(5),
@@ -874,7 +880,7 @@ pub(super) mod tests {
         let other = window(WS_POPUP, ptr::null_mut());
         let mut holder = Holder::create(host).unwrap();
         assert_eq!(
-            holder.adopt(engine.surface, other as isize, None),
+            holder.adopt(engine.surface, other as isize, None, false),
             Err(Fault::Lost(Lost::OtherThread))
         );
         drop(holder);
