@@ -12,7 +12,6 @@ use crate::{
     },
     locale::Locale,
 };
-use prost::Message;
 use std::{
     path::PathBuf,
     sync::{
@@ -445,6 +444,7 @@ async fn receive(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use prost::Message;
 
     #[test]
     fn asks_the_engine_for_48_khz_stereo_s16() {
