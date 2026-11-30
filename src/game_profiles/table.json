@@ -21,6 +21,30 @@
       "launch_extras": { "unity": "-force-gles30" }
     },
     {
+      "package": "jp.konami.pesam",
+      "card": "any",
+      "why": "With Android's own OpenGL ES driver the game stops at start with 'only supports ES 3.1+' (its APK carries libUE4.so); through ANGLE it reached its 3D tutorial at 29.9 FPS (the game holds 30) (v0.32.0).",
+      "gles_driver": "angle"
+    },
+    {
+      "package": "com.proximabeta.mf.uamo",
+      "card": "any",
+      "why": "With Android's own OpenGL ES driver the game stops at start with 'only supports OpenGL ES 2' (its APK carries libUE4.so); through ANGLE it downloads its data and reaches its title and login screens (v0.32.0).",
+      "gles_driver": "angle"
+    },
+    {
+      "package": "com.miraclegames.farlight84",
+      "card": "any",
+      "why": "With Android's own OpenGL ES driver the game stops at start with 'only supports ES 3.1+' (its APK carries libUE4.so); through ANGLE it passes its terms and starts its data download (v0.32.0).",
+      "gles_driver": "angle"
+    },
+    {
+      "package": "com.netease.newspike",
+      "card": "any",
+      "why": "With Android's own OpenGL ES driver the ground of the training map is drawn black (walls, sky and objects are fine); through ANGLE it is drawn at about the same frame rate: 55.0 FPS native, 54.1 FPS through ANGLE (v0.32.0).",
+      "gles_driver": "angle"
+    },
+    {
       "package": "com.mobile.legends",
       "card": "any",
       "why": "The game holds 60 frames per second: 47.1 to 50.7 FPS at 60 Hz, 44.0 at 90 Hz, where it is shown at every second refresh. It draws in a second process, com.mobile.legends:UnityKillsMe (v0.32.0).",

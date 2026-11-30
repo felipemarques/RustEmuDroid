@@ -12,7 +12,11 @@
 //!
 //! - `gles_driver`: Android's per-app OpenGL ES driver (`angle` or `native`).
 //!   Set in Android while it starts, for every entry, so the choice is in
-//!   place before the game opens.
+//!   place before the game opens. A game whose profile does not choose the
+//!   driver gets ANGLE when its APK carries the library of an engine that
+//!   refuses Android's own driver (`android::angle_choices`), at boot or when
+//!   it first comes to the front. A choice the client added is taken back
+//!   once its game no longer has a reason for it.
 //! - `launch_extras`: string extras of the game's launch intent, for games
 //!   whose engine reads its command line from one. When the game was opened
 //!   without them, the client opens it again with them, once per process.
@@ -421,6 +425,9 @@ pub(crate) struct Catalog {
     pub(crate) problems: Vec<String>,
     /// The user's file, when there is one.
     pub(crate) overrides: Option<PathBuf>,
+    /// False when `RUSTEMUDROID_GAME_PROFILES=0`: no entry, and no game gets
+    /// a driver for its engine.
+    enabled: bool,
 }
 
 impl Catalog {
@@ -458,6 +465,7 @@ impl Catalog {
             off: off.into_iter().collect(),
             problems,
             overrides,
+            enabled: true,
         }
     }
 
@@ -466,8 +474,14 @@ impl Catalog {
         Self {
             entries,
             off: off.iter().map(|&package| package.to_owned()).collect(),
+            enabled: true,
             ..Self::default()
         }
+    }
+
+    /// Profiles apply (not switched off by `RUSTEMUDROID_GAME_PROFILES`).
+    pub(crate) fn enabled(&self) -> bool {
+        self.enabled
     }
 
     /// Every entry, the user's first, including the games switched off.
@@ -520,18 +534,42 @@ impl Catalog {
             .collect()
     }
 
+    /// Whether `package`, whose APK carries the library of an engine that
+    /// refuses Android's own OpenGL ES driver, gets ANGLE on `card`: unless
+    /// profiles are off, the game is switched off or its profile chooses the
+    /// driver itself (a user's entry with `native` keeps Android's own).
+    pub(crate) fn engine_rule_applies(&self, package: &str, card: CardClass) -> bool {
+        self.enabled
+            && !self.is_off(package)
+            && self
+                .resolve(package, card)
+                .is_none_or(|entry| entry.settings.gles_driver.is_none())
+    }
+
     /// The packages whose OpenGL ES driver Android is to set to ANGLE, and
     /// those whose ANGLE choice is to be taken back (switched off, or a
-    /// profile that asks for Android's own driver).
-    pub(crate) fn guest_drivers(&self, card: CardClass) -> (Vec<String>, Vec<String>) {
-        let mut angle = Vec::new();
+    /// profile that asks for Android's own driver). `engine_games`: the
+    /// installed games found with the engine's library.
+    pub(crate) fn guest_drivers(
+        &self,
+        card: CardClass,
+        engine_games: &BTreeSet<String>,
+    ) -> (Vec<String>, Vec<String>) {
+        let mut angle: Vec<String> = engine_games
+            .iter()
+            .filter(|package| valid_package(package) && self.engine_rule_applies(package, card))
+            .cloned()
+            .collect();
         let mut back = Vec::new();
         for package in self.packages() {
             let wanted = self
                 .resolve(package, card)
                 .and_then(|entry| entry.settings.gles_driver);
             match wanted {
-                Some(GlesDriver::Angle) => angle.push(package.to_owned()),
+                Some(GlesDriver::Angle) if !angle.iter().any(|known| known == package) => {
+                    angle.push(package.to_owned());
+                }
+                Some(GlesDriver::Angle) => {}
                 Some(GlesDriver::Native) => back.push(package.to_owned()),
                 None if self.is_off(package) => back.push(package.to_owned()),
                 None => {}
@@ -849,7 +887,7 @@ mod tests {
             CardClass::Integrated,
             CardClass::Dedicated,
         ] {
-            let (angle, back) = catalog.guest_drivers(card);
+            let (angle, back) = catalog.guest_drivers(card, &BTreeSet::new());
             assert!(angle.contains(&"com.tencent.ig".to_owned()));
             assert!(back.is_empty());
             assert_eq!(
@@ -931,7 +969,7 @@ mod tests {
                 .entry_for("com.tencent.ig", CardClass::Dedicated)
                 .is_some()
         );
-        let (angle, back) = catalog.guest_drivers(CardClass::Dedicated);
+        let (angle, back) = catalog.guest_drivers(CardClass::Dedicated, &BTreeSet::new());
         assert!(!angle.contains(&"com.tencent.ig".to_owned()));
         assert_eq!(back, ["com.tencent.ig"]);
     }
@@ -1100,6 +1138,80 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             .is_empty()
         );
         assert_eq!(missing.describe(Locale::EnUs).len(), 2);
+    }
+
+    #[test]
+    fn games_refusing_androids_own_driver_and_with_black_ground_draw_through_angle() {
+        let catalog = Catalog::from_entries(built_in(), &[]);
+        for package in [
+            "jp.konami.pesam",
+            "com.proximabeta.mf.uamo",
+            "com.miraclegames.farlight84",
+            "com.netease.newspike",
+        ] {
+            for card in [
+                CardClass::Unknown,
+                CardClass::Integrated,
+                CardClass::Dedicated,
+            ] {
+                let entry = catalog.resolve(package, card).unwrap();
+                assert_eq!(entry.settings.gles_driver, Some(GlesDriver::Angle));
+                assert_eq!(entry.settings.refresh_rate, None, "{package}");
+                let (angle, _) = catalog.guest_drivers(card, &BTreeSet::new());
+                assert!(angle.contains(&package.to_owned()));
+            }
+        }
+    }
+
+    #[test]
+    fn the_engines_games_get_angle_unless_a_profile_or_the_user_decides() {
+        let native = Settings {
+            gles_driver: Some(GlesDriver::Native),
+            ..Settings::default()
+        };
+        let memory = Settings {
+            shared_vulkan_memory: true,
+            ..Settings::default()
+        };
+        let mut entries = vec![
+            entry("org.example.mine", CardCondition::Any, Origin::User, native),
+            entry(
+                "org.example.big",
+                CardCondition::Any,
+                Origin::BuiltIn,
+                memory,
+            ),
+        ];
+        entries.extend(built_in());
+        let found: BTreeSet<String> = [
+            "org.example.engine",
+            "org.example.mine",
+            "org.example.big",
+            "org.example.off",
+            "com.tencent.ig",
+        ]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+        let catalog = Catalog::from_entries(entries.clone(), &["org.example.off"]);
+        let card = CardClass::Dedicated;
+        let (angle, back) = catalog.guest_drivers(card, &found);
+        // No profile, or a profile that does not choose the driver: ANGLE.
+        assert!(angle.contains(&"org.example.engine".to_owned()));
+        assert!(angle.contains(&"org.example.big".to_owned()));
+        // The user's own choice wins; a game switched off gets nothing.
+        assert!(!angle.contains(&"org.example.mine".to_owned()));
+        assert!(back.contains(&"org.example.mine".to_owned()));
+        assert!(!angle.contains(&"org.example.off".to_owned()));
+        assert!(!catalog.engine_rule_applies("org.example.off", card));
+        // Once each.
+        assert_eq!(angle.iter().filter(|p| *p == "com.tencent.ig").count(), 1);
+        // RUSTEMUDROID_GAME_PROFILES=0: an empty catalog, no rule.
+        let off = Catalog::default();
+        assert!(!off.enabled());
+        assert!(!off.engine_rule_applies("org.example.engine", card));
+        assert_eq!(off.guest_drivers(card, &found), (vec![], vec![]));
+        assert!(catalog.enabled());
     }
 
     #[test]

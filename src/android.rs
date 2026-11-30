@@ -1,3 +1,4 @@
+pub(crate) mod angle_choices;
 mod cached_runtime;
 mod engine_faults;
 mod engine_folder;
@@ -912,6 +913,8 @@ pub struct SessionFacts {
     pub boot: BootNeeds,
     /// The layer can report another graphics card in this session.
     pub identity_ready: bool,
+    /// Android's per-app OpenGL ES driver can be set in this session.
+    pub angle_ready: bool,
 }
 
 pub enum BootEvent {
@@ -1172,17 +1175,6 @@ fn feature_args(
     } else {
         vec!["-feature".into(), features.join(",")]
     }
-}
-
-/// The guest script that sets ANGLE for `angle` and takes it back for `back`
-/// (package names, checked by `game_profiles`).
-fn guest_driver_script(angle: &[String], back: &[String]) -> String {
-    format!(
-        "add='{}'\nremove='{}'\n{}",
-        angle.join(" "),
-        back.join(" "),
-        include_str!("../android/guest-angle.sh")
-    )
 }
 
 fn should_configure_guest_angle(boot_log: &Path, linux: bool) -> bool {
@@ -1884,7 +1876,7 @@ pub fn boot(
                 ["shell", "getprop", "ro.build.version.release"],
             )
             .unwrap_or_else(|| "?".into());
-            if version.trim() == "17"
+            let angle_ready = version.trim() == "17"
                 && matches!(gpu, Gpu::Auto | Gpu::Host)
                 && fs::read_to_string(system_dir.join("source.properties"))
                     .ok()
@@ -1892,19 +1884,38 @@ pub fn boot(
                         property(&meta, "SystemImage.TagId") == Some("google_apis_playstore")
                             && property(&meta, "SystemImage.Abi") == Some("x86_64")
                     })
-                && should_configure_guest_angle(&log_path, cfg!(target_os = "linux"))
-            {
+                && should_configure_guest_angle(&log_path, cfg!(target_os = "linux"));
+            if angle_ready {
                 // Game profiles: Android's per-app OpenGL ES driver for each
                 // game, set before any of them opens. Among them, a large
-                // online shooter whose frames ended in the guest's own driver.
-                let (angle, back) = game_profiles.guest_drivers(card);
-                if !angle.is_empty() || !back.is_empty() {
-                    let script = guest_driver_script(&angle, &back);
-                    match adb_output(sdk, &serial, ["shell", script.as_str()])
-                        .as_deref()
-                        .map(str::trim)
-                    {
-                        Some("applied") => notify(BootEvent::Message(format!(
+                // online shooter whose frames ended in the guest's own driver,
+                // and the games of an engine that refuses that driver, found
+                // by its library in their APKs.
+                let engine_games = if game_profiles.enabled() {
+                    angle_choices::scan(
+                        &mut |script| {
+                            bounded_adb_within(
+                                Command::new(&sdk.adb).args(["-s", &serial, "shell", script]),
+                                Duration::from_secs(30),
+                            )
+                        },
+                        &expected_avd,
+                        &[],
+                    )
+                    .unwrap_or_default()
+                } else {
+                    Default::default()
+                };
+                let (angle, back) = game_profiles.guest_drivers(card, &engine_games);
+                let outcome = angle_choices::apply(
+                    &mut |script| adb_output(sdk, &serial, ["shell", script]),
+                    &expected_avd,
+                    &angle,
+                    &back,
+                );
+                match outcome {
+                    Some(angle_choices::Outcome::Applied { removed, .. }) => {
+                        notify(BootEvent::Message(format!(
                             "{}: {}",
                             sdk.locale.pick(
                                 "Perfis de jogos: OpenGL ES pelo ANGLE sobre Vulkan para",
@@ -1916,18 +1927,29 @@ pub fn boot(
                             } else {
                                 angle.join(", ")
                             }
-                        ))),
-                        None => notify(BootEvent::Message(
-                            sdk.locale
-                                .pick(
-                                    "Perfis de jogos: não foi possível configurar o driver OpenGL ES dos jogos.",
-                                    "Game profiles: could not configure the games' OpenGL ES driver.",
-                                    "Perfiles de juegos: no se ha podido configurar el controlador OpenGL ES de los juegos.",
-                                )
-                                .into(),
-                        )),
-                        _ => {}
+                        )));
+                        if !removed.is_empty() {
+                            notify(BootEvent::Message(format!(
+                                "{}: {}",
+                                sdk.locale.pick(
+                                    "Perfis de jogos: driver OpenGL ES próprio do Android de volta para",
+                                    "Game profiles: Android's own OpenGL ES driver back for",
+                                    "Perfiles de juegos: controlador OpenGL ES propio de Android de nuevo para",
+                                ),
+                                removed.join(", ")
+                            )));
+                        }
                     }
+                    None => notify(BootEvent::Message(
+                        sdk.locale
+                            .pick(
+                                "Perfis de jogos: não foi possível configurar o driver OpenGL ES dos jogos.",
+                                "Game profiles: could not configure the games' OpenGL ES driver.",
+                                "Perfiles de juegos: no se ha podido configurar el controlador OpenGL ES de los juegos.",
+                            )
+                            .into(),
+                    )),
+                    _ => {}
                 }
             }
             if hardware.arm_lite && is_standalone_image(&system_dir) && version.trim() == "16" {
@@ -1987,6 +2009,7 @@ pub fn boot(
                     refresh_rate: vsync,
                 },
                 identity_ready,
+                angle_ready,
             }));
             notify(BootEvent::Ready(format!(
                 "{} {:.1}s ({serial}, Android {}, sys.boot_completed=1).",
@@ -2131,6 +2154,11 @@ fn adb_output(
 }
 
 pub(crate) fn bounded_adb(command: &mut Command) -> Option<String> {
+    bounded_adb_within(command, Duration::from_secs(4))
+}
+
+/// [`bounded_adb`] for a command that may take up to `timeout`.
+pub(crate) fn bounded_adb_within(command: &mut Command, timeout: Duration) -> Option<String> {
     use std::io::Read;
     #[cfg(windows)]
     {
@@ -2153,7 +2181,6 @@ pub(crate) fn bounded_adb(command: &mut Command) -> Option<String> {
         let read = stdout.take(1024 * 1024).read_to_string(&mut output);
         let _ = tx.send(read.ok().filter(|&size| size < 1024 * 1024).map(|_| output));
     });
-    let timeout = Duration::from_secs(4);
     let start = Instant::now();
     let output = rx.recv_timeout(timeout).ok()??;
     if !wait_for_exit(&mut child.0, timeout.saturating_sub(start.elapsed())).ok()? {

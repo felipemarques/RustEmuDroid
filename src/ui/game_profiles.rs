@@ -19,11 +19,17 @@
 //!   leaves the front and when its process ends, and set again when the game
 //!   comes back to the front; other apps opened meanwhile see the real card.
 //!
+//! - the first time an app whose profile does not choose the OpenGL ES driver
+//!   comes to the front, looks in its APK for the library of an engine that
+//!   refuses Android's own driver; when it is there and the app has no driver
+//!   choice yet, sets ANGLE for it and opens it again.
+//!
 //! All Android work runs on one worker thread; the event log on another.
-//! Nothing runs for a game without a profile.
+//! Apart from that one look per app, nothing runs for a game without a
+//! profile.
 
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     io::{BufRead, BufReader},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
@@ -36,7 +42,9 @@ use std::{
 };
 
 use crate::{
-    android::{GameFloor, GpuIdentitySwitch, SessionFacts, bounded_adb},
+    android::{
+        GameFloor, GpuIdentitySwitch, SessionFacts, angle_choices, bounded_adb, bounded_adb_within,
+    },
     game_profiles::{BootNeeds, CardClass, Catalog, GpuIdentity, Settings, launch_command},
     locale::Locale,
 };
@@ -61,6 +69,12 @@ enum Job {
         known: Option<u32>,
         stop_first: bool,
     },
+    /// Sets ANGLE for `package` and opens it again when its APK carries the
+    /// library of an engine that refuses Android's own driver.
+    Engine {
+        package: String,
+        extras: Vec<(String, String)>,
+    },
 }
 
 enum Reply {
@@ -83,6 +97,15 @@ impl Guest {
             return None;
         }
         bounded_adb(Command::new(&self.adb).args(["-s", &self.serial, "shell", command]))
+    }
+
+    /// [`Self::shell`] for a command that may take up to `timeout`.
+    fn shell_within(&self, command: &str, timeout: Duration) -> Option<String> {
+        self.shell("true")?;
+        bounded_adb_within(
+            Command::new(&self.adb).args(["-s", &self.serial, "shell", command]),
+            timeout,
+        )
     }
 
     fn pid(&self, package: &str) -> Option<u32> {
@@ -125,6 +148,8 @@ pub(super) struct GameRuntime {
     arming: Option<Arc<Mutex<Arming>>>,
     /// The app in front at the last observation, profiled or not.
     seen: Option<String>,
+    /// Apps whose APK was looked at for the engine's library in this run.
+    engine_checked: BTreeSet<String>,
     guest: Guest,
     lines: Vec<String>,
 }
@@ -179,6 +204,7 @@ impl GameRuntime {
             watch_replies: None,
             arming: None,
             seen: None,
+            engine_checked: BTreeSet::new(),
             guest,
             lines,
         }
@@ -312,6 +338,21 @@ impl GameRuntime {
                 && let Ok(mut arming) = arming.lock()
             {
                 arming.foreground(foreground, Instant::now());
+            }
+            if facts.angle_ready
+                && self.catalog.engine_rule_applies(foreground, facts.card)
+                && crate::game_profiles::valid_package(foreground)
+                && self.engine_checked.insert(foreground.to_owned())
+            {
+                let extras = self
+                    .catalog
+                    .resolve(foreground, facts.card)
+                    .map(|entry| entry.settings.launch_extras.clone())
+                    .unwrap_or_default();
+                let _ = self.jobs.send(Job::Engine {
+                    package: foreground.to_owned(),
+                    extras,
+                });
             }
         }
         let profiled = self
@@ -467,11 +508,63 @@ fn work(guest: &Guest, inbox: &Receiver<Job>, outbox: &Sender<Reply>, locale: Lo
                     )));
                 }
             }
+            Job::Engine { package, extras } => {
+                if let Some(note) = engine_driver(guest, &package, &extras, locale) {
+                    let _ = outbox.send(Reply::Note(note));
+                }
+            }
         }
     }
     if let Some(applied) = floor {
         applied.restore(&guest.adb, &guest.serial, &guest.avd);
     }
+}
+
+/// Sets ANGLE for `package` when its APK carries the engine's library and it
+/// has no driver choice yet, then opens it again: it started with Android's
+/// own driver. The line for the details, when something was done.
+fn engine_driver(
+    guest: &Guest,
+    package: &str,
+    extras: &[(String, String)],
+    locale: Locale,
+) -> Option<String> {
+    let found = angle_choices::scan(
+        &mut |script| guest.shell_within(script, Duration::from_secs(20)),
+        &guest.avd,
+        &[package.to_owned()],
+    )?;
+    if !found.contains(package) {
+        return None;
+    }
+    let outcome = angle_choices::add(&mut |script| guest.shell(script), &guest.avd, package)?;
+    let angle_choices::Outcome::Applied { added, .. } = outcome else {
+        return None;
+    };
+    if !added.iter().any(|added| added == package) {
+        return None;
+    }
+    if guest.pid(package).is_some() {
+        guest.shell(&format!("am force-stop {package}"))?;
+    }
+    let opened = relaunch(guest, package, extras, None, false).is_some();
+    Some(format!(
+        "{}: {package}{}",
+        locale.pick(
+            "Perfis de jogos: OpenGL ES pelo ANGLE sobre Vulkan para um jogo com o motor que recusa o driver próprio do Android",
+            "Game profiles: OpenGL ES through ANGLE over Vulkan for a game on the engine that refuses Android's own driver",
+            "Perfiles de juegos: OpenGL ES mediante ANGLE sobre Vulkan para un juego con el motor que rechaza el controlador propio de Android",
+        ),
+        if opened {
+            locale.pick(
+                " (aberto de novo)",
+                " (opened again)",
+                " (abierto de nuevo)",
+            )
+        } else {
+            ""
+        }
+    ))
 }
 
 /// The new process of `package`, or `None` when nothing was done.
@@ -842,6 +935,7 @@ mod tests {
             card_name: Some("card".into()),
             boot,
             identity_ready: false,
+            angle_ready: false,
         });
         runtime
     }
@@ -957,6 +1051,7 @@ mod tests {
         assert_eq!(offer.missing.refresh_rate, Some(90));
         assert_eq!(offer.boot.refresh_rate, Some(90));
     }
+
     #[test]
     fn a_game_that_holds_60_is_offered_60_hz_only_above_a_rate_60_divides() {
         let steady = Settings {

@@ -3,7 +3,9 @@
 # through ANGLE) and remove='...' (packages whose ANGLE choice is taken back),
 # package names separated by spaces (game profiles). ANGLE's package and
 # driver settings are parallel comma-separated lists managed by Android.
-# Prints "applied" after a change; nothing when nothing had to change.
+# Prints "applied" after a change, followed by "+package" for each choice it
+# added and "-package" for each one it took back; "unchanged" when nothing had
+# to change; nothing when the table was left to its owner or ANGLE is missing.
 pkgs_key=angle_gl_driver_selection_pkgs
 drivers_key=angle_gl_driver_selection_values
 pkgs=$(settings get global "$pkgs_key") || exit 1
@@ -25,12 +27,14 @@ fi
 new_pkgs=
 new_drivers=
 changed=
+added=
+removed=
 rest=$drivers,
 for pkg in $(printf %s "$pkgs" | tr ',' ' '); do
     driver=${rest%%,*}
     rest=${rest#*,}
     case " $remove " in
-        *" $pkg "*) [ "$driver" = angle ] && { changed=1; continue; } ;;
+        *" $pkg "*) [ "$driver" = angle ] && { changed=1; removed="$removed $pkg"; continue; } ;;
     esac
     new_pkgs=${new_pkgs:+$new_pkgs,}$pkg
     new_drivers=${new_drivers:+$new_drivers,}$driver
@@ -40,8 +44,15 @@ for pkg in $add; do
     new_pkgs=${new_pkgs:+$new_pkgs,}$pkg
     new_drivers=${new_drivers:+$new_drivers,}angle
     changed=1
+    added="$added $pkg"
 done
-[ -n "$changed" ] || exit 0
+[ -n "$changed" ] || { echo unchanged; exit 0; }
+
+report() {
+    echo applied
+    for pkg in $added; do echo "+$pkg"; done
+    for pkg in $removed; do echo "-$pkg"; done
+}
 
 # Write the drivers first: while the two lists differ in length Android
 # ignores them, so a package never picks up another app's selection.
@@ -50,7 +61,7 @@ done
 if [ -z "$new_pkgs" ]; then
     settings delete global "$drivers_key" >/dev/null &&
         settings delete global "$pkgs_key" >/dev/null || exit 1
-    echo applied
+    report
     exit 0
 fi
 settings put global "$drivers_key" "$new_drivers" || exit 1
@@ -58,7 +69,7 @@ settings put global "$drivers_key" "$new_drivers" || exit 1
 if [ "$(settings get global "$pkgs_key")" = "$old_pkgs" ] &&
    settings put global "$pkgs_key" "$new_pkgs" &&
    [ "$(settings get global "$pkgs_key")" = "$new_pkgs" ]; then
-    echo applied
+    report
 elif [ "$(settings get global "$drivers_key")" = "$new_drivers" ]; then
     if [ "$old_drivers" = null ]; then
         settings delete global "$drivers_key" >/dev/null
