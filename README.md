@@ -11,7 +11,7 @@ RustEmuDroid runs Android games and apps in one desktop window on x86-64 Windows
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v0.29.1, the files are `RustEmuDroid-v0.29.1-windows-x86_64.zip` and `RustEmuDroid-v0.29.1-linux-x86_64.tar.gz`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v0.30.0, the files are `RustEmuDroid-v0.30.0-windows-x86_64.zip` and `RustEmuDroid-v0.30.0-linux-x86_64.tar.gz`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -104,6 +104,19 @@ Settings shows a switch only for the options the engine lists. After startup, **
 In the same group, **Windows best performance power mode while Android runs** turns on the Windows Best performance power mode while Android is open and restores the previous mode when it closes. It works with any engine, is off by default and is not used on battery power. [Latest measurement with this engine](#latest-benchmark) · [Earlier series and limits](docs/performance-history.md#performance-engine-in-uncapped-mailbox)
 
 ![Settings with profile selection, language, rendering mode, Vulkan adapter and the Android picture in the panel](docs/screenshots/en-us/settings.png)
+
+## Game profiles
+
+From v0.30.0 the client applies settings by itself to some games, by their Android package name: a built-in table that ships with the client, and your own entries in `game-profiles.json` next to `launcher.json` (they come first). An entry can be limited to integrated or dedicated graphics; the client reads which card the engine chose for Android from the engine's log. **Settings → Game profiles** shows the card, the profile in use while its game is in front, and a switch per game to keep the defaults.
+
+| Setting | When it applies |
+|---|---|
+| OpenGL ES driver (`gles_driver`: `angle` or `native`) | Set in Android while it starts, for every game in the table. |
+| Launch options (`launch_extras`) | A game opened without them is opened again with them, once per game process. |
+| Shared Vulkan memory, Vulkan compatibility layer options (`vulkan_layer`), refresh rate (`refresh_rate`) | Fixed when Android starts. The first time the game is in front without them, the client asks once whether to restart Android with the game's settings and opens the game again; it never restarts by itself. The refresh floor applies only while the game is in front, at most at the monitor's rate. |
+| Graphics card name (`gpu_identity`) | Off unless an entry asks for it. On Windows, Vulkan reports that name, and optionally vendor and device IDs, from the start of the game's process while it is in front; other apps opened meanwhile see the real card. |
+
+The built-in table holds three cases measured on the test PC: a game that needs ANGLE on every card (since v0.2.1), and two games on an integrated card, one with shared Vulkan memory (stuck on its loading screen before, 44.1 FPS after) and one started on OpenGL ES 3.0 through ANGLE (ended in Android's Vulkan driver before, 29.9 FPS after; the game holds 30). `RUSTEMUDROID_GAME_PROFILES=0` turns profiles off. When an app ships only 32-bit code, installing it now says so: the Android image runs 64-bit apps only. [Release notes](docs/releases/v0.30.0.md)
 
 ## Use the desktop controls
 

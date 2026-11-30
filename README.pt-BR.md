@@ -11,7 +11,7 @@ O RustEmuDroid executa jogos e aplicativos Android em uma única janela no Windo
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v0.29.1, os arquivos são `RustEmuDroid-v0.29.1-windows-x86_64.zip` e `RustEmuDroid-v0.29.1-linux-x86_64.tar.gz`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v0.30.0, os arquivos são `RustEmuDroid-v0.30.0-windows-x86_64.zip` e `RustEmuDroid-v0.30.0-linux-x86_64.tar.gz`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -104,6 +104,19 @@ As Configurações mostram uma opção apenas para os ajustes que o motor lista.
 No mesmo grupo, **Modo de energia de melhor desempenho do Windows enquanto o Android estiver aberto** ativa o modo de energia Melhor desempenho do Windows enquanto o Android está aberto e restaura o anterior ao fechar. Funciona com qualquer motor, vem desligado e não é usado na bateria. [Medição mais recente com este motor](#benchmark-mais-recente) · [Séries anteriores e limites](docs/performance-history.pt-BR.md#motor-de-desempenho-em-mailbox-sem-limite)
 
 ![Configurações do perfil, do idioma, da renderização, da placa Vulkan e da imagem do Android no painel](docs/screenshots/pt-br/settings.png)
+
+## Perfis de jogos
+
+A partir da v0.30.0 o cliente aplica sozinho ajustes a alguns jogos, pelo nome do pacote Android: uma tabela embutida que vem com o cliente e as suas próprias entradas em `game-profiles.json`, ao lado do `launcher.json` (elas vêm primeiro). Uma entrada pode valer só para gráficos integrados ou para placa dedicada; o cliente lê no log do motor qual placa ele escolheu para o Android. **Configurações → Perfis de jogos** mostra a placa, o perfil em uso enquanto o jogo está em primeiro plano e uma chave por jogo para manter os padrões.
+
+| Ajuste | Quando vale |
+|---|---|
+| Driver OpenGL ES (`gles_driver`: `angle` ou `native`) | Definido no Android enquanto ele inicia, para todos os jogos da tabela. |
+| Opções de início (`launch_extras`) | Um jogo aberto sem elas é aberto de novo com elas, uma vez por processo do jogo. |
+| Memória Vulkan compartilhada, opções da camada de compatibilidade Vulkan (`vulkan_layer`), taxa de atualização (`refresh_rate`) | Fixados quando o Android inicia. Na primeira vez que o jogo está em primeiro plano sem eles, o cliente pergunta uma vez se reinicia o Android com os ajustes do jogo e abre o jogo de novo; nunca reinicia sozinho. A taxa mínima vale só com o jogo em primeiro plano, no máximo a do monitor. |
+| Nome da placa de vídeo (`gpu_identity`) | Desligado, a não ser que uma entrada peça. No Windows, o Vulkan informa esse nome, e opcionalmente os IDs de fabricante e dispositivo, desde o início do processo do jogo, enquanto ele está em primeiro plano; outros apps abertos nesse meio-tempo veem a placa real. |
+
+A tabela embutida tem três casos medidos no PC de testes: um jogo que precisa do ANGLE em qualquer placa (desde a v0.2.1) e dois jogos em placa integrada, um com memória Vulkan compartilhada (antes parado na tela de carregamento, depois 44,1 FPS) e um iniciado em OpenGL ES 3.0 pelo ANGLE (antes fechava no driver Vulkan do Android, depois 29,9 FPS; o jogo limita a 30). `RUSTEMUDROID_GAME_PROFILES=0` desliga os perfis. Quando um app só tem código de 32 bits, a instalação agora diz isso: a imagem Android roda apenas apps de 64 bits. [Notas da versão](docs/releases/v0.30.0.md)
 
 ## Usar os controles
 
