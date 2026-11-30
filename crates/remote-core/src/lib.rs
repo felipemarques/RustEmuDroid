@@ -5,6 +5,7 @@
 pub mod clock;
 pub mod codec;
 pub mod identity;
+pub mod jitter;
 pub mod pairing;
 pub mod proto;
 pub mod rate;
