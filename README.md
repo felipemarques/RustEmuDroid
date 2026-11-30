@@ -43,7 +43,7 @@ Setup works without a preinstalled Android SDK, Android Studio, Java or `sdkmana
 
 From a terminal, run the executable with `runtime-setup --image original` or `runtime-setup --image google-play` to review the terms and size. After review, repeat with `--accept-license` to download. Use `--licenses-from <licenses-directory>` to reuse an existing acceptance of the exact terms. For a custom installation directory, add `--destination <folder>` to the setup command, then launch with `--sdk <folder> ui`. RustEmuDroid recognizes its installed emulator and ADB there.
 
-**Windows with a compatible emulator already installed.** With that emulator in its default location, run `.\rustemudroid.exe ui` to boot the Original profile. For a custom installation, set `RUSTEMUDROID_KEMU_ROOT` to its directory. This path uses the emulator's bundled ADB, Android image and engine with the Host or Auto GPU setting.
+**Windows with a compatible emulator already installed.** RustEmuDroid uses that emulator only when you choose it: set `RUSTEMUDROID_KEMU_ROOT` to its directory, pass the directory with `--sdk`, or create the profile from its image with `init --system-dir`. It is never picked by itself, even in its default location; when no runtime is found, the error names the installation it saw. This path uses the emulator's bundled ADB, Android image and engine with the Host or Auto GPU setting, and the launcher output names that engine at every start.
 
 **Portable runtime on Windows or Linux.** Place the complete platform-specific `emulator/` and `platform-tools/` packages and your `system-images/` tree in a folder named `runtime/` beside the RustEmuDroid executable. Start `ui` from the extracted release directory. The launcher can discover this layout even with Android Studio and the SDK environment variables absent. Keep the Android image and libraries intact. A separate SDK installation can still be selected with `--sdk`.
 
@@ -65,7 +65,7 @@ Open the gear in the title bar. Each profile has its own writable disk, installe
 
 | Configuration | Runtime and first use |
 |---|---|
-| Original with a compatible emulator | On Windows, a compatible emulator already installed can supply its Android 16 / API 36 image and matching engine with Host or Auto GPU. The tested setup uses ANGLE/Vulkan. Set `RUSTEMUDROID_KEMU_ROOT` for nonstandard installations. |
+| Original with a compatible emulator | On Windows, a compatible emulator already installed can supply its Android 16 / API 36 image and matching engine with Host or Auto GPU, once you choose it with `RUSTEMUDROID_KEMU_ROOT`, `--sdk` or `init --system-dir`. The tested setup uses ANGLE/Vulkan. |
 | Original with the SDK or portable runtime | On first use, the image search checks Google Play API 37.0, Google APIs 36, Google APIs 35, then the newest installed x86-64 AOSP `default` image. Use `init --image` to select a specific package. |
 | Android 17 with Google Play | Install the API 37.0 Google Play image, select **Android 17** in Settings and save. This SDK image includes the Play Store and Google Play services. The card indicates when the image is missing. |
 

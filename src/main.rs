@@ -10,6 +10,7 @@ mod display;
 #[cfg(windows)]
 mod engine_parking;
 mod game_profiles;
+mod launcher_prefs;
 mod locale;
 mod runtime_install;
 #[cfg(feature = "ui")]
@@ -200,11 +201,26 @@ fn run(cli: Cli) -> Result<()> {
     }
     let state = cli.state_dir.unwrap_or_else(default_state_dir);
     let state = absolute(state)?;
+    // In the language asked for, else the one saved in the broken file.
+    let prefs = launcher_prefs::check(&state.join(launcher_prefs::FILE)).map_err(|error| {
+        let language = cli
+            .lang
+            .or_else(|| error.saved_locale())
+            .unwrap_or_default();
+        (error, language)
+    });
     #[cfg(feature = "ui")]
     if let Action::Ui { gpu, .. } = &cli.command {
+        // The window explains a broken preferences file and waits for the user.
+        if let Err((error, language)) = &prefs {
+            eprintln!("RustEmuDroid: {}", error.message(*language));
+        }
         return ui::run(cli.sdk, state, ui::Startup::Android, *gpu, cli.lang);
     }
 
+    // Refused before anything starts: the desktop client would not use this
+    // data directory either until the user decides about the file.
+    prefs.map_err(|(error, language)| error.cli_message(language))?;
     let sdk = Sdk::find_localized(cli.sdk, language)?;
     let profile = Profile::localized(state, language);
 
@@ -332,6 +348,30 @@ mod tests {
                 .chain(arguments),
         )
         .unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    #[test]
+    fn a_broken_preferences_file_stops_the_command_before_anything_starts() {
+        let dir = tempfile::tempdir().unwrap();
+        let prefs = dir.path().join(launcher_prefs::FILE);
+        // A Windows path with single backslashes: not valid JSON.
+        const BROKEN: &str = r#"{"sdk": "C:\Users\me"}"#;
+        std::fs::write(&prefs, BROKEN).unwrap();
+        let state = dir.path().to_str().unwrap();
+        for command in [&["doctor"][..], &["boot", "--headless", "--check"]] {
+            let cli = Cli::try_parse_from(
+                ["rustemudroid", "--lang", "en-us", "--state-dir", state]
+                    .iter()
+                    .chain(command),
+            )
+            .unwrap();
+            let error = run(cli).unwrap_err().to_string();
+            assert!(error.contains("launcher.json"), "{error}");
+            assert!(error.contains("Line 1, column 13"), "{error}");
+            assert!(error.contains("Nothing was started"), "{error}");
+        }
+        // The file is left as it was.
+        assert_eq!(std::fs::read_to_string(&prefs).unwrap(), BROKEN);
     }
 
     #[test]

@@ -260,38 +260,66 @@ impl LaunchConfig {
             .map(|engine| &mut engine.options)
     }
 
+    /// The saved preferences, or the defaults when there is no file yet. A
+    /// file that exists but cannot be read is an error, never the defaults.
+    pub fn read(
+        sdk: Option<PathBuf>,
+        state: PathBuf,
+        gpu: Option<Gpu>,
+        file: &Path,
+    ) -> Result<Self, crate::launcher_prefs::Unreadable> {
+        let saved = crate::launcher_prefs::read(file)?
+            .map(|bytes| {
+                serde_json::from_slice::<Self>(&bytes)
+                    .map_err(|error| crate::launcher_prefs::Unreadable::json(file, &error))
+            })
+            .transpose()?;
+        Ok(saved
+            .unwrap_or_else(|| Self::defaults(state))
+            .with_overrides(sdk, gpu))
+    }
+
+    /// Tests: the saved preferences of a file known to be readable.
+    #[cfg(test)]
     pub fn load(sdk: Option<PathBuf>, state: PathBuf, gpu: Option<Gpu>, file: &Path) -> Self {
-        let mut config = fs::File::open(file)
-            .ok()
-            .and_then(|f| serde_json::from_reader(f).ok())
-            .unwrap_or_else(|| Self {
-                sdk: String::new(),
-                image: String::new(),
-                state: state.display().to_string(),
-                gpu: if cfg!(windows) { Gpu::Host } else { Gpu::Auto },
-                hardware: Hardware::default(),
-                uma_vulkan_by_profile: BTreeMap::new(),
-                vulkan_cache_runtime_by_profile: BTreeMap::new(),
-                performance_engine_by_profile: BTreeMap::new(),
-                performance_power_by_profile: BTreeMap::new(),
-                guest_drivers_by_profile: BTreeMap::new(),
-                show_fps: true,
-                android_fps: false,
-                adaptive_video: false,
-                panel: PanelChoice::default(),
-                animate_mascot: true,
-                locale: Locale::default(),
-                game_profiles_off: BTreeSet::new(),
-            });
+        Self::read(sdk, state, gpu, file)
+            .unwrap_or_else(|error| panic!("{}", error.message(Locale::EnUs)))
+    }
+
+    /// The preferences of a data directory without `launcher.json`.
+    pub(super) fn defaults(state: PathBuf) -> Self {
+        Self {
+            sdk: String::new(),
+            image: String::new(),
+            state: state.display().to_string(),
+            gpu: if cfg!(windows) { Gpu::Host } else { Gpu::Auto },
+            hardware: Hardware::default(),
+            uma_vulkan_by_profile: BTreeMap::new(),
+            vulkan_cache_runtime_by_profile: BTreeMap::new(),
+            performance_engine_by_profile: BTreeMap::new(),
+            performance_power_by_profile: BTreeMap::new(),
+            guest_drivers_by_profile: BTreeMap::new(),
+            show_fps: true,
+            android_fps: false,
+            adaptive_video: false,
+            panel: PanelChoice::default(),
+            animate_mascot: true,
+            locale: Locale::default(),
+            game_profiles_off: BTreeSet::new(),
+        }
+    }
+
+    /// The SDK and GPU given on the command line win over the saved ones.
+    pub(super) fn with_overrides(mut self, sdk: Option<PathBuf>, gpu: Option<Gpu>) -> Self {
         if let Some(sdk) = sdk {
-            config.sdk = sdk.display().to_string();
+            self.sdk = sdk.display().to_string();
         } else {
-            config.migrate_default_sdk(crate::android::default_sdk_path().as_deref());
+            self.migrate_default_sdk(crate::android::default_sdk_path().as_deref());
         }
         if let Some(gpu) = gpu {
-            config.gpu = gpu;
+            self.gpu = gpu;
         }
-        config
+        self
     }
 
     fn migrate_default_sdk(&mut self, default: Option<&Path>) {

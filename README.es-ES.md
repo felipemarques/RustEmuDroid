@@ -45,7 +45,7 @@ El asistente funciona sin una instalación previa de Android SDK, Android Studio
 
 Desde el terminal, ejecuta el programa con `runtime-setup --image original` o `runtime-setup --image google-play` para consultar las condiciones y el tamaño. Tras leerlas, repite el comando con `--accept-license` para descargar. Si ya aceptaste exactamente las mismas condiciones, usa `--licenses-from <carpeta-de-licencias>`. Para instalar en otra carpeta, añade `--destination <carpeta>` al comando de instalación y abre el programa con `--sdk <carpeta> ui`. RustEmuDroid reconoce el emulador y el ADB instalados allí.
 
-**Windows con un emulador compatible ya instalado.** Con ese emulador en la ubicación predeterminada, ejecuta `.\rustemudroid.exe ui` para abrir el perfil Original. Para una instalación en otra carpeta, indica su ruta en `RUSTEMUDROID_KEMU_ROOT`. Este modo utiliza el ADB, la imagen y el motor de ese emulador con la GPU del equipo o la selección automática.
+**Windows con un emulador compatible ya instalado.** RustEmuDroid solo usa ese emulador cuando lo eliges: indica su carpeta en `RUSTEMUDROID_KEMU_ROOT`, pásala con `--sdk` o crea el perfil a partir de su imagen con `init --system-dir`. Nunca se elige por sí solo, ni siquiera en la ubicación predeterminada; si no se encuentra ningún entorno, el error muestra la instalación detectada. Este modo utiliza el ADB, la imagen y el motor de ese emulador con la GPU del equipo o la selección automática, y la salida del panel indica ese motor en cada inicio.
 
 **Entorno portátil en Windows o Linux.** Junto al ejecutable, crea una carpeta `runtime/`. Coloca en ella los paquetes completos `emulator/` y `platform-tools/` de tu sistema y el árbol `system-images/` con la imagen Android. Ejecuta `ui` desde la carpeta extraída. El cliente reconoce este entorno incluso sin Android Studio ni variables del SDK. Conserva las bibliotecas y todos los archivos de la imagen. Puedes seleccionar otra instalación mediante `--sdk`.
 
@@ -67,7 +67,7 @@ En la barra de título, abre el engranaje. Cada perfil tiene su propio disco de 
 
 | Perfil | Motor y primera ejecución |
 |---|---|
-| Original con un emulador compatible | En Windows, un emulador compatible ya instalado puede proporcionar su imagen Android 16 / API 36 y el motor correspondiente, con la GPU del equipo o la selección automática. La configuración probada utiliza ANGLE/Vulkan. Utiliza `RUSTEMUDROID_KEMU_ROOT` para otras ubicaciones. |
+| Original con un emulador compatible | En Windows, un emulador compatible ya instalado puede proporcionar su imagen Android 16 / API 36 y el motor correspondiente, con la GPU del equipo o la selección automática, una vez elegido con `RUSTEMUDROID_KEMU_ROOT`, `--sdk` o `init --system-dir`. La configuración probada utiliza ANGLE/Vulkan. |
 | Original con el SDK o un entorno portátil | En el primer arranque se buscan, por orden, Google Play API 37.0, Google APIs 36, Google APIs 35 y la imagen AOSP `default` x86-64 más reciente disponible. Para elegir otra imagen, usa `init --image`. |
 | Android 17 con Google Play | Instala la imagen Google Play API 37.0, selecciona **Android 17** en Ajustes y guarda. Esta imagen del SDK incluye Play Store y los servicios de Google Play. La tarjeta indica cuándo falta la imagen. |
 

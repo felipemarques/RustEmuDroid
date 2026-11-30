@@ -100,6 +100,24 @@ impl Sdk {
             managed,
             locale,
         )
+        .map_err(|error| match unconfigured_standalone_install() {
+            Some(found) => format!(
+                "{error}\n{} {}. {}",
+                locale.pick(
+                    "Há uma instalação independente do motor em",
+                    "A standalone engine installation exists at",
+                    "Hay una instalación independiente del motor en",
+                ),
+                found.display(),
+                locale.pick(
+                    "Ela só é usada quando escolhida: defina RUSTEMUDROID_KEMU_ROOT com essa pasta ou informe-a com --sdk.",
+                    "It is only used when chosen: set RUSTEMUDROID_KEMU_ROOT to that folder or pass it with --sdk.",
+                    "Solo se usa si se elige: define RUSTEMUDROID_KEMU_ROOT con esa carpeta o indícala con --sdk.",
+                ),
+            )
+            .into(),
+            None => error,
+        })
     }
 
     fn discover(
@@ -111,6 +129,10 @@ impl Sdk {
         locale: Locale,
     ) -> Result<Self> {
         if let Some(root) = configured {
+            // A standalone engine installation chosen by its folder.
+            if is_standalone_install(&root) {
+                return Self::from_root(root, RuntimeKind::Standalone, locale);
+            }
             let kind = if portable
                 .iter()
                 .chain(&managed)
@@ -395,10 +417,47 @@ pub(crate) fn default_sdk_path() -> Option<PathBuf> {
     }
 }
 
+/// The standalone engine installation the user chose with
+/// `RUSTEMUDROID_KEMU_ROOT`. An installation in its default folder is never
+/// picked by itself: it is another product, with another Android, and using
+/// it without being asked boots a system the user did not choose.
 pub fn standalone_install_root() -> Option<PathBuf> {
-    env::var_os("RUSTEMUDROID_KEMU_ROOT")
-        .map(PathBuf::from)
-        .or_else(|| env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Kemu")))
+    chosen_standalone_root(env::var_os("RUSTEMUDROID_KEMU_ROOT"))
+}
+
+fn chosen_standalone_root(variable: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    variable.filter(|root| !root.is_empty()).map(PathBuf::from)
+}
+
+/// Where a standalone engine installation usually lives, for the guard on
+/// data directories and the hint when no runtime is configured.
+fn default_standalone_location() -> Option<PathBuf> {
+    cfg!(windows)
+        .then(|| env::var_os("ProgramFiles").map(|p| PathBuf::from(p).join("Kemu")))
+        .flatten()
+}
+
+/// A standalone engine installation in its default folder that nothing
+/// configures, named when no runtime is found.
+fn unconfigured_standalone_install() -> Option<PathBuf> {
+    default_standalone_location()
+        .filter(|root| standalone_install_root().is_none() && is_standalone_install(root))
+}
+
+fn is_standalone_install(root: &Path) -> bool {
+    root.join(STANDALONE_EMULATOR).is_file()
+        && !root
+            .join("emulator")
+            .join(format!("emulator{}", env::consts::EXE_SUFFIX))
+            .is_file()
+}
+
+/// The installation a profile's image belongs to, when that image is the
+/// `system-img` of a standalone engine installation. Choosing the image (with
+/// `init --system-dir` or in Settings) chooses its engine.
+fn standalone_install_of_image(system_dir: &Path) -> Option<PathBuf> {
+    let root = absolute(system_dir).ok()?.parent()?.to_owned();
+    matching_standalone_image(&root, system_dir).then_some(root)
 }
 
 pub struct Profile {
@@ -473,7 +532,9 @@ impl Profile {
     fn ensure_writable_location(&self) -> Result<()> {
         if cfg!(windows)
             && let Some(root) = standalone_install_root()
-            && root.join(STANDALONE_EMULATOR).is_file()
+                .into_iter()
+                .chain(default_standalone_location())
+                .find(|root| root.join(STANDALONE_EMULATOR).is_file())
             && [
                 self.root.clone(),
                 self.root.join("vm-session.lock"),
@@ -1231,9 +1292,23 @@ pub fn boot(
         &system_dir,
         engine,
         gpu,
-        cfg!(windows).then(standalone_install_root).flatten(),
+        cfg!(windows)
+            .then(|| standalone_install_of_image(&system_dir))
+            .flatten(),
     )?;
     let runtime = installed.as_deref();
+    if let Some(root) = runtime {
+        // Never silent: the user sees which engine runs this profile.
+        notify(BootEvent::Message(format!(
+            "{} {}",
+            sdk.locale.pick(
+                "Motor da instalação independente escolhida para este perfil:",
+                "Engine of the standalone installation chosen for this profile:",
+                "Motor de la instalación independiente elegida para este perfil:",
+            ),
+            root.display()
+        )));
+    }
     let sdk_image = runtime.is_none() && !is_standalone_image(&system_dir);
     // Posted once this session owns the profile.
     let mut verified = None;
@@ -2483,6 +2558,72 @@ mod tests {
                 .is_err()
         );
         assert!(SystemImage::from_sdk(&sdk, "system-images;android-36;default;x86_64").is_err());
+    }
+
+    #[test]
+    fn a_standalone_installation_is_used_only_when_chosen() {
+        let dir = TestRoot::new();
+        let standalone = dir.0.join("standalone");
+        let sdk_root = dir.0.join("sdk");
+        standalone_layout(&standalone);
+        sdk_layout(&sdk_root);
+        // Nothing configured: only the variable names an installation; its
+        // default folder is not looked at.
+        assert_eq!(super::chosen_standalone_root(None), None);
+        assert_eq!(super::chosen_standalone_root(Some("".into())), None);
+        assert_eq!(
+            super::chosen_standalone_root(Some(standalone.clone().into_os_string())),
+            Some(standalone.clone())
+        );
+        let none = Sdk::discover(None, None, None, None, None, Locale::EnUs);
+        assert!(none.err().unwrap().to_string().contains("runtime-setup"));
+
+        // Its folder given as the runtime (--sdk or Settings) selects it.
+        let chosen = Sdk::discover(
+            Some(standalone.clone()),
+            None,
+            None,
+            None,
+            None,
+            Locale::EnUs,
+        )
+        .unwrap();
+        assert!(chosen.is_standalone());
+        assert_eq!(chosen.root, standalone);
+        assert!(super::is_standalone_install(&standalone));
+        assert!(!super::is_standalone_install(&sdk_root));
+
+        // A profile made from its image (init --system-dir) runs on its
+        // engine; a profile on an SDK image never does.
+        let image = standalone.join(STANDALONE_IMAGE);
+        assert_eq!(
+            super::standalone_install_of_image(&image),
+            Some(standalone.clone())
+        );
+        let sdk_image = sdk_root.join("system-images/android-37.0/google_apis_playstore/x86_64");
+        file(&sdk_image, "system.img", "");
+        assert_eq!(super::standalone_install_of_image(&sdk_image), None);
+        let sdk = Sdk::from_root(sdk_root, RuntimeKind::Sdk, Locale::EnUs).unwrap();
+        assert_eq!(
+            sdk.matching_runtime(
+                &image,
+                Engine::Auto,
+                Gpu::Host,
+                super::standalone_install_of_image(&image)
+            )
+            .unwrap(),
+            Some(standalone)
+        );
+        assert_eq!(
+            sdk.matching_runtime(
+                &sdk_image,
+                Engine::Auto,
+                Gpu::Host,
+                super::standalone_install_of_image(&sdk_image)
+            )
+            .unwrap(),
+            None
+        );
     }
 
     #[test]

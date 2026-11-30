@@ -4,6 +4,7 @@ mod game_profiles;
 mod help;
 pub(crate) mod i18n;
 mod mascot;
+mod prefs_problem;
 mod runtime_setup;
 mod session_panel;
 mod settings;
@@ -151,17 +152,25 @@ pub fn run(
         options,
         Box::new(move |creation| {
             let texture = install_window(creation, brand);
-            let prefs_file = state.join("launcher.json");
-            let mut config = LaunchConfig::load(sdk, state, gpu, &prefs_file);
-            if let Some(locale) = locale {
-                config.locale = locale;
-            }
-            let launcher = Launcher::new(
-                texture,
-                config,
-                prefs_file,
-                matches!(&startup, Startup::Android),
-            );
+            let prefs_file = state.join(crate::launcher_prefs::FILE);
+            let play = matches!(&startup, Startup::Android);
+            let launcher = match LaunchConfig::read(sdk.clone(), state.clone(), gpu, &prefs_file) {
+                Ok(mut config) => {
+                    if let Some(locale) = locale {
+                        config.locale = locale;
+                    }
+                    Launcher::new(texture, config, prefs_file, play)
+                }
+                // Nothing starts until the user decides about the file.
+                Err(error) => {
+                    let problem =
+                        prefs_problem::PrefsProblem::new(error, sdk, state, gpu, locale, play);
+                    let mut launcher =
+                        Launcher::new(texture, problem.placeholder(), prefs_file, false);
+                    launcher.prefs_problem = Some(problem);
+                    launcher
+                }
+            };
             Ok(Box::new(launcher))
         }),
     )?;
@@ -181,6 +190,8 @@ struct Launcher {
     brand: egui::TextureHandle,
     config: LaunchConfig,
     prefs_file: PathBuf,
+    /// `launcher.json` exists but cannot be read: shown until the user decides.
+    prefs_problem: Option<prefs_problem::PrefsProblem>,
     settings: Option<LaunchConfig>,
     installer: Option<runtime_setup::Wizard>,
     adapters: settings::AdapterList,
@@ -262,6 +273,7 @@ impl Launcher {
             brand,
             config,
             prefs_file,
+            prefs_problem: None,
             home_ready: false,
             settings: None,
             installer: None,
@@ -301,7 +313,11 @@ impl Launcher {
     }
 
     fn start(&mut self, check: bool) {
-        if self.closing || self.task.is_some() || self.installer.is_some() {
+        if self.closing
+            || self.task.is_some()
+            || self.installer.is_some()
+            || self.prefs_problem.is_some()
+        {
             return;
         }
         let sdk = self.config.sdk.trim().to_owned();
@@ -789,6 +805,7 @@ impl eframe::App for Launcher {
             self.show_help(ctx);
         }
         self.show_runtime_setup(ctx);
+        self.show_prefs_problem(ctx);
         // Last: whatever this frame drew over the panel stays visible over
         // an engine surface held by the client's window.
         if let Some(display) = &mut self.display {
