@@ -63,7 +63,13 @@ jobs:
         run: cargo +stable fmt --all -- --check
 
       - name: Test desktop build
-        run: cargo +stable test --locked --release --workspace --features rustemudroid/ui
+        shell: bash
+        run: |
+          set -o pipefail
+          cargo +stable test --locked --release --workspace --features rustemudroid/ui 2>&1 | tee "$RUNNER_TEMP/test.log" || {
+            python3 tools/ci_failure.py "$RUNNER_TEMP/test.log" "Desktop tests" 2>/dev/null || python tools/ci_failure.py "$RUNNER_TEMP/test.log" "Desktop tests"
+            exit 1
+          }
 
       - name: Check the isolated Windows DWM viewer
         if: runner.os == 'Windows'
@@ -300,7 +306,12 @@ jobs:
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
 
       - name: Test the phone library on the desktop
-        run: cargo +stable test --locked --release -p remote-android
+        run: |
+          set -o pipefail
+          cargo +stable test --locked --release -p remote-android 2>&1 | tee "$RUNNER_TEMP/test.log" || {
+            python3 tools/ci_failure.py "$RUNNER_TEMP/test.log" "Phone library tests"
+            exit 1
+          }
 
       - name: Build and sign the APK
         id: apk
@@ -321,7 +332,10 @@ jobs:
             echo "::warning::No release key in the repository secrets: the APK is signed with a debug key made for this run."
           fi
           python3 android/remote/build.py "$ANDROID_HOME/platforms/$PLATFORM/android.jar" "$ANDROID_HOME/build-tools/$BUILD_TOOLS" \
-            --ndk "$ANDROID_NDK_HOME" "${signing[@]}" --out "dist/$name"
+            --ndk "$ANDROID_NDK_HOME" "${signing[@]}" --out "dist/$name" 2>&1 | tee "$RUNNER_TEMP/apk.log" || {
+            python3 tools/ci_failure.py "$RUNNER_TEMP/apk.log" "APK build"
+            exit 1
+          }
           rm -f "$RUNNER_TEMP/remote.keystore"
           echo "name=$name" >> "$GITHUB_OUTPUT"
 
@@ -349,6 +363,44 @@ jobs:
               exit 1
             fi
           done
+
+      - name: Open the app in an Android emulator
+        env:
+          APK: dist/${{ steps.apk.outputs.name }}
+          IMAGE: 'system-images;android-35;default;x86_64'
+        run: |
+          set -euo pipefail
+          sudo chgrp "$(id -gn)" /dev/kvm
+          sudo chmod g+rw /dev/kvm
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
+          "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
+          echo no | "$sdk/avdmanager" create avd -n smoke -k "$IMAGE" --force > /dev/null
+          adb="$ANDROID_HOME/platform-tools/adb"
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim \
+            -gpu swiftshader_indirect > "$RUNNER_TEMP/smoke-emulator.txt" 2>&1 &
+          serial=emulator-5580
+          "$adb" -s "$serial" wait-for-device
+          for attempt in $(seq 1 150); do
+            [[ "$("$adb" -s "$serial" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            sleep 2
+          done
+          "$adb" -s "$serial" install -g "$APK"
+          "$adb" -s "$serial" logcat -c
+          "$adb" -s "$serial" shell am start -W -n org.rustemudroid.remote/.RemoteActivity
+          sleep 5
+          # A damaged link is refused by the native library, with no connection attempt.
+          "$adb" -s "$serial" shell am start -W -a android.intent.action.VIEW -d "'rustemudroid://pair?a=10.0.2.2:47800'" org.rustemudroid.remote
+          sleep 3
+          "$adb" -s "$serial" logcat -d > "$RUNNER_TEMP/smoke-logcat.txt"
+          "$adb" -s "$serial" shell uiautomator dump /sdcard/ui.xml > /dev/null
+          "$adb" -s "$serial" exec-out cat /sdcard/ui.xml > "$RUNNER_TEMP/smoke-ui.xml"
+          if grep -E 'FATAL EXCEPTION|UnsatisfiedLinkError|dlopen failed' "$RUNNER_TEMP/smoke-logcat.txt"; then
+            echo "::error::The app or its native library failed to start"
+            exit 1
+          fi
+          "$adb" -s "$serial" shell pidof org.rustemudroid.remote
+          grep -q 'The link is incomplete' "$RUNNER_TEMP/smoke-ui.xml"
+          "$adb" -s "$serial" emu kill || true
 
       - name: Upload the phone app
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
