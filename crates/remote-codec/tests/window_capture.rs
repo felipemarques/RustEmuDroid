@@ -119,7 +119,8 @@ fn a_window_reaches_the_encoder_as_a_texture() {
         pump();
         std::thread::sleep(Duration::from_millis(10));
     }
-    let mut capture = WindowCapture::start(window.0 as isize).expect("capture");
+    let mut capture =
+        WindowCapture::start(window.0 as isize, Duration::from_millis(1)).expect("capture");
     let mut client = RECT::default();
     // SAFETY: a plain call on this test's window.
     unsafe { GetClientRect(window, &mut client).unwrap() };

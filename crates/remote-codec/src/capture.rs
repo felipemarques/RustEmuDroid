@@ -123,8 +123,10 @@ impl WindowCapture {
         GraphicsCaptureSession::IsSupported().unwrap_or(false)
     }
 
-    /// Starts capturing the top-level window `window`.
-    pub fn start(window: isize) -> Result<Self, CodecError> {
+    /// Starts capturing the top-level window `window`, a picture at most
+    /// every `min_interval`: the compositor copies the window only that
+    /// often, however fast the game draws.
+    pub fn start(window: isize, min_interval: Duration) -> Result<Self, CodecError> {
         let window = HWND(window as *mut _);
         // SAFETY: plain calls with a window handle, which may be stale (then
         // the calls fail) and objects created here.
@@ -186,8 +188,9 @@ impl WindowCapture {
             let _ = session.SetIsBorderRequired(false);
             let _ = session.SetIsCursorCaptureEnabled(false);
             let _ = session.SetIncludeSecondaryWindows(true);
-            let _ =
-                session.SetMinUpdateInterval(windows::Foundation::TimeSpan { Duration: 10_000 });
+            let _ = session.SetMinUpdateInterval(windows::Foundation::TimeSpan {
+                Duration: (min_interval.as_micros() as i64 * 10).max(10_000),
+            });
             session
                 .StartCapture()
                 .map_err(|e| error("the capture did not start", e))?;

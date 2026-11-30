@@ -601,6 +601,9 @@ fn decode(
     let mut asked = None::<Instant>;
     // Measurements: the decoded picture is written there now and then.
     let snapshot = std::env::var_os("RUSTEMUDROID_REMOTE_SNAPSHOT").map(PathBuf::from);
+    // Measurements: frames are counted and timed but not decoded, so that a
+    // client on the host's own computer costs it what a phone would.
+    let discard = std::env::var_os("RUSTEMUDROID_REMOTE_DISCARD").is_some();
     let mut decoded = 0u64;
     while let Ok(frame) = frames.recv() {
         let keyframe = remote_core::codec::is_keyframe(&frame.data);
@@ -626,6 +629,17 @@ fn decode(
             continue;
         }
         let stamp = stamp::find(&frame.data);
+        if discard {
+            let mut shared = shared.lock().unwrap();
+            shared.frames.add(Instant::now(), 1);
+            if keyframe {
+                shared.keyframes += 1;
+            }
+            if let Some(stamp) = stamp {
+                shared.presented(&stamp, unix_us());
+            }
+            continue;
+        }
         match decoder.decode(&frame.data) {
             Ok(Some(picture)) => {
                 decoded += 1;

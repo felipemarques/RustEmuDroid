@@ -124,6 +124,21 @@ impl Pacing {
     }
 }
 
+/// How often the compositor copies the panel's window for a session: a
+/// tenth faster than the stream's frame rate, so that the pacing always
+/// finds a new picture, and no faster, so that a game drawing at 140 FPS
+/// costs the compositor 66 copies a second instead of 140. Measurements can
+/// set it in microseconds with `RUSTEMUDROID_REMOTE_CAPTURE_US`.
+fn capture_interval(controls: &Controls) -> Duration {
+    if let Some(us) = std::env::var("RUSTEMUDROID_REMOTE_CAPTURE_US")
+        .ok()
+        .and_then(|v| v.parse::<u64>().ok())
+    {
+        return Duration::from_micros(us);
+    }
+    Duration::from_secs_f64(1.0 / (target_fps(controls) as f64 * 1.1))
+}
+
 fn target_fps(controls: &Controls) -> u32 {
     controls.fps.load(Ordering::Relaxed).clamp(1, 240)
 }
@@ -449,7 +464,7 @@ mod window {
                 .is_none_or(|(_, w, _)| *w != view.window)
             {
                 self.encoder = None;
-                match WindowCapture::start(view.window) {
+                match WindowCapture::start(view.window, capture_interval(controls)) {
                     Ok(capture) => {
                         self.capture = Some((capture, view.window, Instant::now()));
                         self.pictured = false;
