@@ -426,8 +426,12 @@ impl Guest {
                     .into()
             }
             Action::Install(path) => {
-                let reply =
-                    self.command([OsStr::new("install"), OsStr::new("-r"), path.as_os_str()])?;
+                let reply = self
+                    .command([OsStr::new("install"), OsStr::new("-r"), path.as_os_str()])
+                    .map_err(|reply| {
+                        thirty_two_bit_message(&path, &reply, self.locale)
+                            .map_or(reply.clone(), |message| format!("{message} ({reply})"))
+                    })?;
                 if !reply.lines().any(|line| line.trim() == "Success") {
                     let message = self.locale.pick(
                         "Falha ao instalar o APK.",
@@ -730,9 +734,113 @@ impl Controls {
     }
 }
 
+/// The native-code ABIs an APK carries (`lib/<abi>/` folders).
+fn apk_abis(apk: &std::path::Path) -> Option<std::collections::BTreeSet<String>> {
+    let archive = zip::ZipArchive::new(std::fs::File::open(apk).ok()?).ok()?;
+    Some(
+        archive
+            .file_names()
+            .filter_map(|name| {
+                let name = name.ok()?;
+                let rest = name.strip_prefix("lib/")?;
+                let (abi, file) = rest.split_once('/')?;
+                file.ends_with(".so").then(|| abi.to_owned())
+            })
+            .collect(),
+    )
+}
+
+/// When Android refused an APK for its ABIs and the APK has 32-bit native
+/// code only: what that means, in the user's language.
+fn thirty_two_bit_message(apk: &std::path::Path, reply: &str, locale: Locale) -> Option<String> {
+    if !reply.contains("INSTALL_FAILED_NO_MATCHING_ABIS") {
+        return None;
+    }
+    let abis = apk_abis(apk)?;
+    const THIRTY_TWO_BIT: [&str; 4] = ["armeabi-v7a", "armeabi", "x86", "mips"];
+    if abis.is_empty()
+        || !abis
+            .iter()
+            .all(|abi| THIRTY_TWO_BIT.contains(&abi.as_str()))
+    {
+        return None;
+    }
+    let list = abis.into_iter().collect::<Vec<_>>().join(", ");
+    Some(format!(
+        "{} ({list}). {}",
+        locale.pick(
+            "Este app só tem código de 32 bits",
+            "This app only has 32-bit code",
+            "Esta aplicación solo tiene código de 32 bits",
+        ),
+        locale.pick(
+            "A imagem Android deste perfil roda apenas apps de 64 bits (x86_64 e arm64-v8a), por isso o Android recusou a instalação. A maioria dos jogos da loja já é de 64 bits; para apps só de 32 bits ainda não há solução no emulador.",
+            "The Android image of this profile runs 64-bit apps only (x86_64 and arm64-v8a), so Android refused to install it. Most store games are 64-bit; for 32-bit-only apps the emulator has no fix yet.",
+            "La imagen Android de este perfil solo ejecuta aplicaciones de 64 bits (x86_64 y arm64-v8a), por eso Android ha rechazado la instalación. La mayoría de los juegos de la tienda ya son de 64 bits; para las aplicaciones solo de 32 bits el emulador aún no tiene solución.",
+        )
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn apk(entries: &[&str]) -> tempfile::NamedTempFile {
+        use std::io::Write;
+        let file = tempfile::Builder::new().suffix(".apk").tempfile().unwrap();
+        let mut zip = zip::ZipWriter::new(file.reopen().unwrap());
+        for name in entries {
+            zip.start_file(*name, zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(b"x").unwrap();
+        }
+        zip.finish().unwrap();
+        file
+    }
+
+    #[test]
+    fn a_32_bit_only_apk_gets_a_clear_message_in_three_languages() {
+        let refused = "Failure [INSTALL_FAILED_NO_MATCHING_ABIS: Failed to extract native libraries, res=-113]";
+        let old = apk(&[
+            "AndroidManifest.xml",
+            "lib/armeabi-v7a/libgame.so",
+            "lib/armeabi-v7a/libc++_shared.so",
+        ]);
+        let messages: Vec<String> = [Locale::PtBr, Locale::EnUs, Locale::EsEs]
+            .into_iter()
+            .map(|locale| thirty_two_bit_message(old.path(), refused, locale).unwrap())
+            .collect();
+        assert!(messages[1].starts_with("This app only has 32-bit code (armeabi-v7a)."));
+        assert!(messages[1].contains("64-bit apps only"));
+        assert!(messages[0].contains("32 bits"));
+        assert!(messages[2].contains("32 bits"));
+        assert_ne!(messages[0], messages[2]);
+        // Another failure, or an APK that has 64-bit code too: the plain error.
+        assert_eq!(
+            thirty_two_bit_message(
+                old.path(),
+                "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]",
+                Locale::EnUs
+            ),
+            None
+        );
+        let both = apk(&["lib/armeabi-v7a/libgame.so", "lib/arm64-v8a/libgame.so"]);
+        assert_eq!(
+            thirty_two_bit_message(both.path(), refused, Locale::EnUs),
+            None
+        );
+        let none = apk(&["classes.dex"]);
+        assert_eq!(
+            thirty_two_bit_message(none.path(), refused, Locale::EnUs),
+            None
+        );
+        let mixed32 = apk(&["lib/x86/liba.so", "lib/armeabi/liba.so"]);
+        assert!(
+            thirty_two_bit_message(mixed32.path(), refused, Locale::EnUs)
+                .unwrap()
+                .contains("(armeabi, x86)")
+        );
+    }
     use egui::{Event, Modifiers, PointerButton, RawInput, pos2, vec2};
     use std::time::{Duration, Instant};
 
