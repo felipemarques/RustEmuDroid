@@ -6,6 +6,11 @@ use eframe::egui::{self, RichText};
 use super::{Locale, settings::LaunchConfig, theme};
 use crate::game_profiles::devices;
 
+/// Set as a temporary `bool` in egui's memory to scroll Settings to this
+/// section on the next frame (screenshots of the setting).
+#[cfg_attr(not(test), allow(dead_code))]
+pub(super) const SCROLL_HERE: &str = "device-model-scroll";
+
 pub(super) fn section(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Locale) {
     let label = ui.label(
         RichText::new(locale.pick(
@@ -15,6 +20,12 @@ pub(super) fn section(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Local
         ))
         .strong(),
     );
+    if ui
+        .data_mut(|d| d.remove_temp::<bool>(egui::Id::new(SCROLL_HERE)))
+        .unwrap_or(false)
+    {
+        label.scroll_to_me(Some(egui::Align::TOP));
+    }
     let stock = locale.pick(
         "O do Android da imagem (padrão)",
         "The Android image's own (default)",

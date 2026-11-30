@@ -140,6 +140,83 @@ fn capture_localized_session_dialogs() {
 }
 
 #[test]
+#[ignore = "captures Settings at the device model in all three languages without starting Android"]
+fn capture_localized_device_model_setting() {
+    struct Shots {
+        app: Launcher,
+        dir: PathBuf,
+        language: usize,
+        pending: bool,
+        next: Instant,
+    }
+    impl App for Shots {
+        fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+            for event in &raw.events {
+                if let egui::Event::Screenshot { image, .. } = event {
+                    let dir = self.dir.join(self.app.config.locale.tag());
+                    std::fs::create_dir_all(&dir).unwrap();
+                    WindowTest::save(&dir, "device-model", image);
+                    self.app.settings = None;
+                    self.language += 1;
+                    if let Some(locale) = Locale::ALL.get(self.language) {
+                        self.app.config.locale = *locale;
+                        self.app.open_settings();
+                    }
+                    self.pending = false;
+                    self.next = Instant::now() + Duration::from_millis(850);
+                }
+            }
+        }
+        fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+            if self.language == Locale::ALL.len() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            if !self.pending {
+                ctx.data_mut(|d| d.insert_temp(egui::Id::new(device_model::SCROLL_HERE), true));
+            }
+            self.app.update(ctx, frame);
+            assert!(self.app.task.is_none());
+            if !self.pending && Instant::now() >= self.next {
+                self.pending = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            }
+            ctx.request_repaint_after(Duration::from_millis(30));
+        }
+    }
+    let state = PathBuf::from(
+        std::env::var_os("RUSTEMUDROID_TEST_STATE").expect("select a launcher profile"),
+    );
+    let dir = PathBuf::from(
+        std::env::var_os("RUSTEMUDROID_TEST_CAPTURES").expect("choose a capture directory"),
+    );
+    let prefs = state.join("launcher.json");
+    let mut config = LaunchConfig::load(None, state, None, &prefs);
+    config.locale = Locale::ALL[0];
+    config.set_device_model(Some("phone-a"));
+    let (mut options, brand) = branded_window().unwrap();
+    options.event_loop_builder = Some(Box::new(|builder| {
+        builder.with_any_thread(true);
+    }));
+    eframe::run_native(
+        "RustEmuDroid",
+        options,
+        Box::new(move |cc| {
+            let mut app = Launcher::new(install_window(cc, brand), config, prefs, false);
+            app.open_settings();
+            Ok(Box::new(Shots {
+                app,
+                dir,
+                language: 0,
+                pending: false,
+                next: Instant::now() + Duration::from_millis(850),
+            }))
+        }),
+    )
+    .unwrap();
+}
+
+#[test]
 #[ignore = "captures the real Windows Settings dialog in all three languages without starting Android"]
 fn capture_localized_vulkan_cache_settings() {
     #[derive(Clone, Copy)]
