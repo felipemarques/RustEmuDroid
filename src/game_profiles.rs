@@ -20,9 +20,13 @@
 //!   settings fixed when Android starts. When the game is in front and the
 //!   running Android lacks them, the client offers once to restart Android
 //!   with the game's settings; it never restarts on its own.
-//! - `refresh_rate` also sets Android's refresh floor, only while the game is
-//!   in front, at the highest of 90, 120 or 144 Hz that the client's monitor
-//!   shows (never above the requested rate).
+//! - `refresh_rate` above 60 also sets Android's refresh floor, only while
+//!   the game is in front, at the highest of 90, 120 or 144 Hz that the
+//!   client's monitor shows (never above the requested rate). Only for games
+//!   that draw more than 60 frames per second: a game that holds 60 is shown
+//!   at 45 on a 90 Hz display. `refresh_rate: 60` marks such a game: when
+//!   Android runs at a rate that 60 does not divide, the offer is a restart
+//!   at 60 Hz.
 //! - `gpu_identity`: the graphics card name, and optionally the vendor and
 //!   device IDs, that Vulkan reports to Android while the game's process
 //!   runs. Off unless an entry asks for it.
@@ -202,7 +206,8 @@ pub(crate) struct Entry {
 pub(crate) struct BootNeeds {
     pub shared_vulkan_memory: bool,
     pub vulkan_layer: Vec<String>,
-    /// The display rate Android starts with, above 60 Hz.
+    /// The display rate Android starts with: above 60 Hz, or 60 Hz for a
+    /// game that holds 60 frames per second.
     pub refresh_rate: Option<u16>,
 }
 
@@ -221,9 +226,7 @@ impl BootNeeds {
                 .filter(|switch| !session.vulkan_layer.contains(switch))
                 .cloned()
                 .collect(),
-            refresh_rate: self
-                .refresh_rate
-                .filter(|&rate| session.refresh_rate.is_none_or(|running| running < rate)),
+            refresh_rate: restart_rate(self.refresh_rate, session.refresh_rate),
         }
     }
 
@@ -238,11 +241,9 @@ impl BootNeeds {
         Self {
             shared_vulkan_memory: self.shared_vulkan_memory || session.shared_vulkan_memory,
             vulkan_layer,
-            // Only a rate above the running one: otherwise Android starts at
-            // the saved rate, as without the game.
-            refresh_rate: self
-                .refresh_rate
-                .filter(|&rate| session.refresh_rate.is_none_or(|running| running < rate)),
+            // Only a rate the running one does not cover: otherwise Android
+            // starts at the saved rate, as without the game.
+            refresh_rate: restart_rate(self.refresh_rate, session.refresh_rate),
         }
     }
 
@@ -282,7 +283,34 @@ fn layer_label(switches: &[String], locale: Locale) -> String {
     )
 }
 
+/// The display rate a restart for a game asks for, given the `running` one:
+/// a faster rate for a game that draws more than 60 frames per second, or
+/// 60 Hz for a game that holds 60 while Android runs at a rate that 60 does
+/// not divide (at 90 Hz such a game is shown at 45). `None`: the running
+/// rate serves the game.
+fn restart_rate(wanted: Option<u16>, running: Option<u16>) -> Option<u16> {
+    let wanted = wanted?;
+    if wanted <= 60 {
+        running
+            .filter(|&running| running > 60 && running % 60 != 0)
+            .map(|_| 60)
+    } else {
+        running
+            .is_none_or(|running| running < wanted)
+            .then_some(wanted)
+    }
+}
+
 fn refresh_label(rate: u16, locale: Locale) -> String {
+    if rate <= 60 {
+        return locale
+            .pick(
+                "Tela do Android a 60 Hz: o jogo mantém 60 quadros por segundo",
+                "Android's display at 60 Hz: the game holds 60 frames per second",
+                "Pantalla de Android a 60 Hz: el juego mantiene 60 fotogramas por segundo",
+            )
+            .to_owned();
+    }
     format!(
         "{rate} Hz {}",
         locale.pick(
@@ -309,9 +337,13 @@ impl Settings {
         BootNeeds {
             shared_vulkan_memory: self.shared_vulkan_memory,
             vulkan_layer: self.vulkan_layer.clone(),
-            refresh_rate: self
-                .refresh_rate
-                .and_then(|rate| effective_refresh(rate, monitor)),
+            refresh_rate: self.refresh_rate.and_then(|rate| {
+                if rate <= 60 {
+                    Some(60)
+                } else {
+                    effective_refresh(rate, monitor)
+                }
+            }),
         }
     }
 
@@ -651,7 +683,7 @@ fn entry(value: &Value, origin: Origin) -> Result<Entry, &'static str> {
         Some(rate) => Some(
             rate.as_u64()
                 .and_then(|rate| u16::try_from(rate).ok())
-                .filter(|rate| (61..=240).contains(rate))
+                .filter(|rate| (60..=240).contains(rate))
                 .ok_or("refresh_rate")?,
         ),
     };
@@ -1068,6 +1100,52 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             .is_empty()
         );
         assert_eq!(missing.describe(Locale::EnUs).len(), 2);
+    }
+
+    #[test]
+    fn games_that_hold_60_ask_for_60_hz_and_only_faster_games_for_more() {
+        let catalog = Catalog::from_entries(built_in(), &[]);
+        for package in ["com.mobile.legends", "com.dts.freefireth"] {
+            let settings = &catalog
+                .resolve(package, CardClass::Dedicated)
+                .unwrap()
+                .settings;
+            assert_eq!(settings.refresh_rate, Some(60));
+            assert_eq!(settings.gles_driver, None);
+            let needs = settings.boot_needs(Some(144));
+            assert_eq!(needs.refresh_rate, Some(60));
+            // At 90 Hz the game is shown at 45: a restart at 60 is offered.
+            let at = |rate| BootNeeds {
+                refresh_rate: Some(rate),
+                ..BootNeeds::default()
+            };
+            assert_eq!(needs.missing_from(&at(90)).refresh_rate, Some(60));
+            assert_eq!(needs.merged_with(&at(90)).refresh_rate, Some(60));
+            assert_eq!(needs.missing_from(&at(144)).refresh_rate, Some(60));
+            // 60 and 120 Hz show every frame of a game at 60: no restart.
+            assert!(needs.missing_from(&at(60)).is_empty());
+            assert!(needs.missing_from(&at(120)).is_empty());
+            assert!(needs.missing_from(&BootNeeds::default()).is_empty());
+        }
+        // No built-in entry asks for more than 60 Hz: none was measured
+        // above 60 frames per second.
+        assert!(
+            built_in()
+                .iter()
+                .all(|entry| entry.settings.refresh_rate.is_none_or(|rate| rate <= 60))
+        );
+        // A faster game still gets the faster rate, never 60.
+        assert_eq!(restart_rate(Some(120), Some(90)), Some(120));
+        assert_eq!(restart_rate(Some(90), Some(120)), None);
+        assert_eq!(restart_rate(None, Some(90)), None);
+        assert_eq!(
+            Settings {
+                refresh_rate: Some(60),
+                ..Settings::default()
+            }
+            .describe(Locale::EnUs),
+            ["Android's display at 60 Hz: the game holds 60 frames per second"]
+        );
     }
 
     #[test]

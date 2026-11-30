@@ -19,6 +19,18 @@
       "why": "This game ended inside Android's Vulkan driver on an integrated card; started on OpenGL ES 3.0 through ANGLE it reached its world at 29.7 FPS (the game holds 30).",
       "gles_driver": "angle",
       "launch_extras": { "unity": "-force-gles30" }
+    },
+    {
+      "package": "com.mobile.legends",
+      "card": "any",
+      "why": "The game holds 60 frames per second: 47.1 to 50.7 FPS at 60 Hz, 44.0 at 90 Hz, where it is shown at every second refresh. It draws in a second process, com.mobile.legends:UnityKillsMe (v0.32.0).",
+      "refresh_rate": 60
+    },
+    {
+      "package": "com.dts.freefireth",
+      "card": "any",
+      "why": "The game holds 60 frames per second: 59.9 FPS in the lobby at 60 Hz, 55.0 at 90 Hz (that run also drew through ANGLE) (v0.32.0).",
+      "refresh_rate": 60
     }
   ]
 }

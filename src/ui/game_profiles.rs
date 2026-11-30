@@ -957,4 +957,34 @@ mod tests {
         assert_eq!(offer.missing.refresh_rate, Some(90));
         assert_eq!(offer.boot.refresh_rate, Some(90));
     }
+    #[test]
+    fn a_game_that_holds_60_is_offered_60_hz_only_above_a_rate_60_divides() {
+        let steady = Settings {
+            refresh_rate: Some(60),
+            ..Settings::default()
+        };
+        let entries = vec![entry("org.example.steady", CardCondition::Any, steady)];
+        let at = |rate| BootNeeds {
+            refresh_rate: Some(rate),
+            ..BootNeeds::default()
+        };
+        let mut offered = Default::default();
+        let mut at_90 = runtime(entries.clone(), CardClass::Dedicated, at(90));
+        let offer = at_90
+            .observe(Some("org.example.steady"), Some(144), &mut offered)
+            .unwrap();
+        assert_eq!(offer.missing.refresh_rate, Some(60));
+        assert_eq!(offer.boot.refresh_rate, Some(60));
+        // No refresh floor is set for it.
+        assert!(!at_90.floor_on);
+        let mut offered = Default::default();
+        for rate in [60, 120] {
+            let mut steady = runtime(entries.clone(), CardClass::Dedicated, at(rate));
+            assert_eq!(
+                steady.observe(Some("org.example.steady"), Some(144), &mut offered),
+                None
+            );
+            assert!(!steady.floor_on);
+        }
+    }
 }
