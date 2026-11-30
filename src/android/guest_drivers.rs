@@ -39,8 +39,15 @@
 //!   engine gets it through `-ramdisk`; without it Android mounts the image's
 //!   own vendor partition and the disk goes unused.
 //!
-//! The system partition,
-//! its verification data and the build properties are not touched. Images
+//! A device model ([`crate::game_profiles::devices`]) uses the same two
+//! files: the ramdisk also carries `system/etc/ramdisk/build.prop`, which
+//! Android's init reads before the partitions' property files, with the
+//! model's product names and the image's own build fingerprint; the copy of
+//! the vendor partition gets the model's board and chip names in its
+//! `build.prop`. With the corrected drivers switched off, a device model
+//! still gets both files, with the image's own libraries.
+//!
+//! The system partition and its verification data are not touched. Images
 //! other than the ones listed in [`SUPPORTED`] are left alone, and so are
 //! other runtimes. **Settings → Graphics → Corrected Android graphics
 //! drivers** (per profile, on by default) and `RUSTEMUDROID_GUEST_DRIVERS=0`
@@ -59,6 +66,7 @@ use std::{
 use sha2::{Digest, Sha256};
 
 use super::Locale;
+use crate::game_profiles::devices::{self, Device};
 
 /// `0` in the client's environment: Android starts with the image's own drivers.
 pub(crate) const SWITCH_VARIABLE: &str = "RUSTEMUDROID_GUEST_DRIVERS";
@@ -82,16 +90,29 @@ const PAYLOAD: &[(&str, &[u8])] = &[
 const NOTICE: &str = include_str!("../../native/android/guest-drivers/NOTICE");
 
 /// Android images the corrected libraries were built for: SHA-256 of the
-/// image's `ramdisk.img` and `vendor.img`, and a name for the boot details.
-const SUPPORTED: &[(&str, &str, &str)] = &[(
+/// image's `ramdisk.img` and `vendor.img`, a name for the boot details and
+/// the build fingerprint Android reports with the image's own product names
+/// (kept when a device model changes them).
+type Supported = &'static [(&'static str, &'static str, &'static str, &'static str)];
+const SUPPORTED: Supported = &[(
     "0f2e694d5a46e4dd8cd92a62bbfb7f1c4de454348fac21104a6c7e140ed989a7",
     "c48efbd2497b0915563f651da0dbe71df8932eea4810f84a207d2678c0c173a8",
     "Android 17 x86_64, build CE2A.260420.051.A2",
+    "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
 )];
 
 /// The first-stage mount table in the ramdisk and its copy in the vendor partition.
 const RAMDISK_FSTAB: &str = "first_stage_ramdisk/fstab.ranchu";
 const VENDOR_FSTAB: &str = "/etc/fstab.ranchu";
+/// The property file first-stage init hands to the second stage, read before
+/// any partition's. Written at the ramdisk's root and inside the root init
+/// switches to, so it is found whichever root init copies it from.
+const RAMDISK_PROPS: [&str; 2] = [
+    "system/etc/ramdisk/build.prop",
+    "first_stage_ramdisk/system/etc/ramdisk/build.prop",
+];
+/// The vendor partition's property file.
+const VENDOR_PROPS: &str = "/build.prop";
 /// The engine attaches the image's `vendor.img` at this PCI slot; its only
 /// partition is named `vendor`.
 const VENDOR_DEVICE: &str = "/dev/block/pci/pci0000:00/0000:00:07.0/by-name/vendor";
@@ -131,20 +152,36 @@ fn plan(stock_runtime: bool, enabled: bool, switch: Option<&OsStr>) -> Plan {
     }
 }
 
+/// What the boot got.
+#[derive(Debug, Default)]
+pub(crate) struct Outcome {
+    /// The line about the graphics drivers for the boot details, if any.
+    pub note: Option<String>,
+    /// The line about the device model, when one was asked for.
+    pub model_note: Option<String>,
+    /// The device model Android starts with.
+    pub model: Option<String>,
+    /// A device model can be given to this profile's Android: false for
+    /// other runtimes and images.
+    pub model_ready: bool,
+}
+
 /// Prepares the engine command. `stock_runtime`: the engine is the SDK's
 /// engine or a build of it with the image from `system_dir`. `enabled`: the
-/// profile's setting. `profile_root`: where the profile keeps its own files;
-/// `device`: its virtual device folder. Returns the line for the boot details,
-/// if any.
+/// profile's setting. `model`: the device model to start with, if any.
+/// `profile_root`: where the profile keeps its own files; `device`: its
+/// virtual device folder.
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn apply(
     command: &mut Command,
     stock_runtime: bool,
     enabled: bool,
+    model: Option<&Device>,
     system_dir: &Path,
     profile_root: &Path,
     device: &Path,
     locale: Locale,
-) -> Option<String> {
+) -> Outcome {
     let plan = plan(
         stock_runtime,
         enabled,
@@ -159,10 +196,23 @@ pub(crate) fn apply(
             folder: &folder,
             device,
         },
-        PAYLOAD,
+        &Inputs {
+            payload: PAYLOAD,
+            model,
+            vendor_props: VENDOR_PROPS,
+        },
         SUPPORTED,
         locale,
     )
+}
+
+/// What goes into the profile's copies.
+struct Inputs<'a> {
+    /// The corrected libraries (used with [`Plan::Apply`]).
+    payload: &'a [(&'a str, &'a [u8])],
+    model: Option<&'a Device>,
+    /// The vendor partition's property file.
+    vendor_props: &'a str,
 }
 
 fn apply_with(
@@ -170,20 +220,17 @@ fn apply_with(
     plan: Plan,
     system_dir: &Path,
     places: &Places,
-    payload: &[(&str, &[u8])],
-    supported: &'static [(&'static str, &'static str, &'static str)],
+    inputs: &Inputs,
+    supported: Supported,
     locale: Locale,
-) -> Option<String> {
+) -> Outcome {
     let title = locale.pick(
         "Drivers gráficos do Android",
         "Android graphics drivers",
         "Controladores gráficos de Android",
     );
-    if !matches!(plan, Plan::Apply | Plan::Skip) {
-        withdraw(places);
-    }
-    match plan {
-        Plan::Skip => None,
+    let off_note = match plan {
+        Plan::Apply | Plan::Skip => None,
         Plan::SettingOff => Some(format!(
             "{title}: {}",
             locale.pick(
@@ -200,46 +247,109 @@ fn apply_with(
                 "los de la imagen (desactivado por RUSTEMUDROID_GUEST_DRIVERS=0)",
             )
         )),
-        Plan::Apply => match prepare(system_dir, places, payload, supported) {
-            Ok(Prepared::Ready {
-                ramdisk,
-                vendor,
-                image,
-            }) => {
-                command.arg("-ramdisk").arg(&ramdisk);
-                Some(format!(
-                    "{title}: {} ({image}): {}",
-                    locale.pick(
-                        "versão corrigida do Vulkan e do OpenGL ES",
-                        "corrected Vulkan and OpenGL ES versions",
-                        "versión corregida de Vulkan y OpenGL ES",
-                    ),
-                    vendor.display()
-                ))
+    };
+    let model = inputs.model;
+    let unavailable = |reason: &str| {
+        model.map(|device| {
+            format!(
+                "{}: {} ({}): {reason}",
+                locale.pick(
+                    "Modelo do aparelho",
+                    "Device model",
+                    "Modelo del dispositivo"
+                ),
+                locale.pick(
+                    "o da imagem do Android",
+                    "the Android image's own",
+                    "el de la imagen de Android",
+                ),
+                device.label(locale)
+            )
+        })
+    };
+    if plan == Plan::Skip {
+        return Outcome {
+            model_note: unavailable(locale.pick(
+                "este motor não permite trocá-lo",
+                "this engine does not allow changing it",
+                "este motor no permite cambiarlo",
+            )),
+            ..Outcome::default()
+        };
+    }
+    let payload: &[(&str, &[u8])] = if plan == Plan::Apply {
+        inputs.payload
+    } else {
+        &[]
+    };
+    if payload.is_empty() && model.is_none() {
+        withdraw(places);
+        return Outcome {
+            note: off_note,
+            model_ready: true,
+            ..Outcome::default()
+        };
+    }
+    match prepare(system_dir, places, payload, inputs, supported) {
+        Ok(Prepared::Ready {
+            ramdisk,
+            vendor,
+            image,
+        }) => {
+            command.arg("-ramdisk").arg(&ramdisk);
+            Outcome {
+                note: off_note.or_else(|| {
+                    Some(format!(
+                        "{title}: {} ({image}): {}",
+                        locale.pick(
+                            "versão corrigida do Vulkan e do OpenGL ES",
+                            "corrected Vulkan and OpenGL ES versions",
+                            "versión corregida de Vulkan y OpenGL ES",
+                        ),
+                        vendor.display()
+                    ))
+                }),
+                model_note: model.map(|device| device.describe(locale)),
+                model: model.map(|device| device.id.clone()),
+                model_ready: true,
             }
-            Ok(Prepared::Unsupported) => {
-                withdraw(places);
-                Some(format!(
-                    "{title}: {}",
-                    locale.pick(
-                        "os da imagem (não há correção para esta imagem do Android)",
-                        "the image's own (no correction for this Android image)",
-                        "los de la imagen (no hay corrección para esta imagen de Android)",
-                    )
-                ))
+        }
+        Ok(Prepared::Unsupported) => {
+            withdraw(places);
+            Outcome {
+                note: off_note.or_else(|| {
+                    Some(format!(
+                        "{title}: {}",
+                        locale.pick(
+                            "os da imagem (não há correção para esta imagem do Android)",
+                            "the image's own (no correction for this Android image)",
+                            "los de la imagen (no hay corrección para esta imagen de Android)",
+                        )
+                    ))
+                }),
+                model_note: unavailable(locale.pick(
+                    "esta imagem do Android não é uma das que o cliente conhece",
+                    "this Android image is not one the client knows",
+                    "esta imagen de Android no es una de las que conoce el cliente",
+                )),
+                ..Outcome::default()
             }
-            Err(error) => {
-                withdraw(places);
-                Some(format!(
+        }
+        Err(error) => {
+            withdraw(places);
+            Outcome {
+                note: Some(format!(
                     "{title}: {}: {error}",
                     locale.pick(
                         "os da imagem, a cópia corrigida não pôde ser preparada",
                         "the image's own, the corrected copy could not be prepared",
                         "los de la imagen, no se pudo preparar la copia corregida",
                     )
-                ))
+                )),
+                model_note: unavailable(&error),
+                ..Outcome::default()
             }
-        },
+        }
     }
 }
 
@@ -285,12 +395,18 @@ fn sha256_hex(bytes: &[u8]) -> String {
     format!("{:x}", Sha256::digest(bytes))
 }
 
-fn payload_hash(payload: &[(&str, &[u8])]) -> String {
+fn payload_hash(payload: &[(&str, &[u8])], model: Option<&Device>) -> String {
     let mut hash = Sha256::new();
     for (path, bytes) in payload {
         hash.update(path.as_bytes());
         hash.update((bytes.len() as u64).to_le_bytes());
         hash.update(bytes);
+    }
+    if let Some(device) = model {
+        hash.update(b"device model\0");
+        for (key, value) in &device.properties {
+            hash.update(format!("{key}={value}\n").as_bytes());
+        }
     }
     format!("{:x}", hash.finalize())
 }
@@ -319,7 +435,8 @@ fn prepare(
     system_dir: &Path,
     places: &Places,
     payload: &[(&str, &[u8])],
-    supported: &'static [(&'static str, &'static str, &'static str)],
+    inputs: &Inputs,
+    supported: Supported,
 ) -> Result<Prepared, String> {
     let folder = places.folder;
     let image_ramdisk = system_dir.join("ramdisk.img");
@@ -330,14 +447,14 @@ fn prepare(
     else {
         return Ok(Prepared::Unsupported);
     };
-    let payload_id = payload_hash(payload);
+    let payload_id = payload_hash(payload, inputs.model);
     // The state names the image only after its hashes were found in `supported`.
-    let label = |ramdisk: &str, vendor: &str| {
+    let known = |ramdisk: &str, vendor: &str| {
         supported
             .iter()
-            .find(|(r, v, _)| *r == ramdisk && *v == vendor)
-            .map(|(_, _, label)| *label)
+            .find(|(r, v, _, _)| *r == ramdisk && *v == vendor)
     };
+    let label = |ramdisk: &str, vendor: &str| known(ramdisk, vendor).map(|entry| entry.2);
     if let (Ok(state), Ok(out_r), Ok(out_v)) = (
         fs::read_to_string(folder.join(STATE_FILE)),
         stamp(&out_ramdisk),
@@ -362,7 +479,7 @@ fn prepare(
     let vendor_bytes =
         fs::read(&image_vendor).map_err(|e| format!("{e}: {}", image_vendor.display()))?;
     let (ramdisk_hash, vendor_hash) = (sha256_hex(&ramdisk_bytes), sha256_hex(&vendor_bytes));
-    let Some(image) = label(&ramdisk_hash, &vendor_hash) else {
+    let Some(&(_, _, image, fingerprint)) = known(&ramdisk_hash, &vendor_hash) else {
         return Ok(Prepared::Unsupported);
     };
     if out_vendor.exists() && !folder.join(STATE_FILE).is_file() {
@@ -371,8 +488,12 @@ fn prepare(
             out_vendor.display()
         ));
     }
-    let (new_ramdisk, fstab) = fixed_ramdisk(&ramdisk_bytes)?;
-    let new_vendor = fixed_vendor(&vendor_bytes, &fstab, payload)?;
+    let ramdisk_props = inputs
+        .model
+        .map(|device| devices::ramdisk_build_prop(device, fingerprint));
+    let (new_ramdisk, fstab) = fixed_ramdisk(&ramdisk_bytes, ramdisk_props.as_deref())?;
+    let vendor_props = inputs.model.map(|device| (inputs.vendor_props, device));
+    let new_vendor = fixed_vendor(&vendor_bytes, &fstab, payload, vendor_props)?;
     fs::create_dir_all(folder).map_err(|e| format!("{e}: {}", folder.display()))?;
     let io_error = |e: io::Error| format!("{e}: {}", folder.display());
     // The state goes first: from here on the vendor disk counts as ours.
@@ -413,11 +534,15 @@ fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
 
 // ------------------------------------------------------------------ ramdisk
 
-/// The ramdisk with `/vendor` mounted from the vendor disk first, written as
-/// an uncompressed archive the kernel unpacks as it is, and the new mount table.
-fn fixed_ramdisk(image: &[u8]) -> Result<(Vec<u8>, String), String> {
+/// The ramdisk with `/vendor` mounted from the vendor disk first (and, for a
+/// device model, its property file `props`), written as an uncompressed
+/// archive the kernel unpacks as it is, and the new mount table.
+fn fixed_ramdisk(image: &[u8], props: Option<&str>) -> Result<(Vec<u8>, String), String> {
     let raw = lz4_legacy(image)?;
     let mut entries = cpio_entries(&raw)?;
+    if let Some(props) = props {
+        add_ramdisk_props(&mut entries, props)?;
+    }
     let mut fstab = None;
     for entry in &mut entries {
         if entry.name == RAMDISK_FSTAB {
@@ -429,6 +554,55 @@ fn fixed_ramdisk(image: &[u8]) -> Result<(Vec<u8>, String), String> {
     }
     let fstab = fstab.ok_or("the ramdisk has no first-stage mount table")?;
     Ok((cpio_write(&entries), fstab))
+}
+
+/// Adds the property file, and the folders on its way, before the last
+/// archive's end marker: entries after a marker belong to the next archive.
+fn add_ramdisk_props(entries: &mut Vec<CpioEntry>, props: &str) -> Result<(), String> {
+    let template = entries
+        .iter()
+        .find(|entry| entry.name == RAMDISK_FSTAB)
+        .map(|entry| entry.fields)
+        .ok_or("the ramdisk has no first-stage mount table")?;
+    let end = entries
+        .iter()
+        .rposition(|entry| entry.name == "TRAILER!!!")
+        .unwrap_or(entries.len());
+    let mut inode = entries
+        .iter()
+        .map(|entry| entry.fields[0])
+        .max()
+        .unwrap_or(0);
+    let mut added: Vec<CpioEntry> = Vec::new();
+    for path in RAMDISK_PROPS {
+        let parts: Vec<&str> = path.split('/').collect();
+        for depth in 1..=parts.len() {
+            let name = parts[..depth].join("/");
+            let file = depth == parts.len();
+            if entries.iter().chain(&added).any(|entry| entry.name == name) {
+                if file {
+                    return Err(format!("the ramdisk already has {name}"));
+                }
+                continue;
+            }
+            inode += 1;
+            let mut fields = template;
+            fields[0] = inode;
+            fields[1] = if file { 0o100644 } else { 0o040755 };
+            fields[4] = if file { 1 } else { 2 };
+            added.push(CpioEntry {
+                fields,
+                name,
+                data: if file {
+                    props.as_bytes().to_vec()
+                } else {
+                    Vec::new()
+                },
+            });
+        }
+    }
+    entries.splice(end..end, added);
+    Ok(())
 }
 
 fn fixed_fstab(text: &str) -> Result<String, String> {
@@ -588,12 +762,26 @@ fn cpio_write(entries: &[CpioEntry]) -> Vec<u8> {
 
 // ------------------------------------------------------------------ vendor disk
 
-fn fixed_vendor(disk: &[u8], fstab: &str, payload: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
+/// `props`: the vendor partition's property file and the device model whose
+/// board and chip names go in it.
+fn fixed_vendor(
+    disk: &[u8],
+    fstab: &str,
+    payload: &[(&str, &[u8])],
+    props: Option<(&str, &Device)>,
+) -> Result<Vec<u8>, String> {
     let partition = gpt_partition(disk)?;
     let mut fs = Erofs::open(disk[partition.clone()].to_vec())?;
     fs.replace(VENDOR_FSTAB, fstab.as_bytes())?;
     for (path, bytes) in payload {
         fs.replace(path, bytes)?;
+    }
+    if let Some((path, device)) = props {
+        let inode = fs.inode(fs.lookup(path)?)?;
+        let original = fs.contents(&inode)?;
+        let text = std::str::from_utf8(&original)
+            .map_err(|_| format!("vendor partition: {path} is not text"))?;
+        fs.replace(path, devices::vendor_build_prop(text, device).as_bytes())?;
     }
     fs.seal();
     gpt_rebuild(disk, &fs.image)
@@ -917,6 +1105,7 @@ impl Erofs {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
 
     const FIXTURES: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
@@ -927,8 +1116,6 @@ mod tests {
         ("/lib64/hw/vulkan.ranchu.so", b"corrected vulkan driver"),
         ("/lib64/libOpenglCodecCommon.so", &[7u8; 9000]),
     ];
-
-    type Supported = &'static [(&'static str, &'static str, &'static str)];
 
     fn fixture(name: &str) -> Vec<u8> {
         fs::read(Path::new(FIXTURES).join(name)).unwrap()
@@ -942,7 +1129,7 @@ mod tests {
         fs::write(dir.path().join("vendor.img"), &vendor).unwrap();
         let ramdisk: &'static str = sha256_hex(&ramdisk).leak();
         let vendor: &'static str = sha256_hex(&vendor).leak();
-        let entry: Supported = Box::leak(Box::new([(ramdisk, vendor, "test image")]));
+        let entry: Supported = Box::leak(Box::new([(ramdisk, vendor, "test image", FINGERPRINT)]));
         (dir, entry)
     }
 
@@ -962,9 +1149,27 @@ mod tests {
         supported: Supported,
         locale: Locale,
     ) -> (Command, Option<String>) {
+        let (command, outcome) = run_model(plan, image, root, payload, None, supported, locale);
+        (command, outcome.note)
+    }
+
+    /// The fixture's vendor disk has no `build.prop`: a small text file of it
+    /// stands in for it.
+    const TEST_VENDOR_PROPS: &str = "/lib64/egl/other.txt";
+    const FINGERPRINT: &str = "test/test_x86_64/test:17/T1/1:user/release-keys";
+
+    fn run_model(
+        plan: Plan,
+        image: &Path,
+        root: &Path,
+        payload: &[(&str, &[u8])],
+        model: Option<&Device>,
+        supported: Supported,
+        locale: Locale,
+    ) -> (Command, Outcome) {
         let mut command = Command::new("engine");
         let (folder, device) = (root.join(FOLDER), root.join("device"));
-        let note = apply_with(
+        let outcome = apply_with(
             &mut command,
             plan,
             image,
@@ -972,11 +1177,15 @@ mod tests {
                 folder: &folder,
                 device: &device,
             },
-            payload,
+            &Inputs {
+                payload,
+                model,
+                vendor_props: TEST_VENDOR_PROPS,
+            },
             supported,
             locale,
         );
-        (command, note)
+        (command, outcome)
     }
 
     #[test]
@@ -1010,7 +1219,7 @@ mod tests {
 
     #[test]
     fn the_ramdisk_is_unpacked_and_written_back_with_the_new_table() {
-        let (ramdisk, fstab) = fixed_ramdisk(&fixture("ramdisk.img")).unwrap();
+        let (ramdisk, fstab) = fixed_ramdisk(&fixture("ramdisk.img"), None).unwrap();
         assert!(fstab.contains(VENDOR_DEVICE));
         let entries = cpio_entries(&ramdisk).unwrap();
         let table = entries.iter().find(|e| e.name == RAMDISK_FSTAB).unwrap();
@@ -1026,13 +1235,13 @@ mod tests {
                 assert_eq!(a.data, b.data);
             }
         }
-        assert!(fixed_ramdisk(b"not compressed").is_err());
+        assert!(fixed_ramdisk(b"not compressed", None).is_err());
     }
 
     #[test]
     fn the_vendor_files_get_the_new_contents_and_keep_their_inodes() {
         let disk = fixture("vendor.img");
-        let fixed = fixed_vendor(&disk, "new table\n", TEST_PAYLOAD).unwrap();
+        let fixed = fixed_vendor(&disk, "new table\n", TEST_PAYLOAD, None).unwrap();
         let partition = gpt_partition(&fixed).unwrap();
         let fs = Erofs::open(fixed[partition.clone()].to_vec()).unwrap();
         let before = Erofs::open(disk[gpt_partition(&disk).unwrap()].to_vec()).unwrap();
@@ -1067,8 +1276,8 @@ mod tests {
         assert_eq!(le_u64(backup, 24) as usize, fixed.len() / SECTOR - 1);
         assert_eq!(le_u32(backup, 88), le_u32(header, 88));
         assert!(partition.end <= fixed.len() - 33 * SECTOR);
-        assert!(fixed_vendor(&disk, "t", &[("/lib64/missing.so", b"x")]).is_err());
-        assert!(fixed_vendor(&disk, "t", &[("/lib64", b"x")]).is_err());
+        assert!(fixed_vendor(&disk, "t", &[("/lib64/missing.so", b"x")], None).is_err());
+        assert!(fixed_vendor(&disk, "t", &[("/lib64", b"x")], None).is_err());
     }
 
     #[test]
@@ -1076,8 +1285,8 @@ mod tests {
         let mut disk = fixture("vendor.img");
         let partition = gpt_partition(&disk).unwrap();
         disk[partition.start + SUPER + 36] ^= 1;
-        assert!(fixed_vendor(&disk, "t", TEST_PAYLOAD).is_err());
-        assert!(fixed_vendor(&[0u8; 4096], "t", TEST_PAYLOAD).is_err());
+        assert!(fixed_vendor(&disk, "t", TEST_PAYLOAD, None).is_err());
+        assert!(fixed_vendor(&[0u8; 4096], "t", TEST_PAYLOAD, None).is_err());
     }
 
     #[test]
@@ -1267,6 +1476,157 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_device_model_adds_its_property_files_and_keeps_the_rest() {
+        let device = devices::find("phone-a").unwrap();
+        let props = devices::ramdisk_build_prop(device, FINGERPRINT);
+        let (ramdisk, _) = fixed_ramdisk(&fixture("ramdisk.img"), Some(&props)).unwrap();
+        let entries = cpio_entries(&ramdisk).unwrap();
+        let plain = cpio_entries(&fixed_ramdisk(&fixture("ramdisk.img"), None).unwrap().0).unwrap();
+        for path in RAMDISK_PROPS {
+            let file = entries.iter().find(|e| e.name == path).unwrap();
+            assert_eq!(file.data, props.as_bytes());
+            assert_eq!(file.fields[1], 0o100644);
+            // Every folder on its way comes before it.
+            let at = entries.iter().position(|e| e.name == path).unwrap();
+            let mut folder = path;
+            while let Some((parent, _)) = folder.rsplit_once('/') {
+                let index = entries.iter().position(|e| e.name == parent).unwrap();
+                assert!(index < at, "{parent}");
+                assert_eq!(entries[index].fields[1] & 0o170000, 0o040000, "{parent}");
+                folder = parent;
+            }
+        }
+        // Before the end marker, with inodes of their own; nothing else changes.
+        assert_eq!(entries.last().unwrap().name, "TRAILER!!!");
+        let inodes: BTreeSet<u32> = entries
+            .iter()
+            .filter(|e| e.name != "TRAILER!!!")
+            .map(|e| e.fields[0])
+            .collect();
+        assert_eq!(
+            inodes.len(),
+            entries.len() - entries.iter().filter(|e| e.name == "TRAILER!!!").count()
+        );
+        let kept: Vec<_> = entries
+            .iter()
+            .filter(|e| plain.iter().any(|p| p.name == e.name))
+            .map(|e| (&e.name, &e.data))
+            .collect();
+        let before: Vec<_> = plain.iter().map(|e| (&e.name, &e.data)).collect();
+        assert_eq!(kept, before);
+        // The vendor copy gets the board and chip names.
+        let disk = fixture("vendor.img");
+        let fixed = fixed_vendor(&disk, "t", &[], Some((TEST_VENDOR_PROPS, device))).unwrap();
+        let fs = Erofs::open(fixed[gpt_partition(&fixed).unwrap()].to_vec()).unwrap();
+        let text = fs
+            .contents(&fs.inode(fs.lookup(TEST_VENDOR_PROPS).unwrap()).unwrap())
+            .unwrap();
+        let text = String::from_utf8(text).unwrap();
+        assert!(text.starts_with("other\n"), "{text}");
+        assert!(text.contains("\nro.soc.model=SM8650\n"), "{text}");
+        assert!(fixed_vendor(&disk, "t", &[], Some(("/missing.prop", device))).is_err());
+    }
+
+    #[test]
+    fn a_device_model_needs_a_known_image_and_the_stock_engine() {
+        let (dir, supported) = image();
+        let root = dir.path().join("profile");
+        fs::create_dir_all(root.join("device")).unwrap();
+        let device = devices::find("phone-a").unwrap();
+        // With the drivers switched off, the model still gets its files.
+        for plan in [Plan::Apply, Plan::SettingOff, Plan::SwitchedOff] {
+            let (command, outcome) = run_model(
+                plan,
+                dir.path(),
+                &root,
+                TEST_PAYLOAD,
+                Some(device),
+                supported,
+                Locale::EnUs,
+            );
+            assert!(args(&command).contains(&"-ramdisk".to_owned()), "{plan:?}");
+            assert_eq!(outcome.model.as_deref(), Some("phone-a"));
+            assert!(outcome.model_ready);
+            let line = outcome.model_note.unwrap();
+            assert!(line.contains("High-end phone A"), "{line}");
+            let disk = fs::read(root.join("device").join(VENDOR_FILE)).unwrap();
+            let fs = Erofs::open(disk[gpt_partition(&disk).unwrap()].to_vec()).unwrap();
+            let driver = fs
+                .inode(fs.lookup("/lib64/hw/vulkan.ranchu.so").unwrap())
+                .unwrap();
+            if plan == Plan::Apply {
+                assert_eq!(fs.contents(&driver).unwrap(), b"corrected vulkan driver");
+            } else {
+                // The image's own library, where it was.
+                let stock = fixture("vendor.img");
+                let stock = Erofs::open(stock[gpt_partition(&stock).unwrap()].to_vec()).unwrap();
+                let own = stock
+                    .inode(stock.lookup("/lib64/hw/vulkan.ranchu.so").unwrap())
+                    .unwrap();
+                assert_eq!(
+                    (driver.start, driver.layout),
+                    (own.start, own.layout),
+                    "{plan:?}"
+                );
+            }
+            let ramdisk = fs::read(root.join(FOLDER).join("ramdisk.img")).unwrap();
+            let props = cpio_entries(&ramdisk)
+                .unwrap()
+                .into_iter()
+                .find(|e| e.name == RAMDISK_PROPS[0])
+                .unwrap();
+            let props = String::from_utf8(props.data).unwrap();
+            assert!(props.contains(&format!("ro.build.fingerprint={FINGERPRINT}\n")));
+            assert!(props.contains("ro.product.model=SM-S928B\n"));
+        }
+        // Another model: the files are written again.
+        let other = devices::find("phone-c").unwrap();
+        let (_, outcome) = run_model(
+            Plan::Apply,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            Some(other),
+            supported,
+            Locale::EnUs,
+        );
+        assert_eq!(outcome.model.as_deref(), Some("phone-c"));
+        let ramdisk = fs::read(root.join(FOLDER).join("ramdisk.img")).unwrap();
+        assert!(String::from_utf8_lossy(&ramdisk).contains("ro.product.model=SM-S918B\n"));
+        // No model and the drivers off: nothing is written, a model could apply.
+        let (command, outcome) = run_model(
+            Plan::SettingOff,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            None,
+            supported,
+            Locale::EnUs,
+        );
+        assert!(args(&command).is_empty());
+        assert!(outcome.model_ready && outcome.model.is_none() && outcome.model_note.is_none());
+        assert!(!root.join("device").join(VENDOR_FILE).exists());
+        // An image the client does not know, or another engine: no model.
+        for (plan, supported) in [(Plan::Apply, &[][..]), (Plan::Skip, supported)] {
+            for locale in LOCALES {
+                let (command, outcome) = run_model(
+                    plan,
+                    dir.path(),
+                    &root,
+                    TEST_PAYLOAD,
+                    Some(device),
+                    supported,
+                    locale,
+                );
+                assert!(args(&command).is_empty());
+                assert!(!outcome.model_ready && outcome.model.is_none());
+                let line = outcome.model_note.unwrap();
+                assert!(line.contains(device.label(locale)), "{line}");
+            }
+        }
+    }
+
     /// Writes the corrected files for a real image: set
     /// `RUSTEMUDROID_TEST_GUEST_IMAGE` (the image folder) and
     /// `RUSTEMUDROID_TEST_GUEST_OUTPUT` (an empty folder with a `device` folder inside).
@@ -1288,5 +1648,36 @@ mod tests {
             println!("{round}: {note:?} in {:?}", started.elapsed());
             assert!(args(&command).contains(&"-ramdisk".to_owned()));
         }
+        // A device model, with the image's real vendor property file.
+        let device = devices::find("phone-a").unwrap();
+        let mut command = Command::new("engine");
+        let (folder, virtual_device) = (output.join(FOLDER), output.join("device"));
+        let outcome = apply_with(
+            &mut command,
+            Plan::Apply,
+            &image,
+            &Places {
+                folder: &folder,
+                device: &virtual_device,
+            },
+            &Inputs {
+                payload: PAYLOAD,
+                model: Some(device),
+                vendor_props: VENDOR_PROPS,
+            },
+            SUPPORTED,
+            Locale::EnUs,
+        );
+        println!("{outcome:?}");
+        assert_eq!(outcome.model.as_deref(), Some("phone-a"));
+        let disk = fs::read(virtual_device.join(VENDOR_FILE)).unwrap();
+        let fs = Erofs::open(disk[gpt_partition(&disk).unwrap()].to_vec()).unwrap();
+        let props = fs
+            .contents(&fs.inode(fs.lookup(VENDOR_PROPS).unwrap()).unwrap())
+            .unwrap();
+        let props = String::from_utf8(props).unwrap();
+        println!("{props}");
+        assert!(props.contains("\nro.soc.model=SM8650\n"));
+        assert!(props.contains("\nro.product.board=pineapple\n"));
     }
 }

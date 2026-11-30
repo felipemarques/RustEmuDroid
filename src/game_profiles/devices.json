@@ -1,0 +1,65 @@
+{
+  "version": 1,
+  "devices": [
+    {
+      "id": "phone-a",
+      "label": {
+        "pt-BR": "Celular topo de linha A · GPU móvel mais recente",
+        "en-US": "High-end phone A · latest mobile GPU",
+        "es-ES": "Móvil de gama alta A · GPU móvil más reciente"
+      },
+      "comment": "2024 flagship, SM8650 platform, 120 Hz panel.",
+      "properties": {
+        "ro.product.brand": "samsung",
+        "ro.product.manufacturer": "samsung",
+        "ro.product.model": "SM-S928B",
+        "ro.product.device": "e3q",
+        "ro.product.name": "e3qxeea",
+        "ro.product.board": "pineapple",
+        "ro.soc.manufacturer": "QTI",
+        "ro.soc.model": "SM8650"
+      },
+      "gpu_identity": { "name": "Adreno (TM) 750" }
+    },
+    {
+      "id": "gaming-phone-b",
+      "label": {
+        "pt-BR": "Celular gamer B · GPU móvel mais recente",
+        "en-US": "Gaming phone B · latest mobile GPU",
+        "es-ES": "Móvil gaming B · GPU móvil más reciente"
+      },
+      "comment": "2024 gaming phone, SM8650 platform, 165 Hz panel.",
+      "properties": {
+        "ro.product.brand": "asus",
+        "ro.product.manufacturer": "asus",
+        "ro.product.model": "ASUS_AI2401_A",
+        "ro.product.device": "ASUS_AI2401",
+        "ro.product.name": "WW_AI2401",
+        "ro.product.board": "pineapple",
+        "ro.soc.manufacturer": "QTI",
+        "ro.soc.model": "SM8650"
+      },
+      "gpu_identity": { "name": "Adreno (TM) 750" }
+    },
+    {
+      "id": "phone-c",
+      "label": {
+        "pt-BR": "Celular topo de linha C · GPU móvel da geração anterior",
+        "en-US": "High-end phone C · previous-generation mobile GPU",
+        "es-ES": "Móvil de gama alta C · GPU móvil de la generación anterior"
+      },
+      "comment": "2023 flagship, SM8550 platform, 120 Hz panel.",
+      "properties": {
+        "ro.product.brand": "samsung",
+        "ro.product.manufacturer": "samsung",
+        "ro.product.model": "SM-S918B",
+        "ro.product.device": "dm3q",
+        "ro.product.name": "dm3qxeea",
+        "ro.product.board": "kalama",
+        "ro.soc.manufacturer": "QTI",
+        "ro.soc.model": "SM8550"
+      },
+      "gpu_identity": { "name": "Adreno (TM) 740" }
+    }
+  ]
+}

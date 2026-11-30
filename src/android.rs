@@ -902,6 +902,9 @@ pub struct BootOptions {
     /// Windows: the region the Vulkan compatibility layer reads the graphics
     /// card to report from (game profiles).
     pub gpu_identity: Option<std::sync::Arc<GpuIdentitySwitch>>,
+    /// The device model preset chosen for every app (Settings); a game's
+    /// restart (`game.device`) takes precedence.
+    pub device: Option<String>,
 }
 
 /// What the running Android started with, for game profiles.
@@ -915,6 +918,9 @@ pub struct SessionFacts {
     pub identity_ready: bool,
     /// Android's per-app OpenGL ES driver can be set in this session.
     pub angle_ready: bool,
+    /// A device model can be given to this profile's Android (its image and
+    /// engine allow it).
+    pub device_ready: bool,
 }
 
 pub enum BootEvent {
@@ -1272,6 +1278,7 @@ pub fn boot(
         game,
         game_profiles,
         gpu_identity,
+        device,
     } = options;
     if stop.load(Ordering::Acquire) {
         return Ok(());
@@ -1541,10 +1548,21 @@ pub fn boot(
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log));
     // The image's vendor partition with corrected graphics drivers, from the profile's folders.
-    let guest_drivers_note = guest_drivers::apply(
+    let model = game
+        .device
+        .as_deref()
+        .or(device.as_deref())
+        .and_then(game_profiles::devices::find);
+    let guest_drivers::Outcome {
+        note: guest_drivers_note,
+        model_note,
+        model: device_model,
+        model_ready: device_ready,
+    } = guest_drivers::apply(
         &mut command,
         sdk_image,
         guest_drivers,
+        model,
         &system_dir,
         &profile.root,
         &profile.avd_home.join(format!("{AVD}.avd")),
@@ -1753,6 +1771,9 @@ pub fn boot(
         notify(BootEvent::Message(note));
     }
     if let Some(note) = guest_drivers_note {
+        notify(BootEvent::Message(note));
+    }
+    if let Some(note) = model_note {
         notify(BootEvent::Message(note));
     }
     let start = Instant::now();
@@ -2007,9 +2028,11 @@ pub fn boot(
                     shared_vulkan_memory: uma_vulkan_memory,
                     vulkan_layer: game.vulkan_layer.clone(),
                     refresh_rate: vsync,
+                    device: device_model.clone(),
                 },
                 identity_ready,
                 angle_ready,
+                device_ready,
             }));
             notify(BootEvent::Ready(format!(
                 "{} {:.1}s ({serial}, Android {}, sys.boot_completed=1).",

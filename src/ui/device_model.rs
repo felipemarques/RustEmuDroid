@@ -1,0 +1,51 @@
+//! Settings → Device model: the phone model Android reports to every app of
+//! the profile (`crate::game_profiles::devices`).
+
+use eframe::egui;
+
+use super::{Locale, settings::LaunchConfig, theme};
+use crate::game_profiles::devices;
+
+pub(super) fn section(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Locale) {
+    let label = theme::label(
+        ui,
+        locale.pick(
+            "Modelo do aparelho",
+            "Device model",
+            "Modelo del dispositivo",
+        ),
+    );
+    let stock = locale.pick(
+        "O do Android da imagem (padrão)",
+        "The Android image's own (default)",
+        "El de la imagen de Android (predeterminado)",
+    );
+    let chosen = draft.device_model().and_then(devices::find);
+    let mut selected = chosen.map(|device| device.id.clone());
+    let text = chosen.map_or(stock, |device| device.label(locale));
+    theme::select(ui, "device-model", text, |ui| {
+        ui.selectable_value(&mut selected, None, stock);
+        for device in devices::built_in() {
+            ui.selectable_value(&mut selected, Some(device.id.clone()), device.label(locale));
+        }
+    })
+    .labelled_by(label.id)
+    .on_hover_text(locale.pick(
+        "Alguns jogos só liberam as taxas de quadros e a qualidade mais altas em celulares que conhecem. Com um modelo escolhido, o Android informa a todos os apps deste perfil o modelo, a marca e o chip desse celular, e o nome da placa de vídeo dele. A impressão digital do sistema não muda. Vale nas imagens do Android que o cliente conhece, na próxima vez que o Android iniciar.",
+        "Some games offer their highest frame rates and quality only on phones they know. With a model chosen, Android reports that phone's model, brand and chip, and its graphics card name, to every app of this profile. The system fingerprint does not change. Applies to the Android images the client knows, the next time Android starts.",
+        "Algunos juegos solo ofrecen sus frecuencias de fotogramas y su calidad más altas en móviles que conocen. Con un modelo elegido, Android comunica a todas las aplicaciones de este perfil el modelo, la marca y el chip de ese móvil, y el nombre de su tarjeta gráfica. La huella digital del sistema no cambia. Se aplica a las imágenes de Android que conoce el cliente, la próxima vez que se inicie Android.",
+    ));
+    if selected.as_deref() != chosen.map(|device| device.id.as_str()) {
+        draft.set_device_model(selected.as_deref());
+    }
+    if chosen.is_some() {
+        theme::label(
+            ui,
+            locale.pick(
+                "Um jogo com modelo próprio no seu perfil pede para reiniciar o Android com ele.",
+                "A game with a model of its own in its profile asks to restart Android with it.",
+                "Un juego con un modelo propio en su perfil pide reiniciar Android con él.",
+            ),
+        );
+    }
+}

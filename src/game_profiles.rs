@@ -34,11 +34,20 @@
 //! - `gpu_identity`: the graphics card name, and optionally the vendor and
 //!   device IDs, that Vulkan reports to Android while the game's process
 //!   runs. Off unless an entry asks for it.
+//! - `device`: a device model preset (`devices.json`, [`devices`]): the
+//!   phone model, brand and chip Android reports to apps, fixed when Android
+//!   starts. When the game is in front and the running Android has another
+//!   model, the client offers once to restart Android with this one. A
+//!   model chosen in Settings applies to every app; the graphics card name
+//!   of the model in use is reported to every app that opens a window,
+//!   unless its profile has a `gpu_identity` of its own.
 //!
 //! Each entry has a per-game switch in Settings; a game switched off gets no
 //! setting from its profile.
 // The command-line build uses only the OpenGL ES driver part.
 #![cfg_attr(not(feature = "ui"), allow(dead_code))]
+
+pub(crate) mod devices;
 
 use std::{
     collections::BTreeSet,
@@ -189,6 +198,8 @@ pub(crate) struct Settings {
     pub vulkan_layer: Vec<String>,
     pub refresh_rate: Option<u16>,
     pub gpu_identity: Option<GpuIdentity>,
+    /// A device model preset ([`devices`]) by its id.
+    pub device: Option<String>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -213,6 +224,8 @@ pub(crate) struct BootNeeds {
     /// The display rate Android starts with: above 60 Hz, or 60 Hz for a
     /// game that holds 60 frames per second.
     pub refresh_rate: Option<u16>,
+    /// The device model preset Android starts with ([`devices`]).
+    pub device: Option<String>,
 }
 
 impl BootNeeds {
@@ -231,6 +244,10 @@ impl BootNeeds {
                 .cloned()
                 .collect(),
             refresh_rate: restart_rate(self.refresh_rate, session.refresh_rate),
+            device: self
+                .device
+                .clone()
+                .filter(|device| session.device.as_ref() != Some(device)),
         }
     }
 
@@ -248,6 +265,7 @@ impl BootNeeds {
             // Only a rate the running one does not cover: otherwise Android
             // starts at the saved rate, as without the game.
             refresh_rate: restart_rate(self.refresh_rate, session.refresh_rate),
+            device: self.device.clone().or_else(|| session.device.clone()),
         }
     }
 
@@ -263,8 +281,28 @@ impl BootNeeds {
         if let Some(rate) = self.refresh_rate {
             lines.push(refresh_label(rate, locale));
         }
+        if let Some(line) = self.device.as_deref().map(|id| device_line(id, locale)) {
+            lines.push(line);
+        }
         lines
     }
+}
+
+/// The device model line of a preset id.
+fn device_line(id: &str, locale: Locale) -> String {
+    devices::find(id).map_or_else(
+        || {
+            format!(
+                "{}: {id}",
+                locale.pick(
+                    "Modelo do aparelho",
+                    "Device model",
+                    "Modelo del dispositivo"
+                )
+            )
+        },
+        |device| device.describe(locale),
+    )
 }
 
 fn shared_memory_label(locale: Locale) -> &'static str {
@@ -348,6 +386,7 @@ impl Settings {
                     effective_refresh(rate, monitor)
                 }
             }),
+            device: self.device.clone(),
         }
     }
 
@@ -410,6 +449,9 @@ impl Settings {
                 ),
                 identity.name
             ));
+        }
+        if let Some(line) = self.device.as_deref().map(|id| device_line(id, locale)) {
+            lines.push(line);
         }
         lines
     }
@@ -616,6 +658,123 @@ fn read_limited(path: &Path) -> std::io::Result<String> {
     Ok(text)
 }
 
+/// The keys an entry may have. `why` is read by people, not by the client.
+pub(crate) const ENTRY_KEYS: [&str; 10] = [
+    "package",
+    "card",
+    "why",
+    "gles_driver",
+    "launch_extras",
+    "shared_vulkan_memory",
+    "vulkan_layer",
+    "refresh_rate",
+    "gpu_identity",
+    "device",
+];
+
+/// What `rustemudroid profiles check` prints for a file.
+pub(crate) struct Report {
+    pub text: String,
+    pub problems: usize,
+}
+
+/// Reads a user's profile file as the client would and says what each entry
+/// would do, which built-in entries it replaces, and what is wrong: entries
+/// the client skips and keys it does not know (a misspelt key is ignored).
+pub(crate) fn check_file(path: &Path, locale: Locale) -> Report {
+    let source = match read_limited(path) {
+        Ok(source) => source,
+        Err(error) => {
+            return Report {
+                text: format!("{}\n  {error}\n", path.display()),
+                problems: 1,
+            };
+        }
+    };
+    let report = check_file_text(&source, locale);
+    Report {
+        text: format!("{}\n{}", path.display(), report.text),
+        ..report
+    }
+}
+
+/// [`check_file`] for the text of a file.
+pub(crate) fn check_file_text(source: &str, locale: Locale) -> Report {
+    let mut text = String::new();
+    let (entries, mut problems) = parse(source, Origin::User, locale);
+    if let Ok(root) = serde_json::from_str::<Value>(source) {
+        for key in root.as_object().into_iter().flat_map(|root| root.keys()) {
+            if !matches!(key.as_str(), "version" | "profiles") {
+                problems.push(unknown_key(key, None, locale));
+            }
+        }
+        let list = root.get("profiles").and_then(Value::as_array);
+        for (index, value) in list.into_iter().flatten().enumerate() {
+            for key in value.as_object().into_iter().flat_map(|entry| entry.keys()) {
+                if !ENTRY_KEYS.contains(&key.as_str()) {
+                    problems.push(unknown_key(key, Some(index + 1), locale));
+                }
+            }
+        }
+    }
+    let table = built_in();
+    for entry in &entries {
+        text.push_str(&format!(
+            "  {} · {}\n",
+            entry.package,
+            entry.card.label(locale)
+        ));
+        for line in entry.settings.describe(locale) {
+            text.push_str(&format!("    {line}\n"));
+        }
+        if table
+            .iter()
+            .any(|known| known.package == entry.package && known.card == entry.card)
+        {
+            text.push_str(&format!(
+                "    {}\n",
+                locale.pick(
+                    "substitui a entrada embutida deste jogo",
+                    "replaces the built-in entry of this game",
+                    "sustituye la entrada integrada de este juego",
+                )
+            ));
+        }
+    }
+    if entries.is_empty() {
+        text.push_str(&format!(
+            "  {}\n",
+            locale.pick(
+                "nenhuma entrada válida",
+                "no valid entry",
+                "ninguna entrada válida"
+            )
+        ));
+    }
+    for problem in &problems {
+        text.push_str(&format!("  ! {problem}\n"));
+    }
+    Report {
+        text,
+        problems: problems.len(),
+    }
+}
+
+fn unknown_key(key: &str, entry: Option<usize>, locale: Locale) -> String {
+    let unknown = locale.pick(
+        "chave desconhecida, ignorada",
+        "unknown key, ignored",
+        "clave desconocida, ignorada",
+    );
+    match entry {
+        Some(index) => format!(
+            "{} {index}: {key}: {unknown}",
+            locale.pick("entrada", "entry", "entrada")
+        ),
+        None => format!("{key}: {unknown}"),
+    }
+}
+
 /// The built-in table. Checked by the tests: every entry parses.
 pub(crate) fn built_in() -> Vec<Entry> {
     parse(BUILT_IN, Origin::BuiltIn, Locale::EnUs).0
@@ -729,6 +888,15 @@ fn entry(value: &Value, origin: Origin) -> Result<Entry, &'static str> {
         None => None,
         Some(identity) => Some(gpu_identity(identity).ok_or("gpu_identity")?),
     };
+    let device = match value.get("device") {
+        None => None,
+        Some(id) => Some(
+            id.as_str()
+                .filter(|id| devices::find(id).is_some())
+                .ok_or("device")?
+                .to_owned(),
+        ),
+    };
     Ok(Entry {
         package: package.to_owned(),
         card,
@@ -739,6 +907,7 @@ fn entry(value: &Value, origin: Origin) -> Result<Entry, &'static str> {
             vulkan_layer,
             refresh_rate,
             gpu_identity,
+            device,
         },
         origin,
     })
@@ -1106,6 +1275,7 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             shared_vulkan_memory: true,
             vulkan_layer: vec!["a".into()],
             refresh_rate: Some(60),
+            device: None,
         };
         let missing = needs.missing_from(&session);
         assert_eq!(
@@ -1114,6 +1284,7 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
                 shared_vulkan_memory: false,
                 vulkan_layer: vec!["b".into()],
                 refresh_rate: Some(90),
+                device: None,
             }
         );
         assert!(needs.missing_from(&needs.merged_with(&session)).is_empty());
@@ -1138,6 +1309,51 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             .is_empty()
         );
         assert_eq!(missing.describe(Locale::EnUs).len(), 2);
+    }
+
+    #[test]
+    fn a_device_model_is_read_from_an_entry_and_asks_for_a_restart_once() {
+        let (entries, problems) = parse(
+            r#"{"profiles": [
+                {"package": "a.game", "device": "phone-a"},
+                {"package": "b.game", "device": "no-such-phone"},
+                {"package": "c.game", "device": 3}
+            ]}"#,
+            Origin::User,
+            Locale::EnUs,
+        );
+        assert_eq!(problems, ["entry 2: device", "entry 3: device"]);
+        let settings = &entries[0].settings;
+        assert_eq!(settings.device.as_deref(), Some("phone-a"));
+        let line = settings.describe(Locale::EnUs).join(" ");
+        assert!(line.contains("Device model: High-end phone A"), "{line}");
+        let needs = settings.boot_needs(None);
+        assert_eq!(needs.device.as_deref(), Some("phone-a"));
+        // Stock Android or another model: a restart with this one.
+        let stock = BootNeeds::default();
+        assert_eq!(
+            needs.missing_from(&stock).device.as_deref(),
+            Some("phone-a")
+        );
+        let other = BootNeeds {
+            device: Some("phone-c".into()),
+            ..BootNeeds::default()
+        };
+        assert_eq!(needs.merged_with(&other).device.as_deref(), Some("phone-a"));
+        // Running with it already: nothing to offer.
+        assert!(needs.missing_from(&needs.merged_with(&stock)).is_empty());
+        // A game without a model keeps the running one.
+        assert_eq!(
+            BootNeeds {
+                shared_vulkan_memory: true,
+                ..BootNeeds::default()
+            }
+            .merged_with(&other)
+            .device
+            .as_deref(),
+            Some("phone-c")
+        );
+        assert_eq!(needs.describe(Locale::PtBr).len(), 1);
     }
 
     #[test]
@@ -1290,12 +1506,13 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
                 vendor_id: None,
                 device_id: None,
             }),
+            device: Some("phone-a".into()),
         };
         let lines: Vec<_> = [Locale::PtBr, Locale::EnUs, Locale::EsEs]
             .into_iter()
             .map(|locale| settings.describe(locale))
             .collect();
-        assert!(lines.iter().all(|lines| lines.len() == 6));
+        assert!(lines.iter().all(|lines| lines.len() == 7));
         assert_ne!(lines[0], lines[1]);
         assert_ne!(lines[1], lines[2]);
     }

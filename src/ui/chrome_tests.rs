@@ -221,6 +221,7 @@ fn title_bar_layout_and_window_actions() {
             performance_engine_by_profile: Default::default(),
             performance_power_by_profile: Default::default(),
             guest_drivers_by_profile: Default::default(),
+            device_model_by_profile: Default::default(),
             show_fps: true,
             android_fps: false,
             adaptive_video: false,

@@ -18,6 +18,8 @@
 //!   It is taken back when another app starts to show a window, when the game
 //!   leaves the front and when its process ends, and set again when the game
 //!   comes back to the front; other apps opened meanwhile see the real card.
+//!   When Android runs with a device model, every app that starts to show a
+//!   window is told that model's card instead (a game's own card first).
 //!
 //! - the first time an app whose profile does not choose the OpenGL ES driver
 //!   comes to the front, looks in its APK for the library of an engine that
@@ -244,11 +246,16 @@ impl GameRuntime {
         self.watch_replies = None;
         self.arming = None;
         let Some(facts) = &self.facts else { return };
-        let Some(switch) = self
-            .identity
-            .clone()
-            .filter(|_| facts.identity_ready && self.catalog.has_identity(facts.card))
-        else {
+        // The card of the device model Android runs with, for every app.
+        let default = facts
+            .boot
+            .device
+            .as_deref()
+            .and_then(crate::game_profiles::devices::find)
+            .and_then(|device| device.gpu_identity.clone());
+        let Some(switch) = self.identity.clone().filter(|_| {
+            facts.identity_ready && (default.is_some() || self.catalog.has_identity(facts.card))
+        }) else {
             return;
         };
         switch.disarm();
@@ -264,11 +271,13 @@ impl GameRuntime {
                 ))
             })
             .collect();
-        if identities.is_empty() {
+        if identities.is_empty() && default.is_none() {
             return;
         }
         let (outbox, replies) = mpsc::channel();
-        let arming = Arc::new(Mutex::new(Arming::new(identities, switch)));
+        let mut arming = Arming::new(identities, switch);
+        arming.default = default;
+        let arming = Arc::new(Mutex::new(arming));
         match IdentityWatch::start(&self.guest, arming.clone(), outbox, self.locale) {
             Ok(watch) => {
                 self.watch = Some(watch);
@@ -375,7 +384,11 @@ impl GameRuntime {
             settings.describe(self.locale).join("; ")
         ));
         self.enter(foreground, &settings, &facts, monitor);
-        let needs = settings.boot_needs(monitor);
+        let mut needs = settings.boot_needs(monitor);
+        if !facts.device_ready {
+            // This image or engine cannot take another model: no restart for it.
+            needs.device = None;
+        }
         let missing = needs.missing_from(&facts.boot);
         if missing.is_empty() || !offered.insert(foreground.to_owned()) {
             return None;
@@ -640,6 +653,9 @@ fn package_of(process: &str) -> &str {
 /// When the layer reports a game's graphics card.
 struct Arming {
     identities: BTreeMap<String, GpuIdentity>,
+    /// The card of the device model Android runs with: for every app that
+    /// starts to show a window, unless it has a card of its own.
+    default: Option<GpuIdentity>,
     switch: Arc<GpuIdentitySwitch>,
     /// Processes of the games alive: process ID and package.
     alive: BTreeMap<u32, String>,
@@ -655,14 +671,20 @@ impl Arming {
     fn new(identities: BTreeMap<String, GpuIdentity>, switch: Arc<GpuIdentitySwitch>) -> Self {
         Self {
             identities,
+            default: None,
             switch,
             alive: BTreeMap::new(),
             armed: None,
         }
     }
 
+    /// The card reported to `package`.
+    fn identity(&self, package: &str) -> Option<&GpuIdentity> {
+        self.identities.get(package).or(self.default.as_ref())
+    }
+
     fn arm(&mut self, package: &str, now: Instant) -> bool {
-        let Some(identity) = self.identities.get(package) else {
+        let Some(identity) = self.identity(package) else {
             return false;
         };
         if self
@@ -687,7 +709,9 @@ impl Arming {
     /// app's other processes); `window`: it starts for an activity.
     fn started(&mut self, name: &str, pid: u32, window: bool, now: Instant) -> bool {
         let package = package_of(name);
-        if self.identities.contains_key(package) {
+        let reported = self.identities.contains_key(package)
+            || (self.default.is_some() && (window || self.is_alive(package)));
+        if reported {
             self.alive.insert(pid, package.to_owned());
             return self.arm(package, now);
         }
@@ -769,13 +793,16 @@ impl IdentityWatch {
         let stdout = child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
         let child = Arc::new(Mutex::new(child));
         thread::spawn(move || {
+            // Each app's line once: with a device model every app gets the card.
+            let mut told = std::collections::BTreeSet::new();
             for line in BufReader::new(stdout).lines() {
                 let Ok(line) = line else { break };
                 let Ok(mut arming) = arming.lock() else { break };
                 match process_event(&line) {
                     Some(ProcessEvent::Started { pid, name, window }) => {
                         if arming.started(&name, pid, window, Instant::now())
-                            && let Some(identity) = arming.identities.get(package_of(&name))
+                            && told.insert(name.clone())
+                            && let Some(identity) = arming.identity(package_of(&name))
                         {
                             let _ = outbox.send(Reply::Note(format!(
                                 "{}: {name} → {}",
@@ -919,6 +946,78 @@ mod tests {
         );
     }
 
+    #[test]
+    fn with_a_device_model_every_app_with_a_window_gets_its_card() {
+        let switch = Arc::new(GpuIdentitySwitch::create().unwrap());
+        let own = GpuIdentity {
+            name: "Own GPU".into(),
+            vendor_id: None,
+            device_id: None,
+        };
+        let mut arming = Arming::new([("org.example.own".to_owned(), own)].into(), switch.clone());
+        arming.default = Some(GpuIdentity {
+            name: "Model GPU".into(),
+            vendor_id: None,
+            device_id: None,
+        });
+        let t0 = Instant::now();
+        // A service without a window: nothing.
+        assert!(!arming.started("com.example.service", 1, false, t0));
+        assert_eq!(switch.reported(), None);
+        // Any app with a window: the model's card; its other processes too.
+        assert!(arming.started("org.example.any", 2, true, t0));
+        assert_eq!(switch.reported().unwrap().name, "Model GPU");
+        assert!(arming.started("org.example.any:render", 3, false, t0));
+        // A game with a card of its own keeps it.
+        assert!(arming.started("org.example.own", 4, true, t0));
+        assert_eq!(switch.reported().unwrap().name, "Own GPU");
+        arming.foreground("org.example.any", t0 + Duration::from_secs(10));
+        assert_eq!(switch.reported().unwrap().name, "Model GPU");
+        // Home, started before the watch, sees the real card.
+        arming.foreground("org.rustemudroid.home", t0 + Duration::from_secs(20));
+        assert_eq!(switch.reported(), None);
+    }
+
+    #[test]
+    fn a_device_model_is_offered_only_where_it_can_apply() {
+        let model = Settings {
+            device: Some("phone-a".into()),
+            ..Settings::default()
+        };
+        let entries = vec![entry("org.example.phone", CardCondition::Any, model)];
+        let mut offered = Default::default();
+        let mut stock = runtime(entries.clone(), CardClass::Dedicated, BootNeeds::default());
+        let offer = stock
+            .observe(Some("org.example.phone"), None, &mut offered)
+            .unwrap();
+        assert_eq!(offer.missing.device.as_deref(), Some("phone-a"));
+        assert_eq!(offer.boot.device.as_deref(), Some("phone-a"));
+        // Already running with it: nothing.
+        let mut offered = Default::default();
+        let mut ready = runtime(
+            entries.clone(),
+            CardClass::Dedicated,
+            BootNeeds {
+                device: Some("phone-a".into()),
+                ..BootNeeds::default()
+            },
+        );
+        assert_eq!(
+            ready.observe(Some("org.example.phone"), None, &mut offered),
+            None
+        );
+        // An image or engine that cannot take it: nothing either.
+        let mut offered = Default::default();
+        let mut other = runtime(entries, CardClass::Dedicated, BootNeeds::default());
+        if let Some(facts) = other.facts.as_mut() {
+            facts.device_ready = false;
+        }
+        assert_eq!(
+            other.observe(Some("org.example.phone"), None, &mut offered),
+            None
+        );
+    }
+
     fn runtime(entries: Vec<Entry>, card: CardClass, boot: BootNeeds) -> GameRuntime {
         let dir = std::env::temp_dir();
         let mut runtime = GameRuntime::new(
@@ -936,6 +1035,7 @@ mod tests {
             boot,
             identity_ready: false,
             angle_ready: false,
+            device_ready: true,
         });
         runtime
     }

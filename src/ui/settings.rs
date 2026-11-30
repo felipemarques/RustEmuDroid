@@ -56,6 +56,14 @@ pub(super) struct LaunchConfig {
         deserialize_with = "lenient_map"
     )]
     pub(super) guest_drivers_by_profile: BTreeMap<PathBuf, bool>,
+    /// The device model preset each profile's Android reports to every app
+    /// (`game_profiles::devices`). None: the image's own.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "lenient_map"
+    )]
+    pub(super) device_model_by_profile: BTreeMap<PathBuf, String>,
     pub show_fps: bool,
     #[serde(default)]
     pub android_fps: bool,
@@ -146,6 +154,7 @@ impl LaunchConfig {
             || self.performance_engine() != other.performance_engine()
             || self.performance_power() != other.performance_power()
             || self.guest_drivers() != other.guest_drivers()
+            || self.device_model() != other.device_model()
             || self.panel != other.panel
     }
 
@@ -192,6 +201,27 @@ impl LaunchConfig {
                 self.guest_drivers_by_profile.remove(&key);
             } else {
                 self.guest_drivers_by_profile.insert(key, false);
+            }
+        }
+    }
+
+    /// The device model chosen for this profile, if it is a known preset.
+    pub(super) fn device_model(&self) -> Option<&str> {
+        self.profile_key()
+            .and_then(|key| self.device_model_by_profile.get(&key))
+            .map(String::as_str)
+            .filter(|id| crate::game_profiles::devices::find(id).is_some())
+    }
+
+    pub(super) fn set_device_model(&mut self, id: Option<&str>) {
+        if let Some(key) = self.profile_key() {
+            match id {
+                Some(id) => {
+                    self.device_model_by_profile.insert(key, id.to_owned());
+                }
+                None => {
+                    self.device_model_by_profile.remove(&key);
+                }
             }
         }
     }
@@ -299,6 +329,7 @@ impl LaunchConfig {
             performance_engine_by_profile: BTreeMap::new(),
             performance_power_by_profile: BTreeMap::new(),
             guest_drivers_by_profile: BTreeMap::new(),
+            device_model_by_profile: BTreeMap::new(),
             show_fps: true,
             android_fps: false,
             adaptive_video: false,
@@ -2074,6 +2105,7 @@ impl Launcher {
                     });
                     ui.add_space(6.);
                     ui.separator();
+                    super::device_model::section(ui, draft, locale);
                     if self.images.has_berberis_image && Path::new(&draft.state) == base_state {
                         egui::CollapsingHeader::new(locale.pick("Compatibilidade de jogos", "Game compatibility", "Compatibilidad de juegos")).id_salt("game-compatibility").show(ui, |ui| {
                             ui.checkbox(&mut draft.hardware.arm_lite, locale.pick("Tradução ARM leve para jogos ARM", "Lightweight ARM translation for ARM games", "Traducción ARM ligera para juegos ARM"));

@@ -123,6 +123,33 @@ fn cli_command(l: Locale) -> Command {
                 "Start Android and verify boot through ADB.",
                 "Inicia Android y confirma el arranque mediante ADB.",
             ))
+        })
+        .mut_subcommand("profiles", |cmd| {
+            cmd.about(l.pick(
+                "Perfis de jogos e modelos de aparelho.",
+                "Game profiles and device models.",
+                "Perfiles de juegos y modelos de dispositivo.",
+            ))
+            .mut_subcommand("check", |cmd| {
+                arguments(cmd.about(l.pick(
+                    "Confere um arquivo game-profiles.json e mostra o que ele faria.",
+                    "Check a game-profiles.json file and show what it would do.",
+                    "Comprueba un archivo game-profiles.json y muestra lo que haría.",
+                )), [
+                    ("file", l.pick(
+                        "O arquivo. Sem ele, o game-profiles.json da pasta de dados (--state-dir).",
+                        "The file. Without it, the game-profiles.json of the data directory (--state-dir).",
+                        "El archivo. Sin él, el game-profiles.json de la carpeta de datos (--state-dir).",
+                    )),
+                ])
+            })
+            .mut_subcommand("devices", |cmd| {
+                cmd.about(l.pick(
+                    "Lista os modelos de aparelho e os valores que o Android informa com cada um.",
+                    "List the device models and the values Android reports with each one.",
+                    "Enumera los modelos de dispositivo y los valores que Android comunica con cada uno.",
+                ))
+            })
         });
     #[cfg(feature = "ui")]
     let command = command.mut_subcommand("ui", |cmd| {
@@ -259,6 +286,11 @@ fn boot_help(command: Command, l: Locale) -> Command {
                 "Tempo máximo de espera pelo Android.",
                 "Maximum time to wait for Android.",
                 "Tiempo máximo de espera de Android.",
+            )),
+            ("device_model", l.pick(
+                "Modelo do aparelho que o Android informa aos apps, pelo ID listado em profiles devices. Só nas imagens do Android que o cliente conhece.",
+                "Device model Android reports to apps, by an ID listed by profiles devices. Only on the Android images the client knows.",
+                "Modelo del dispositivo que Android comunica a las aplicaciones, por un ID de profiles devices. Solo en las imágenes de Android que conoce el cliente.",
             )),
     ])
 }

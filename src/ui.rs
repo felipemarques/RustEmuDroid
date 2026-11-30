@@ -1,5 +1,6 @@
 mod capture_panel;
 mod chrome;
+mod device_model;
 mod game_profiles;
 mod help;
 pub(crate) mod i18n;
@@ -334,6 +335,7 @@ impl Launcher {
         let hardware = self.config.hardware.clone();
         let uma_vulkan = self.config.uma_vulkan();
         let guest_drivers = self.config.guest_drivers();
+        let device_model = self.config.device_model().map(str::to_owned);
         let vulkan_cache_runtime = if cfg!(windows) {
             self.config.vulkan_cache_runtime().map(PathBuf::from)
         } else {
@@ -422,6 +424,7 @@ impl Launcher {
                         game: game_boot,
                         game_profiles,
                         gpu_identity,
+                        device: device_model,
                     },
                     &stop,
                     |e| {

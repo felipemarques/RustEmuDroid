@@ -116,7 +116,28 @@ enum Action {
         /// Tempo máximo de espera pelo Android.
         #[arg(long, default_value_t = 180, value_parser = clap::value_parser!(u64).range(1..))]
         timeout: u64,
+
+        /// Modelo do aparelho que o Android informa aos apps (veja profiles devices).
+        #[arg(long, value_name = "ID")]
+        device_model: Option<String>,
     },
+
+    /// Perfis de jogos e modelos de aparelho.
+    Profiles {
+        #[command(subcommand)]
+        action: ProfilesAction,
+    },
+}
+
+#[derive(Subcommand)]
+enum ProfilesAction {
+    /// Confere um arquivo game-profiles.json e mostra o que ele faria.
+    Check {
+        /// O arquivo. Sem ele, o game-profiles.json da pasta de dados.
+        file: Option<PathBuf>,
+    },
+    /// Lista os modelos de aparelho.
+    Devices,
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
@@ -158,6 +179,57 @@ fn run(cli: Cli) -> Result<()> {
     }
     if let Action::RuntimeSetup(args) = &cli.command {
         return runtime_install::command(args, language);
+    }
+    if let Action::Profiles { action } = &cli.command {
+        let state = cli.state_dir.clone().unwrap_or_else(default_state_dir);
+        return match action {
+            ProfilesAction::Check { file } => {
+                let file = file
+                    .clone()
+                    .unwrap_or_else(|| state.join(game_profiles::OVERRIDES_FILE));
+                let report = game_profiles::check_file(&file, language);
+                print!("{}", report.text);
+                if report.problems > 0 {
+                    Err(UsageError(format!(
+                        "{} {}",
+                        report.problems,
+                        language.pick(
+                            "problema(s) no arquivo",
+                            "problem(s) in the file",
+                            "problema(s) en el archivo",
+                        )
+                    ))
+                    .into())
+                } else {
+                    Ok(())
+                }
+            }
+            ProfilesAction::Devices => {
+                print!("{}", game_profiles::devices::listing(language));
+                Ok(())
+            }
+        };
+    }
+    if let Action::Boot {
+        device_model: Some(id),
+        ..
+    } = &cli.command
+        && game_profiles::devices::find(id).is_none()
+    {
+        return Err(UsageError(format!(
+            "{}: {id} ({})",
+            language.pick(
+                "modelo de aparelho desconhecido",
+                "unknown device model",
+                "modelo de dispositivo desconocido",
+            ),
+            game_profiles::devices::built_in()
+                .iter()
+                .map(|device| device.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ))
+        .into());
     }
     if matches!(cli.command, Action::AudioOutputs) {
         let inventory = audio_output::inventory(language)?;
@@ -225,7 +297,7 @@ fn run(cli: Cli) -> Result<()> {
     let profile = Profile::localized(state, language);
 
     match cli.command {
-        Action::RuntimeSetup(_) | Action::AudioOutputs => unreachable!(),
+        Action::RuntimeSetup(_) | Action::AudioOutputs | Action::Profiles { .. } => unreachable!(),
         #[cfg(feature = "ui")]
         Action::Ui { .. } | Action::GpuInventory => unreachable!(),
         Action::Doctor => {
@@ -273,6 +345,7 @@ fn run(cli: Cli) -> Result<()> {
             vulkan_cache_runtime,
             performance_engine,
             timeout,
+            device_model,
         } => android::boot(
             &sdk,
             &profile,
@@ -296,6 +369,7 @@ fn run(cli: Cli) -> Result<()> {
                 game: Default::default(),
                 game_profiles: game_profiles::Catalog::load(None, [], language),
                 gpu_identity: None,
+                device: device_model,
             },
             &std::sync::atomic::AtomicBool::new(false),
             |event| println!("{event}"),
