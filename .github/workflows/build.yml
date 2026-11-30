@@ -364,7 +364,17 @@ jobs:
             fi
           done
 
+      - name: Upload the phone app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: RustEmuDroid-Remote-apk
+          path: |
+            dist/${{ steps.apk.outputs.name }}
+            dist/${{ steps.apk.outputs.name }}.sha256
+          if-no-files-found: error
+
       - name: Open the app in an Android emulator
+        timeout-minutes: 20
         env:
           APK: dist/${{ steps.apk.outputs.name }}
           IMAGE: 'system-images;android-35;default;x86_64'
@@ -376,40 +386,40 @@ jobs:
           "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
           echo no | "$sdk/avdmanager" create avd -n smoke -k "$IMAGE" --force > /dev/null
           adb="$ANDROID_HOME/platform-tools/adb"
-          "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim \
-            -gpu swiftshader_indirect > "$RUNNER_TEMP/smoke-emulator.txt" 2>&1 &
           serial=emulator-5580
-          "$adb" -s "$serial" wait-for-device
+          log="$RUNNER_TEMP/smoke.txt"
+          fail() {
+            { echo "$1"; tail -n 30 "$RUNNER_TEMP/smoke-emulator.txt" 2>/dev/null; grep -E 'AndroidRuntime|RustEmuDroidRemote|linker' "$RUNNER_TEMP/smoke-logcat.txt" 2>/dev/null | tail -n 30; } > "$log"
+            python3 tools/ci_failure.py "$log" "Phone app in an emulator"
+            "$adb" -s "$serial" emu kill > /dev/null 2>&1 || true
+            exit 1
+          }
+          "$adb" start-server
+          "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim \
+            -no-metrics -accel on -gpu swiftshader_indirect > "$RUNNER_TEMP/smoke-emulator.txt" 2>&1 &
+          timeout 300 "$adb" -s "$serial" wait-for-device || fail "The emulator did not appear"
+          booted=
           for attempt in $(seq 1 150); do
-            [[ "$("$adb" -s "$serial" shell getprop sys.boot_completed | tr -d '\r')" == 1 ]] && break
+            if [[ "$("$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == 1 ]]; then booted=1; break; fi
             sleep 2
           done
-          "$adb" -s "$serial" install -g "$APK"
+          [[ -n "$booted" ]] || fail "Android did not finish booting"
+          timeout 180 "$adb" -s "$serial" install -g "$APK" || fail "The APK did not install"
           "$adb" -s "$serial" logcat -c
-          "$adb" -s "$serial" shell am start -W -n org.rustemudroid.remote/.RemoteActivity
+          timeout 60 "$adb" -s "$serial" shell am start -W -n org.rustemudroid.remote/.RemoteActivity || fail "The app did not start"
           sleep 5
           # A damaged link is refused by the native library, with no connection attempt.
-          "$adb" -s "$serial" shell am start -W -a android.intent.action.VIEW -d "'rustemudroid://pair?a=10.0.2.2:47800'" org.rustemudroid.remote
+          timeout 60 "$adb" -s "$serial" shell am start -W -a android.intent.action.VIEW -d "'rustemudroid://pair?a=10.0.2.2:47800'" org.rustemudroid.remote || fail "The link did not open the app"
           sleep 3
           "$adb" -s "$serial" logcat -d > "$RUNNER_TEMP/smoke-logcat.txt"
-          "$adb" -s "$serial" shell uiautomator dump /sdcard/ui.xml > /dev/null
-          "$adb" -s "$serial" exec-out cat /sdcard/ui.xml > "$RUNNER_TEMP/smoke-ui.xml"
-          if grep -E 'FATAL EXCEPTION|UnsatisfiedLinkError|dlopen failed' "$RUNNER_TEMP/smoke-logcat.txt"; then
-            echo "::error::The app or its native library failed to start"
-            exit 1
+          timeout 60 "$adb" -s "$serial" shell uiautomator dump /sdcard/ui.xml > /dev/null || true
+          timeout 30 "$adb" -s "$serial" exec-out cat /sdcard/ui.xml > "$RUNNER_TEMP/smoke-ui.xml" || true
+          if grep -qE 'FATAL EXCEPTION|UnsatisfiedLinkError|dlopen failed' "$RUNNER_TEMP/smoke-logcat.txt"; then
+            fail "The app or its native library failed"
           fi
-          "$adb" -s "$serial" shell pidof org.rustemudroid.remote
-          grep -q 'The link is incomplete' "$RUNNER_TEMP/smoke-ui.xml"
+          "$adb" -s "$serial" shell pidof org.rustemudroid.remote || fail "The app is not running"
+          grep -q 'The link is incomplete' "$RUNNER_TEMP/smoke-ui.xml" || fail "The app did not refuse the damaged link"
           "$adb" -s "$serial" emu kill || true
-
-      - name: Upload the phone app
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: RustEmuDroid-Remote-apk
-          path: |
-            dist/${{ steps.apk.outputs.name }}
-            dist/${{ steps.apk.outputs.name }}.sha256
-          if-no-files-found: error
 
   dependency-policy:
     name: Check dependency licenses and advisories
