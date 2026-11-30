@@ -6,8 +6,8 @@ use crate::{
 };
 use ndk::{
     audio::{
-        AudioCallbackResult, AudioContentType, AudioDirection, AudioFormat, AudioPerformanceMode,
-        AudioSharingMode, AudioStream, AudioStreamBuilder, AudioUsage,
+        AudioCallbackResult, AudioDirection, AudioFormat, AudioPerformanceMode, AudioSharingMode,
+        AudioStream, AudioStreamBuilder,
     },
     media::{
         media_codec::{
@@ -148,8 +148,6 @@ fn open_stream(queue: Queue, lost: Arc<AtomicBool>) -> Result<AudioStream, Strin
         .sample_rate(RATE as i32)
         .performance_mode(AudioPerformanceMode::LowLatency)
         .sharing_mode(AudioSharingMode::Shared)
-        .usage(AudioUsage::Game)
-        .content_type(AudioContentType::Music)
         .data_callback(Box::new(move |_, data, frames| {
             // SAFETY: the output asks for `frames` frames of interleaved
             // 16-bit samples in the format it was opened with.
