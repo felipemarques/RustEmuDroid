@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RustEmuDroid Remote</string>
+    <string name="intro">Jogue neste celular o Android que roda no seu PC, pela rede de casa.</string>
+    <string name="how">No PC: clique em Jogar remoto na barra do RustEmuDroid, marque Compartilhar este Android na rede de casa e clique em Gerar link de pareamento. Depois leia o código aqui.</string>
+    <string name="scan">Ler o código do PC</string>
+    <string name="paste">Colar link</string>
+    <string name="saved">PCs pareados</string>
+    <string name="none_saved">Nenhum ainda. Pareie um PC primeiro.</string>
+    <string name="forget_title">Esquecer este PC?</string>
+    <string name="forget_text">Para conectar de novo será preciso parear outra vez.</string>
+    <string name="forget">Esquecer</string>
+    <string name="cancel">Cancelar</string>
+    <string name="connect">Conectar</string>
+    <string name="ok">OK</string>
+    <string name="paste_title">Link de pareamento</string>
+    <string name="link_not">Isso não é um link de pareamento do RustEmuDroid.</string>
+    <string name="link_damaged">O link está incompleto ou danificado. Copie de novo no PC.</string>
+    <string name="link_expired">O link expirou. Gere outro no PC (cada link vale por 5 minutos).</string>
+    <string name="scan_hint">Aponte a câmera para o código mostrado no PC.</string>
+    <string name="camera_denied">Sem acesso à câmera. Use Colar link.</string>
+    <string name="camera_failed">Não foi possível abrir a câmera. Use Colar link.</string>
+    <string name="connecting">Conectando a %1$s…</string>
+    <string name="connecting_plain">Conectando…</string>
+    <string name="waiting_picture">Conectado. Esperando a imagem…</string>
+    <string name="safety">Número de segurança: %1$s
+Confira se o PC mostra os mesmos 6 dígitos.</string>
+    <string name="watch_only">Só assistir: o PC não deixou este celular controlar.</string>
+    <string name="closed">O PC encerrou a sessão.</string>
+    <string name="failed">Não foi possível conectar.
+
+Confira se o celular está no mesmo Wi-Fi do PC e se o compartilhamento está ligado.
+
+(%1$s)</string>
+    <string name="refused_not_paired">Este celular não está pareado com esse PC. Gere um novo link de pareamento no PC.</string>
+    <string name="refused_pairing_failed">O link de pareamento já foi usado, expirou ou está errado.</string>
+    <string name="refused_too_many">Tentativas demais: o PC fechou o pareamento. Gere um novo link.</string>
+    <string name="refused_protocol">O PC usa outra versão do RustEmuDroid. Atualize os dois.</string>
+    <string name="refused_busy">O PC já está com o número máximo de sessões.</string>
+    <string name="refused_revoked">O PC removeu este celular da lista de aparelhos pareados.</string>
+    <string name="back">Voltar</string>
+    <string name="home">Início</string>
+    <string name="recents">Recentes</string>
+    <string name="figures">Números</string>
+    <string name="disconnect">Desconectar</string>
+    <string name="network_note">Funciona na rede de casa: o celular fala direto com o PC, com criptografia, sem conta e sem servidor no meio.</string>
+</resources>

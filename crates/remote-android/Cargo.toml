@@ -1,0 +1,32 @@
+[package]
+name = "remote-android"
+version = "0.1.0"
+edition = "2024"
+license = "AGPL-3.0-only"
+publish = false
+description = "Remote play for RustEmuDroid: the phone app's native library"
+
+[lib]
+name = "rustemudroid_remote"
+# The phone app loads the shared library; the tests use the Rust library.
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+remote-core = { path = "../remote-core" }
+tokio = { version = "1", features = ["rt", "time", "sync", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+# Pairing codes read by the phone's camera.
+rqrr = "0.10"
+
+# The desktop tests decode the sound with the reference library, compiled
+# from its C sources; the phone uses its system decoder.
+[target.'cfg(not(target_os = "android"))'.dependencies]
+opus = "0.4"
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+ndk = { version = "0.9", default-features = false, features = ["media", "audio", "nativewindow", "api-level-26"] }
+
+[dev-dependencies]
+qrcode = { version = "0.15", default-features = false, features = ["std"] }

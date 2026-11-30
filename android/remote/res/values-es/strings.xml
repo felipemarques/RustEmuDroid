@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RustEmuDroid Remote</string>
+    <string name="intro">Juega en este móvil al Android que se ejecuta en tu equipo, por la red de casa.</string>
+    <string name="how">En el equipo: haz clic en Juego remoto en la barra de RustEmuDroid, activa Compartir este Android en la red de casa y haz clic en Generar enlace de emparejamiento. Después lee el código aquí.</string>
+    <string name="scan">Leer el código del equipo</string>
+    <string name="paste">Pegar enlace</string>
+    <string name="saved">Equipos emparejados</string>
+    <string name="none_saved">Ninguno todavía. Empareja primero un equipo.</string>
+    <string name="forget_title">¿Olvidar este equipo?</string>
+    <string name="forget_text">Para volver a conectar tendrás que emparejar de nuevo.</string>
+    <string name="forget">Olvidar</string>
+    <string name="cancel">Cancelar</string>
+    <string name="connect">Conectar</string>
+    <string name="ok">Aceptar</string>
+    <string name="paste_title">Enlace de emparejamiento</string>
+    <string name="link_not">Esto no es un enlace de emparejamiento de RustEmuDroid.</string>
+    <string name="link_damaged">El enlace está incompleto o dañado. Cópialo de nuevo en el equipo.</string>
+    <string name="link_expired">El enlace ha caducado. Crea otro en el equipo (cada enlace vale 5 minutos).</string>
+    <string name="scan_hint">Apunta la cámara al código que muestra el equipo.</string>
+    <string name="camera_denied">Sin acceso a la cámara. Usa Pegar enlace.</string>
+    <string name="camera_failed">No se pudo abrir la cámara. Usa Pegar enlace.</string>
+    <string name="connecting">Conectando con %1$s…</string>
+    <string name="connecting_plain">Conectando…</string>
+    <string name="waiting_picture">Conectado. Esperando la imagen…</string>
+    <string name="safety">Número de seguridad: %1$s
+Comprueba que el equipo muestra los mismos 6 dígitos.</string>
+    <string name="watch_only">Solo ver: el equipo no ha dejado que este móvil lo controle.</string>
+    <string name="closed">El equipo terminó la sesión.</string>
+    <string name="failed">No se pudo conectar.
+
+Comprueba que el móvil está en la misma wifi que el equipo y que Compartir está activado.
+
+(%1$s)</string>
+    <string name="refused_not_paired">Este móvil no está emparejado con ese equipo. Crea un nuevo enlace de emparejamiento en el equipo.</string>
+    <string name="refused_pairing_failed">El enlace de emparejamiento ya se usó, caducó o no es correcto.</string>
+    <string name="refused_too_many">Demasiados intentos: el equipo cerró el emparejamiento. Crea un nuevo enlace.</string>
+    <string name="refused_protocol">El equipo usa otra versión de RustEmuDroid. Actualiza ambos.</string>
+    <string name="refused_busy">El equipo ya tiene el número máximo de sesiones.</string>
+    <string name="refused_revoked">El equipo quitó este móvil de su lista de dispositivos emparejados.</string>
+    <string name="back">Atrás</string>
+    <string name="home">Inicio</string>
+    <string name="recents">Recientes</string>
+    <string name="figures">Cifras</string>
+    <string name="disconnect">Desconectar</string>
+    <string name="network_note">Funciona en la red de casa: el móvil habla directamente con el equipo, cifrado, sin cuenta y sin servidor en medio.</string>
+</resources>

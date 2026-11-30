@@ -8,8 +8,10 @@ description = "Remote play for RustEmuDroid: protocol, identity, pairing, signal
 
 [dependencies]
 # The DTLS and SRTP code of the media session is built from source with the
-# crate (no system library), on every platform the clients run on.
-str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+# crate (no system library), on every platform the clients run on. The phone
+# app uses the pure Rust implementation, which needs no C toolchain set up
+# for Android.
+str0m = { version = "0.26", default-features = false }
 prost = "0.13"
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "logging"] }
 tokio-rustls = { version = "0.26", default-features = false, features = ["ring"] }
@@ -22,14 +24,20 @@ base64 = "0.22"
 getrandom = "0.3"
 socket2 = "0.6"
 
-# Windows x86-64 without an assembler installed uses the assembly objects that
-# ship with the crypto library's sources.
 # Fine timers for the pacing of the media session.
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Media"] }
 
+# Windows x86-64 without an assembler installed uses the assembly objects that
+# ship with the crypto library's sources.
 [target.'cfg(all(windows, target_arch = "x86_64"))'.dependencies]
 aws-lc-rs = { version = "1", default-features = false, features = ["prebuilt-nasm"] }
+
+[target.'cfg(not(target_os = "android"))'.dependencies]
+str0m = { version = "0.26", default-features = false, features = ["aws-lc-rs"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+str0m = { version = "0.26", default-features = false, features = ["rust-crypto"] }
 
 [dev-dependencies]
 tokio = { version = "1", features = ["rt-multi-thread"] }

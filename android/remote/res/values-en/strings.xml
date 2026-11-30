@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">RustEmuDroid Remote</string>
+    <string name="intro">Play the Android running on your computer on this phone, over your home network.</string>
+    <string name="how">On the computer: click Remote play on the RustEmuDroid toolbar, tick Share this Android on the home network and click Make a pairing link. Then scan the code here.</string>
+    <string name="scan">Scan the computer\'s code</string>
+    <string name="paste">Paste link</string>
+    <string name="saved">Paired computers</string>
+    <string name="none_saved">None yet. Pair a computer first.</string>
+    <string name="forget_title">Forget this computer?</string>
+    <string name="forget_text">To connect again you will need to pair again.</string>
+    <string name="forget">Forget</string>
+    <string name="cancel">Cancel</string>
+    <string name="connect">Connect</string>
+    <string name="ok">OK</string>
+    <string name="paste_title">Pairing link</string>
+    <string name="link_not">This is not a RustEmuDroid pairing link.</string>
+    <string name="link_damaged">The link is incomplete or damaged. Copy it again on the computer.</string>
+    <string name="link_expired">The link has expired. Make another on the computer (each link works for 5 minutes).</string>
+    <string name="scan_hint">Point the camera at the code on the computer.</string>
+    <string name="camera_denied">No access to the camera. Use Paste link.</string>
+    <string name="camera_failed">The camera could not be opened. Use Paste link.</string>
+    <string name="connecting">Connecting to %1$s…</string>
+    <string name="connecting_plain">Connecting…</string>
+    <string name="waiting_picture">Connected. Waiting for the picture…</string>
+    <string name="safety">Safety number: %1$s
+Check that the computer shows the same 6 digits.</string>
+    <string name="watch_only">Watch only: the computer has not let this phone control it.</string>
+    <string name="closed">The computer ended the session.</string>
+    <string name="failed">Could not connect.
+
+Check that the phone is on the same Wi-Fi as the computer and that sharing is on.
+
+(%1$s)</string>
+    <string name="refused_not_paired">This phone is not paired with that computer. Make a new pairing link on the computer.</string>
+    <string name="refused_pairing_failed">The pairing link was already used, has expired or is wrong.</string>
+    <string name="refused_too_many">Too many attempts: the computer closed pairing. Make a new link.</string>
+    <string name="refused_protocol">The computer runs another version of RustEmuDroid. Update both.</string>
+    <string name="refused_busy">The computer already has the most sessions it takes.</string>
+    <string name="refused_revoked">The computer removed this phone from its paired devices.</string>
+    <string name="back">Back</string>
+    <string name="home">Home</string>
+    <string name="recents">Recents</string>
+    <string name="figures">Figures</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="network_note">Works on your home network: the phone talks straight to the computer, encrypted, with no account and no server in between.</string>
+</resources>

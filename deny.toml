@@ -5,8 +5,14 @@
 # when one of them is allowed here.
 
 [graph]
-# The published builds: x86-64 Windows and Linux with the desktop UI.
-targets = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"]
+# The published builds: x86-64 Windows and Linux with the desktop UI, and the
+# remote play phone app for 64-bit ARM and x86-64 Android.
+targets = [
+    "x86_64-pc-windows-msvc",
+    "x86_64-unknown-linux-gnu",
+    "aarch64-linux-android",
+    "x86_64-linux-android",
+]
 all-features = true
 
 [advisories]
@@ -37,6 +43,7 @@ exceptions = [
     { crate = "rustemudroid", allow = ["AGPL-3.0-only"] },
     { crate = "remote-core", allow = ["AGPL-3.0-only"] },
     { crate = "remote-codec", allow = ["AGPL-3.0-only"] },
+    { crate = "remote-android", allow = ["AGPL-3.0-only"] },
     # The fonts embedded in the desktop UI keep their own font licenses, which
     # allow them to be bundled with any software as long as the license texts
     # travel with them.
