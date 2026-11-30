@@ -44,7 +44,7 @@ body:
     id: system
     attributes:
       label: Android image, operating system and Android display rate
-      placeholder: Android 17 x86-64 Google Play, Windows 11, 60 Hz
+      placeholder: Android 17 x86-64 image with the store, Windows 11, 60 Hz
     validations:
       required: true
   - type: textarea

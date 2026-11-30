@@ -1524,7 +1524,13 @@ mod tests {
             .unwrap();
         let text = String::from_utf8(text).unwrap();
         assert!(text.starts_with("other\n"), "{text}");
-        assert!(text.contains("\nro.soc.model=SM8650\n"), "{text}");
+        assert!(
+            text.contains(&format!(
+                "\nro.soc.model={}\n",
+                device.property("ro.soc.model").unwrap()
+            )),
+            "{text}"
+        );
         assert!(fixed_vendor(&disk, "t", &[], Some(("/missing.prop", device))).is_err());
     }
 
@@ -1578,7 +1584,10 @@ mod tests {
                 .unwrap();
             let props = String::from_utf8(props.data).unwrap();
             assert!(props.contains(&format!("ro.build.fingerprint={FINGERPRINT}\n")));
-            assert!(props.contains("ro.product.model=SM-S928B\n"));
+            assert!(props.contains(&format!(
+                "\nro.product.model={}\n",
+                device.property("ro.product.model").unwrap()
+            )));
         }
         // Another model: the files are written again.
         let other = devices::find("phone-c").unwrap();
@@ -1593,7 +1602,10 @@ mod tests {
         );
         assert_eq!(outcome.model.as_deref(), Some("phone-c"));
         let ramdisk = fs::read(root.join(FOLDER).join("ramdisk.img")).unwrap();
-        assert!(String::from_utf8_lossy(&ramdisk).contains("ro.product.model=SM-S918B\n"));
+        assert!(String::from_utf8_lossy(&ramdisk).contains(&format!(
+            "\nro.product.model={}\n",
+            other.property("ro.product.model").unwrap()
+        )));
         // No model and the drivers off: nothing is written, a model could apply.
         let (command, outcome) = run_model(
             Plan::SettingOff,
@@ -1677,7 +1689,13 @@ mod tests {
             .unwrap();
         let props = String::from_utf8(props).unwrap();
         println!("{props}");
-        assert!(props.contains("\nro.soc.model=SM8650\n"));
-        assert!(props.contains("\nro.product.board=pineapple\n"));
+        assert!(props.contains(&format!(
+            "\nro.soc.model={}\n",
+            device.property("ro.soc.model").unwrap()
+        )));
+        assert!(props.contains(&format!(
+            "\nro.product.board={}\n",
+            device.property("ro.product.board").unwrap()
+        )));
     }
 }

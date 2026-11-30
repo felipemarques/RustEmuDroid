@@ -364,11 +364,20 @@ mod tests {
         assert!(!ramdisk.contains("ro.soc."));
         let original = "# vendor\nro.product.board=goldfish_x86_64\nro.board.platform=\nro.soc.model=ranchu\nro.hardware.power=ranchu\n";
         let vendor = vendor_build_prop(original, device);
-        assert!(vendor.contains("\nro.product.board=pineapple\n"));
-        assert!(vendor.contains("\nro.soc.model=SM8650\n"));
+        assert!(vendor.contains(&format!(
+            "\nro.product.board={}\n",
+            device.property("ro.product.board").unwrap()
+        )));
+        assert!(vendor.contains(&format!(
+            "\nro.soc.model={}\n",
+            device.property("ro.soc.model").unwrap()
+        )));
         assert!(vendor.contains("\nro.board.platform=\n"));
         assert!(vendor.contains("\nro.hardware.power=ranchu\n"));
-        assert!(vendor.ends_with("ro.soc.manufacturer=QTI\n"));
+        assert!(vendor.ends_with(&format!(
+            "ro.soc.manufacturer={}\n",
+            device.property("ro.soc.manufacturer").unwrap()
+        )));
         assert!(!vendor.contains("goldfish") && !vendor.contains("ro.soc.model=ranchu"));
     }
 }
