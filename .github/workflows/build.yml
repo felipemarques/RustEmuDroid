@@ -394,8 +394,11 @@ jobs:
             "$adb" -s "$serial" emu kill > /dev/null 2>&1 || true
             exit 1
           }
+          # avdmanager and the emulator look for devices in the same folder.
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/smoke-sdk.txt" 2>&1 || fail "The emulator or its image did not install"
-          echo no | "$sdk/avdmanager" create avd -n smoke -k "$IMAGE" --force >> "$RUNNER_TEMP/smoke-sdk.txt" 2>&1 || fail "The virtual device was not created"
+          echo no | "$sdk/avdmanager" create avd -n smoke -k "$IMAGE" -p "$ANDROID_AVD_HOME/smoke.avd" --force >> "$RUNNER_TEMP/smoke-sdk.txt" 2>&1 || fail "The virtual device was not created"
           "$adb" start-server
           "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim \
             -no-metrics -accel on -gpu swiftshader_indirect > "$RUNNER_TEMP/smoke-emulator.txt" 2>&1 &
