@@ -63,7 +63,7 @@ jobs:
         run: cargo +stable fmt --all -- --check
 
       - name: Test desktop build
-        run: cargo +stable test --locked --release --features ui
+        run: cargo +stable test --locked --release --workspace --features rustemudroid/ui
 
       - name: Check the isolated Windows DWM viewer
         if: runner.os == 'Windows'
@@ -271,6 +271,94 @@ jobs:
             ${{ runner.temp }}/profile/boot-*.log
           if-no-files-found: ignore
 
+  android-remote:
+    name: Remote play phone app
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    outputs:
+      apk: ${{ steps.apk.outputs.name }}
+    env:
+      NDK_PACKAGE: 'ndk;28.2.13676358'
+      BUILD_TOOLS: '36.0.0'
+      PLATFORM: 'android-36'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust for the phone's processors
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup +stable target add aarch64-linux-android x86_64-linux-android
+
+      - name: Install the pinned Android build tools, platform and NDK
+        run: |
+          sdkmanager="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$sdkmanager" --licenses > /dev/null || true
+          "$sdkmanager" --install "build-tools;$BUILD_TOOLS" "platforms;$PLATFORM" "$NDK_PACKAGE" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/${NDK_PACKAGE#ndk;}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+
+      - name: Test the phone library on the desktop
+        run: cargo +stable test --locked --release -p remote-android
+
+      - name: Build and sign the APK
+        id: apk
+        env:
+          REMOTE_KEYSTORE_BASE64: ${{ secrets.REMOTE_KEYSTORE_BASE64 }}
+          REMOTE_KEYSTORE_PASSWORD: ${{ secrets.REMOTE_KEYSTORE_PASSWORD }}
+          REMOTE_KEY_ALIAS: ${{ secrets.REMOTE_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          version=$(cargo +stable metadata --locked --no-deps --format-version 1 | jq -r '.packages[] | select(.name == "rustemudroid") | .version')
+          signing=()
+          name="RustEmuDroid-Remote-v$version-debug-signed.apk"
+          if [[ -n "$REMOTE_KEYSTORE_BASE64" && -n "$REMOTE_KEYSTORE_PASSWORD" ]]; then
+            base64 -d <<< "$REMOTE_KEYSTORE_BASE64" > "$RUNNER_TEMP/remote.keystore"
+            signing=(--keystore "$RUNNER_TEMP/remote.keystore" --alias "${REMOTE_KEY_ALIAS:-remote}")
+            name="RustEmuDroid-Remote-v$version.apk"
+          else
+            echo "::warning::No release key in the repository secrets: the APK is signed with a debug key made for this run."
+          fi
+          python3 android/remote/build.py "$ANDROID_HOME/platforms/$PLATFORM/android.jar" "$ANDROID_HOME/build-tools/$BUILD_TOOLS" \
+            --ndk "$ANDROID_NDK_HOME" "${signing[@]}" --out "dist/$name"
+          rm -f "$RUNNER_TEMP/remote.keystore"
+          echo "name=$name" >> "$GITHUB_OUTPUT"
+
+      - name: Verify the APK's contents
+        env:
+          APK: dist/${{ steps.apk.outputs.name }}
+        run: |
+          set -euo pipefail
+          tools="$ANDROID_HOME/build-tools/$BUILD_TOOLS"
+          "$tools/aapt" dump badging "$APK" | tee "$RUNNER_TEMP/badging.txt"
+          grep -q "package: name='org.rustemudroid.remote'" "$RUNNER_TEMP/badging.txt"
+          grep -q "sdkVersion:'26'" "$RUNNER_TEMP/badging.txt"
+          grep -q "native-code: 'arm64-v8a' 'x86_64'" "$RUNNER_TEMP/badging.txt"
+          "$tools/zipalign" -c -P 16 4 "$APK"
+          "$tools/apksigner" verify --print-certs "$APK"
+          (cd dist && sha256sum -c "$(basename "$APK").sha256")
+          # The libraries are stored uncompressed and ask only for Android's own libraries.
+          unzip -v "$APK" 'lib/*' | awk '/lib\// && $2 != "Stored" { bad = 1 } END { exit bad }'
+          readelf="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          for abi in arm64-v8a x86_64; do
+            unzip -p "$APK" "lib/$abi/librustemudroid_remote.so" > "$RUNNER_TEMP/$abi.so"
+            "$readelf" -d "$RUNNER_TEMP/$abi.so" | grep NEEDED | tee "$RUNNER_TEMP/$abi.needed"
+            if grep -vE '\[(libc|libm|libdl|liblog|libmediandk|libaaudio|libandroid)\.so\]' "$RUNNER_TEMP/$abi.needed"; then
+              echo "::error::$abi needs a library that is not part of Android"
+              exit 1
+            fi
+          done
+
+      - name: Upload the phone app
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: RustEmuDroid-Remote-apk
+          path: |
+            dist/${{ steps.apk.outputs.name }}
+            dist/${{ steps.apk.outputs.name }}.sha256
+          if-no-files-found: error
+
   dependency-policy:
     name: Check dependency licenses and advisories
     runs-on: ubuntu-24.04
@@ -294,12 +382,13 @@ jobs:
   release-plan:
     name: Resolve release target
     if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
-    needs: [desktop, portable-linux]
+    needs: [desktop, portable-linux, android-remote]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     outputs:
       tag: ${{ steps.plan.outputs.tag }}
       commit: ${{ steps.plan.outputs.commit }}
+      apk: ${{ needs.android-remote.outputs.apk }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -365,14 +454,23 @@ jobs:
           path: dist
           merge-multiple: true
 
-      - name: Verify both archives and tag the tested commit
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: RustEmuDroid-Remote-apk
+          path: dist
+
+      - name: Verify the archives and the phone app and tag the tested commit
         shell: bash
         env:
           TAG: ${{ needs.release-plan.outputs.tag }}
           COMMIT: ${{ needs.release-plan.outputs.commit }}
+          APK: ${{ needs.release-plan.outputs.apk }}
         run: |
           test -s "dist/RustEmuDroid-$TAG-windows-x86_64.zip"
           test -s "dist/RustEmuDroid-$TAG-linux-x86_64.tar.gz"
+          [[ "$APK" == "RustEmuDroid-Remote-$TAG.apk" || "$APK" == "RustEmuDroid-Remote-$TAG-debug-signed.apk" ]]
+          test -s "dist/$APK"
+          (cd dist && sha256sum -c "$APK.sha256")
 
           ref="refs/tags/$TAG"
           tag_commit() {
@@ -389,16 +487,18 @@ jobs:
             exit 1
           fi
 
-      - name: Publish both verified archives
+      - name: Publish the verified archives and the phone app
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ needs.release-plan.outputs.tag }}
           COMMIT: ${{ needs.release-plan.outputs.commit }}
+          APK: ${{ needs.release-plan.outputs.apk }}
         run: |
           windows="dist/RustEmuDroid-$TAG-windows-x86_64.zip"
           linux="dist/RustEmuDroid-$TAG-linux-x86_64.tar.gz"
+          apk="dist/$APK"
 
           release_json() {
             gh release view "$TAG" --json isDraft,assets
@@ -414,12 +514,13 @@ jobs:
           fi
           draft=$(jq -r '.isDraft' <<< "$release")
           if [[ "$draft" == true ]]; then
-            gh release upload "$TAG" "$windows" "$linux" --clobber
+            gh release upload "$TAG" "$windows" "$linux" "$apk" "$apk.sha256" --clobber
             release=$(release_json)
           fi
-          jq -e --arg windows "${windows##*/}" --arg linux "${linux##*/}" '
+          jq -e --arg windows "${windows##*/}" --arg linux "${linux##*/}" --arg apk "${apk##*/}" '
             [.assets[] | select(.state == "uploaded" and .size > 0) | .name]
             | index($windows) != null and index($linux) != null
+              and index($apk) != null and index($apk + ".sha256") != null
           ' <<< "$release"
           if [[ "$draft" == true ]]; then
             gh release edit "$TAG" --draft=false
