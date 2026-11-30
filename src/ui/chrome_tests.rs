@@ -260,6 +260,18 @@ fn title_bar_layout_and_window_actions() {
         tick(vec![Event::PointerMoved(help), button(help, true)]);
         tick(vec![button(help, false)]);
         let dialog = tick(vec![]);
+        // Help opens at the page about games; About has the version.
+        let games = super::help::GamesSection::Route.title(Locale::default());
+        // Its contents and the section title.
+        assert_eq!(labels(&dialog, games).len(), 2);
+        let about = labels(
+            &dialog,
+            super::help::HelpTab::About.label(Locale::default()),
+        )[0]
+        .center();
+        tick(vec![Event::PointerMoved(about), button(about, true)]);
+        tick(vec![button(about, false)]);
+        let dialog = tick(vec![]);
         assert_eq!(labels(&dialog, &version_label(Locale::default())).len(), 1);
         let close = labels(&dialog, "Fechar")[0].center();
         tick(vec![Event::PointerMoved(close), button(close, true)]);

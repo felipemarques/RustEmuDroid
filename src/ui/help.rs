@@ -1,16 +1,65 @@
 use super::{Launcher, Locale, MINT, MUTED, PANEL, mascot, theme, version_label};
 use crate::toolbar::{FULLSCREEN_KEY, PLAYER_SHORTCUTS, Tool, chord};
-use eframe::egui::{self, RichText};
+use eframe::egui::{self, Color32, FontId, RichText, text::LayoutJob};
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+mod games;
+mod start;
+#[cfg(test)]
+mod tests;
+
+pub(super) use games::Section as GamesSection;
+
+/// The topics of the Help window, in the order of its tabs. A new topic is
+/// a variant here, its label and its page in `show_help`.
+#[derive(Clone, Copy, Debug, Hash, PartialEq, Eq)]
 pub(super) enum HelpTab {
-    About,
+    Games,
+    Start,
     Shortcuts,
+    About,
+}
+
+impl HelpTab {
+    pub(super) const ALL: [Self; 4] = [Self::Games, Self::Start, Self::Shortcuts, Self::About];
+
+    pub(super) fn label(self, l: Locale) -> &'static str {
+        match self {
+            Self::Games => l.pick("Jogos e perfis", "Games and profiles", "Juegos y perfiles"),
+            Self::Start => l.pick("Primeiros passos", "Getting started", "Primeros pasos"),
+            Self::Shortcuts => l.pick("Atalhos", "Shortcuts", "Atajos"),
+            Self::About => l.pick("Sobre", "About", "Acerca de"),
+        }
+    }
+
+    /// Long reading pages get a wider window than the short ones.
+    fn max_width(self) -> f32 {
+        match self {
+            Self::Games | Self::Start => 780.,
+            Self::Shortcuts | Self::About => 500.,
+        }
+    }
 }
 
 impl Launcher {
+    /// Opens Help at `tab`, with the game profiles as they are now on disk.
+    pub(super) fn open_help(&mut self, tab: HelpTab) {
+        self.game_catalog = self.load_game_catalog();
+        self.help_tab = tab;
+        self.help_jump = None;
+        self.help_open = true;
+    }
+
+    /// `game-profiles.json` next to `launcher.json`, where the client reads it.
+    pub(super) fn user_profiles_file(&self) -> Option<std::path::PathBuf> {
+        self.prefs_file
+            .parent()
+            .and_then(|dir| std::path::absolute(dir).ok())
+            .map(|dir| dir.join(crate::game_profiles::OVERRIDES_FILE))
+    }
+
     pub(super) fn show_help(&mut self, ctx: &egui::Context) {
         let l = self.config.locale;
+        let profiles_file = self.user_profiles_file();
         let dialog = egui::Modal::new("help-dialog".into())
             .frame(
                 egui::Frame::popup(&ctx.style())
@@ -19,36 +68,27 @@ impl Launcher {
                     .corner_radius(16),
             )
             .show(ctx, |ui| {
-                ui.set_width((ctx.content_rect().width() - 60.).clamp(220., 500.));
-                ui.horizontal(|ui| {
+                ui.set_width(
+                    (ctx.content_rect().width() - 60.).clamp(220., self.help_tab.max_width()),
+                );
+                ui.horizontal_wrapped(|ui| {
                     ui.spacing_mut().interact_size.y = 30.;
                     ui.spacing_mut().button_padding = egui::vec2(11., 5.);
-                    ui.selectable_value(
-                        &mut self.help_tab,
-                        HelpTab::About,
-                        l.pick("Sobre", "About", "Acerca de"),
-                    );
-                    ui.selectable_value(
-                        &mut self.help_tab,
-                        HelpTab::Shortcuts,
-                        l.pick("Atalhos", "Shortcuts", "Atajos"),
-                    );
+                    for tab in HelpTab::ALL {
+                        if ui
+                            .selectable_value(&mut self.help_tab, tab, tab.label(l))
+                            .clicked()
+                        {
+                            self.help_jump = None;
+                        }
+                    }
                 });
                 ui.separator();
-                match self.help_tab {
-                    HelpTab::About => ui.vertical_centered(|ui| {
-                        mascot::show(
-                            ui,
-                            self.brand.id(),
-                            120.,
-                            self.config.animate_mascot,
-                            self.home_ready,
-                        );
-                        ui.add_space(8.);
-                        ui.heading("RustEmuDroid");
-                        ui.label(RichText::new(version_label(l)).color(MINT));
-                    }),
-                    HelpTab::Shortcuts => ui.vertical(|ui| {
+                let tab = self.help_tab;
+                let file = profiles_file.as_deref();
+                match tab {
+                    HelpTab::About => self.help_page(ui, file),
+                    HelpTab::Shortcuts => {
                         egui::ScrollArea::vertical()
                             .id_salt("help-shortcuts")
                             .scroll_bar_visibility(
@@ -56,11 +96,16 @@ impl Launcher {
                             )
                             .max_height((ctx.content_rect().height() - 155.).clamp(80., 400.))
                             .auto_shrink([false, true])
-                            .show(ui, |ui| {
-                                shortcuts(ui, l);
-                            });
-                    }),
-                };
+                            .show(ui, |ui| self.help_page(ui, file));
+                    }
+                    HelpTab::Games | HelpTab::Start => {
+                        egui::ScrollArea::vertical()
+                            .id_salt(("help-page", tab))
+                            .max_height((ctx.content_rect().height() - 170.).max(120.))
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| self.help_page(ui, file));
+                    }
+                }
                 ui.add_space(12.);
                 ui.vertical_centered(|ui| {
                     if ui
@@ -73,6 +118,41 @@ impl Launcher {
             });
         if dialog.should_close() {
             self.help_open = false;
+        }
+    }
+
+    /// The content of the current topic, without the window around it.
+    fn help_page(&mut self, ui: &mut egui::Ui, profiles_file: Option<&std::path::Path>) {
+        let l = self.config.locale;
+        match self.help_tab {
+            HelpTab::Games => games::show(
+                ui,
+                l,
+                &self.game_catalog,
+                profiles_file,
+                &mut self.help_jump,
+            ),
+            HelpTab::Start => {
+                if start::show(ui, l) {
+                    self.help_tab = HelpTab::Games;
+                    self.help_jump = None;
+                }
+            }
+            HelpTab::Shortcuts => shortcuts(ui, l),
+            HelpTab::About => {
+                ui.vertical_centered(|ui| {
+                    mascot::show(
+                        ui,
+                        self.brand.id(),
+                        120.,
+                        self.config.animate_mascot,
+                        self.home_ready,
+                    );
+                    ui.add_space(8.);
+                    ui.heading("RustEmuDroid");
+                    ui.label(RichText::new(version_label(l)).color(MINT));
+                });
+            }
         }
     }
 }
@@ -96,6 +176,122 @@ fn entry(ui: &mut egui::Ui, keys: &str, description: &str) {
         ui.add(egui::Label::new(description).wrap());
     });
     ui.add_space(5.);
+}
+
+/// A paragraph of a reading page: text between backticks is shown as code
+/// and text between double asterisks stands out. One label, so it wraps and
+/// can be selected and copied as a whole.
+fn prose(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    let color = ui.visuals().text_color();
+    prose_colored(ui, text, color)
+}
+
+fn prose_colored(ui: &mut egui::Ui, text: &str, color: Color32) -> egui::Response {
+    let size = egui::TextStyle::Body.resolve(ui.style()).size;
+    let plain = egui::TextFormat {
+        font_id: FontId::proportional(size),
+        color,
+        ..Default::default()
+    };
+    // Names of buttons and settings: a light tint of the theme's mint.
+    let strong = egui::TextFormat {
+        color: Color32::from_rgb(196, 244, 223),
+        ..plain.clone()
+    };
+    let code = egui::TextFormat {
+        font_id: FontId::monospace(size - 1.),
+        color: ui.visuals().strong_text_color(),
+        background: ui.visuals().faint_bg_color,
+        ..Default::default()
+    };
+    let mut job = LayoutJob::default();
+    for (part, kind) in spans(text) {
+        let format = match kind {
+            Span::Plain => plain.clone(),
+            Span::Strong => strong.clone(),
+            Span::Code => code.clone(),
+        };
+        job.append(part, 0., format);
+    }
+    ui.add(egui::Label::new(job).wrap())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Span {
+    Plain,
+    Strong,
+    Code,
+}
+
+/// The pieces of a paragraph: `code` and **strong** marks removed.
+fn spans(text: &str) -> Vec<(&str, Span)> {
+    let mut out = Vec::new();
+    let mut rest = text;
+    let mut strong = false;
+    while !rest.is_empty() {
+        let tick = rest.find('`');
+        let stars = rest.find("**");
+        match (tick, stars) {
+            (Some(t), s) if s.is_none_or(|s| t < s) => {
+                let kind = if strong { Span::Strong } else { Span::Plain };
+                if t > 0 {
+                    out.push((&rest[..t], kind));
+                }
+                let after = &rest[t + 1..];
+                let end = after.find('`').unwrap_or(after.len());
+                out.push((&after[..end], Span::Code));
+                rest = after.get(end + 1..).unwrap_or("");
+            }
+            (_, Some(s)) => {
+                let kind = if strong { Span::Strong } else { Span::Plain };
+                if s > 0 {
+                    out.push((&rest[..s], kind));
+                }
+                strong = !strong;
+                rest = &rest[s + 2..];
+            }
+            _ => {
+                out.push((rest, if strong { Span::Strong } else { Span::Plain }));
+                rest = "";
+            }
+        }
+    }
+    out
+}
+
+/// A section title of a reading page. Returns its response, so a table of
+/// contents can scroll to it.
+fn section_title(ui: &mut egui::Ui, text: &str) -> egui::Response {
+    ui.add_space(14.);
+    let response = ui.label(RichText::new(text).size(18.).strong().color(MINT));
+    ui.add_space(2.);
+    response
+}
+
+fn subtitle(ui: &mut egui::Ui, text: &str) {
+    ui.add_space(6.);
+    prose(ui, &format!("**{text}**"));
+}
+
+/// A line of a list: `mark` is a bullet or a step number.
+fn item(ui: &mut egui::Ui, mark: &str, text: &str) {
+    ui.horizontal_top(|ui| {
+        ui.add_sized(
+            [22., 18.],
+            egui::Label::new(RichText::new(mark).color(MINT).strong()),
+        );
+        ui.vertical(|ui| {
+            prose(ui, text);
+        });
+    });
+}
+
+fn bullet(ui: &mut egui::Ui, text: &str) {
+    item(ui, "•", text);
+}
+
+fn note(ui: &mut egui::Ui, text: &str) {
+    prose_colored(ui, text, MUTED);
 }
 
 fn shortcuts(ui: &mut egui::Ui, l: Locale) {

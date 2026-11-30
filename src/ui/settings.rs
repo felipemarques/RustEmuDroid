@@ -1415,20 +1415,28 @@ fn vulkan_cache_runtime_picker(
 }
 
 /// Settings → Game profiles: the card, the game in front, and a switch per
-/// game of the table.
+/// game of the table. True when its link to Help was clicked.
 fn game_profiles_section(
     ui: &mut egui::Ui,
     draft: &mut LaunchConfig,
     catalog: &crate::game_profiles::Catalog,
     runtime: Option<&super::game_profiles::GameRuntime>,
     locale: Locale,
-) {
+) -> bool {
     use crate::game_profiles::Origin;
     theme::label(ui, locale.pick(
         "Ajustes que o emulador aplica sozinho a alguns jogos, pelo nome do pacote Android. Desligue um jogo para usar os padrões. A escolha do driver OpenGL ES vale no próximo início do Android.",
         "Settings the emulator applies by itself to some games, by Android package name. Switch a game off to keep the defaults. The OpenGL ES driver choice applies the next time Android starts.",
         "Ajustes que el emulador aplica por sí solo a algunos juegos, por el nombre del paquete Android. Desactiva un juego para mantener los valores predeterminados. La elección del controlador OpenGL ES se aplica la próxima vez que se inicie Android.",
     ));
+    let help = ui
+        .link(locale.pick(
+            "Como isso funciona?",
+            "How does this work?",
+            "¿Cómo funciona esto?",
+        ))
+        .on_hover_text(crate::toolbar::Tool::Help.label(locale))
+        .clicked();
     let card = runtime.and_then(super::game_profiles::GameRuntime::card);
     if let Some((class, name)) = card {
         ui.weak(format!(
@@ -1530,6 +1538,7 @@ fn game_profiles_section(
     for problem in &catalog.problems {
         ui.colored_label(super::ERROR, problem);
     }
+    help
 }
 
 /// Main label and hover text. Technical names stay in the hover text.
@@ -1881,6 +1890,7 @@ impl Launcher {
         let mut android_settings = false;
         let mut check_boot = false;
         let mut setup = false;
+        let mut help = false;
         let base_state = self.prefs_file.parent().unwrap_or(Path::new("."));
         if self.images.sdk.as_deref() != Some(&draft.sdk) {
             self.images.refresh(&draft.sdk, base_state);
@@ -2071,7 +2081,7 @@ impl Launcher {
                         });
                     }
                     egui::CollapsingHeader::new(locale.pick("Perfis de jogos", "Game profiles", "Perfiles de juegos")).id_salt("game-profiles").show(ui, |ui| {
-                        game_profiles_section(ui, draft, &self.game_catalog, self.game_runtime.as_ref(), locale);
+                        help = game_profiles_section(ui, draft, &self.game_catalog, self.game_runtime.as_ref(), locale);
                     });
                     egui::CollapsingHeader::new(locale.pick("Runtime, imagem e perfil", "Runtime, image, and profile", "Entorno, imagen y perfil")).id_salt("advanced-paths").show(ui, |ui| {
                         path_input(ui, locale.pick("Pasta do runtime (vazio = automático)", "Runtime folder (empty = automatic)", "Carpeta del entorno (vacía = automático)"), &mut draft.sdk);
@@ -2154,6 +2164,10 @@ impl Launcher {
         }
         if setup {
             self.open_runtime_setup();
+        }
+        // Over Settings, which stays open with its changes.
+        if help {
+            self.open_help(super::help::HelpTab::Games);
         }
     }
 }

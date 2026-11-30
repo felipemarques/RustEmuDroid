@@ -50,7 +50,7 @@ pub(super) struct WindowTest {
 }
 
 #[test]
-#[ignore = "renders the localized help tabs and Settings dialog without starting Android"]
+#[ignore = "renders the localized help topics and Settings dialog without starting Android"]
 fn capture_localized_session_dialogs() {
     struct Dialogs {
         app: Launcher,
@@ -69,6 +69,9 @@ fn capture_localized_session_dialogs() {
                         WindowTest::save(&dir, "settings", image);
                         self.app.settings = None;
                         self.advance_locale();
+                    } else if self.app.help_tab == help::HelpTab::Games {
+                        WindowTest::save(&dir, "help", image);
+                        self.app.help_tab = help::HelpTab::About;
                     } else if self.app.help_tab == help::HelpTab::About {
                         WindowTest::save(&dir, "about", image);
                         self.app.help_tab = help::HelpTab::Shortcuts;
@@ -101,8 +104,7 @@ fn capture_localized_session_dialogs() {
             self.language += 1;
             if let Some(locale) = Locale::ALL.get(self.language) {
                 self.app.config.locale = *locale;
-                self.app.help_tab = help::HelpTab::About;
-                self.app.help_open = true;
+                self.app.open_help(help::HelpTab::Games);
             }
         }
     }
@@ -124,7 +126,7 @@ fn capture_localized_session_dialogs() {
         options,
         Box::new(move |cc| {
             let mut app = Launcher::new(install_window(cc, brand), config, prefs, false);
-            app.help_open = true;
+            app.open_help(help::HelpTab::Games);
             Ok(Box::new(Dialogs {
                 app,
                 dir,
@@ -420,7 +422,7 @@ impl App for WindowTest {
                 self.pending = false;
                 self.next = Instant::now() + Duration::from_millis(400);
                 match *name {
-                    "games" => self.app.help_open = true,
+                    "games" => self.app.open_help(help::HelpTab::About),
                     "about" => {
                         self.app.help_open = false;
                         self.app.open_settings();

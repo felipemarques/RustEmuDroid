@@ -223,6 +223,8 @@ struct Launcher {
     monitor_rate: Option<(Instant, Option<u16>)>,
     help_open: bool,
     help_tab: help::HelpTab,
+    /// A section of the game page to scroll to once.
+    help_jump: Option<help::GamesSection>,
     playing: bool,
     play: bool,
     stage: BootStage,
@@ -301,7 +303,8 @@ impl Launcher {
             gpu_identity: None,
             monitor_rate: None,
             help_open: false,
-            help_tab: help::HelpTab::About,
+            help_tab: help::HelpTab::Games,
+            help_jump: None,
             playing: false,
             play,
             stage: BootStage::Idle,

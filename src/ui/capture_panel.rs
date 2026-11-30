@@ -140,7 +140,7 @@ impl Launcher {
     pub(super) fn capture_action(&mut self, tool: Tool) {
         let path = self.capture_dir();
         let result = match tool {
-            Tool::CapturesFolder => open_capture_dir(&path),
+            Tool::CapturesFolder => open_dir(&path),
             Tool::SaveReplay => {
                 self.save_replay(&path);
                 return;
@@ -456,7 +456,8 @@ impl Launcher {
     }
 }
 
-fn open_capture_dir(path: &Path) -> std::io::Result<()> {
+/// Opens `path` in the system's file manager, creating it when missing.
+pub(super) fn open_dir(path: &Path) -> std::io::Result<()> {
     use std::process::Command;
 
     std::fs::create_dir_all(path)?;
