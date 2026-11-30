@@ -33,5 +33,17 @@ lib64/libOpenglCodecCommon.so (GLES codec helper library; stock and patched)
   c-library-start-files.NOTICE.txt
   platform-headers.NOTICE.txt
 
+lib64/egl/libEGL_emulation.so (EGL driver; stock and patched)
+  gles-vulkan-guest-tree.LICENSE.txt   Apache-2.0: EGL sources and statically linked
+                                       helpers (base helpers, logging, pipe transport)
+  graphics-driver-tree.LICENSE.txt     licence statement of the graphics driver tree
+  graphics-driver-tree.MIT.txt         MIT: virtual GPU platform code and util code of
+                                       the graphics driver tree (statically linked)
+  cxx-library-and-compiler-runtime.NOTICE.txt
+  c-library-start-files.NOTICE.txt
+  drm-library.LICENSE.txt              MIT: DRM library headers (library linked dynamically)
+  platform-headers.NOTICE.txt
+
 The fix patches are contributions to the respective trees under those trees'
-licences (MIT for the Vulkan encoder, Apache-2.0 for the GLES codec library).
+licences (MIT for the Vulkan encoder, Apache-2.0 for the GLES codec library and
+the EGL driver).

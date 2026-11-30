@@ -1,0 +1,21 @@
+diff --git a/guest/egl/egl.cpp b/guest/egl/egl.cpp
+--- a/guest/egl/egl.cpp
++++ b/guest/egl/egl.cpp
+@@ -1714,11 +1714,12 @@
+             wantedMinorVersion = true;
+             break;
+         case EGL_CONTEXT_FLAGS_KHR:
+-            if ((attrib_val & EGL_CONTEXT_OPENGL_DEBUG_BIT_KHR) ||
+-                (attrib_val & EGL_CONTEXT_OPENGL_FORWARD_COMPATIBLE_BIT_KHR)  ||
+-                (attrib_val & EGL_CONTEXT_OPENGL_ROBUST_ACCESS_BIT_KHR)) {
+-                // Valid.
+-            } else {
++            // EGL_KHR_create_context: the value is a mask, and 0 (no flags) is
++            // valid; applications pass it explicitly. Only bits the extension
++            // does not define are an error.
++            if (attrib_val & ~(EGL_CONTEXT_OPENGL_DEBUG_BIT_KHR |
++                               EGL_CONTEXT_OPENGL_FORWARD_COMPATIBLE_BIT_KHR |
++                               EGL_CONTEXT_OPENGL_ROBUST_ACCESS_BIT_KHR)) {
+                 RETURN_ERROR(EGL_NO_CONTEXT,EGL_BAD_ATTRIBUTE);
+             }
+             break;

@@ -1,17 +1,18 @@
 # Corrected Android graphics drivers
 
-The client places these two libraries in a profile's copy of the Android 17 x86_64 image's vendor partition (`src/android/guest_drivers.rs`):
+The client places these three libraries in a profile's copy of the Android 17 x86_64 image's vendor partition (`src/android/guest_drivers.rs`):
 
 | File | Replaces | Change |
 |---|---|---|
 | `x86_64/vulkan.ranchu.so` | `/vendor/lib64/hw/vulkan.ranchu.so` (Vulkan driver) | Clears the descriptor fields that a descriptor type does not use before an update is encoded, and drops image views that no longer exist ([0001](0001-vulkan-encoder-clear-unused-descriptor-fields.patch), [0003](0003-vulkan-encoder-drop-destroyed-image-views.patch)). |
 | `x86_64/libOpenglCodecCommon.so` | `/vendor/lib64/libOpenglCodecCommon.so` (OpenGL ES encoder helpers) | Treats RGB/RGBA textures of type `HALF_FLOAT_OES` as colour-renderable when the half-float colour buffer extension is present ([0002](0002-gles-half-float-color-renderable.patch)). |
+| `x86_64/libEGL_emulation.so` | `/vendor/lib64/egl/libEGL_emulation.so` (EGL driver) | Accepts `EGL_CONTEXT_FLAGS_KHR` with the value 0 in `eglCreateContext`, and still refuses bits that `EGL_KHR_create_context` does not define ([0004](0004-egl-context-flags-zero.patch)). |
 
 [0000](0000-vulkan-device-properties-as-shipped.patch) is not a fix. The driver revision closest to the image's lacks a later change that the image's own driver has. With that change the device is reported as a virtual GPU named after the host driver, without the host's device identifiers. Without it, an application reads different device properties than with the image's driver. [build-vendor-hal-layout.patch](build-vendor-hal-layout.patch) only changes the build: it names the output as the image does.
 
 ## Build
 
-`build-guest-drivers.sh` builds both libraries on Ubuntu 24.04 x86_64. It builds them twice: unchanged (`stock/`, to compare with the image) and with the patches above (`patched/`). The sources, the native toolchain and the build tools are pinned by commit hash or SHA-256. The image's vendor partition is used only for link inputs.
+`build-guest-drivers.sh` builds the three libraries on Ubuntu 24.04 x86_64. It builds them twice: unchanged (`stock/`, to compare with the image) and with the patches above (`patched/`). The sources, the native toolchain and the build tools are pinned by commit hash or SHA-256. The image's vendor partition is used only for link inputs. The EGL driver is built from the GLES/Vulkan guest tree at the platform's 17.0.0_r1 tag: the image's EGL driver carries that revision's log strings, and the render-control encoder it calls into has two more entries in the later revision used for the other two libraries.
 
 ```sh
 # The image's vendor partition: the only partition of the image's vendor.img (GPT, 512-byte sectors).
@@ -24,7 +25,7 @@ open(sys.argv[2], 'wb').write(d[first * 512:(last + 1) * 512])
 EOF
 fsck.erofs --extract=vendor vendor.erofs
 ./build-guest-drivers.sh vendor out work
-sha256sum out/patched/lib64/hw/vulkan.ranchu.so out/patched/lib64/libOpenglCodecCommon.so   # compare with SHA256SUMS
+sha256sum out/patched/lib64/hw/vulkan.ranchu.so out/patched/lib64/libOpenglCodecCommon.so \n  out/patched/lib64/egl/libEGL_emulation.so   # compare with SHA256SUMS
 ```
 
 Two builds from empty work directories produced identical files. `verify-fidelity.sh` compares a build with the image's libraries:
@@ -33,6 +34,7 @@ Two builds from empty work directories produced identical files. `verify-fidelit
 - Its object field offsets are identical.
 - `vulkan.ranchu.so` is generated from the same Vulkan registry (1.4.350).
 - It does not contain the optional socket transport used for testing, which the image's driver includes.
+- `libEGL_emulation.so` exports the 191 symbols of the image's driver that do not belong to that optional transport, with the same dependencies. 96.5% of the functions found in both have the same size; the rest are the transport's entry points.
 
 The `test/` folder holds a small vendor disk and ramdisk for the client's unit tests.
 

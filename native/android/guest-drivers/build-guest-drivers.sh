@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# Reproducible build of the two guest graphics libraries of an x86_64 guest
+# Reproducible build of the three guest graphics libraries of an x86_64 guest
 # system image (platform release 17, vendor partition): the Vulkan hardware
-# module in lib64/hw and the GLES codec helper library in lib64.
+# module in lib64/hw, the GLES codec helper library in lib64 and the EGL
+# driver in lib64/egl.
 #
 # Two variants are produced from the same pinned sources:
 #   stock/    unmodified sources (a rebuild of what the image ships)
-#   patched/  the same plus the fix patches kept next to this script (0001-0003)
+#   patched/  the same plus the fix patches kept next to this script (0001-0004)
 #
 # usage: build-guest-drivers.sh <extracted-vendor-dir> <output-dir> [work-dir]
 #   <extracted-vendor-dir>  the image's vendor partition, extracted. Only its
@@ -50,8 +51,14 @@ MESON_SHA256=854f70286df0fa259e9e6c2c18cdfeb41276dc3afa4356f2a2605439baf31d5f
 #    from a public dev branch
 #  - GLES/Vulkan guest tree: the public dev-branch snapshot whose build-number
 #    range contains the image's (codec library sources equal the 17.0.0_r1 tag's)
+#  - EGL driver: the GLES/Vulkan guest tree at the platform release tag
+#    17.0.0_r1. The image's EGL driver predates later changes of the dev branch
+#    (its log strings are the tag's), and the libraries it calls into without
+#    a stable interface (system and render-control encoders) are laid out as
+#    at the tag: the later tree adds two render-control entries.
 MESA_REV=8d9c583ad959c0e5d9f254e7b4090bc34d142b79      # external/mesa3d
 GFX_REV=04d0287b04f72d908c621a919fa2ea5c563b1a66       # hardware/google/gfxstream
+GFXEGL_REV=b46f0d4b4545def09bdf30651d4bf848b2ba0c34    # hardware/google/gfxstream (17.0.0_r1)
 # platform headers (release tag 17.0.0_r1)
 CORE_REV=545d2487e38192a2ce25040897ced877cf6b4f53      # system/core
 LOGGING_REV=d35ba620451b28512f46ebb5421f783fd77968d5   # system/logging
@@ -130,6 +137,7 @@ fetch_all() {
   mkdir -p "$G"
   fetch_git "$G/mesa3d"    "$AOSP/platform/external/mesa3d" "$MESA_REV"
   fetch_git "$G/gfxstream" "$AOSP/platform/hardware/google/gfxstream" "$GFX_REV"
+  fetch_git "$G/gfxstream-egl" "$AOSP/platform/hardware/google/gfxstream" "$GFXEGL_REV"
   fetch_git "$G/core"      "$AOSP/platform/system/core" "$CORE_REV" \
     /libcutils/include/ /libutils/include/ /libutils/binder/include/ /libsystem/include/ \
     /libsync/include/ /libsync/libsync.map.txt
@@ -247,7 +255,7 @@ make_sysroot() {
   gen_stub "$L/libnativewindow.so" libnativewindow.so \
     "$W/git/native/libs/nativewindow/libnativewindow.map.txt" 0
   # vendor libraries of the image (link inputs only)
-  for l in libc++ libbase libcutils libutils libhardware libdrm libzstd; do
+  for l in libc++ libbase libcutils libutils libhardware libdrm libzstd libOpenglSystemCommon; do
     [ -f "$VENDOR/lib64/$l.so" ] || die "missing $VENDOR/lib64/$l.so"
     cp "$VENDOR/lib64/$l.so" "$L/"
   done
@@ -264,6 +272,7 @@ setup_flags() { # variant
   PREFIX_MAP=(
     -ffile-prefix-map="$SRC/mesa3d"=external/mesa3d
     -ffile-prefix-map="$SRC/gfxstream"=hardware/google/gfxstream
+    -ffile-prefix-map="$SRC/gfxstream-egl"=hardware/google/gfxstream
     -ffile-prefix-map="$W/build/$v"=out
     -ffile-prefix-map="$G/core"=system/core
     -ffile-prefix-map="$G/logging"=system/logging
@@ -321,9 +330,10 @@ setup_flags() { # variant
 # ---------------------------------------------------------------------------
 export_sources() { # variant
   local v=$1 D=$W/src/$1
-  rm -rf "$D"; mkdir -p "$D/mesa3d" "$D/gfxstream"
+  rm -rf "$D"; mkdir -p "$D/mesa3d" "$D/gfxstream" "$D/gfxstream-egl"
   git -C "$W/git/mesa3d" archive --format=tar HEAD | tar -x -C "$D/mesa3d"
   git -C "$W/git/gfxstream" archive --format=tar HEAD | tar -x -C "$D/gfxstream"
+  git -C "$W/git/gfxstream-egl" archive --format=tar HEAD | tar -x -C "$D/gfxstream-egl"
   # build-system adaptation (not a functional change): see the patch header
   patch -d "$D/mesa3d" -p1 -s < "$HERE/build-vendor-hal-layout.patch"
   # how the image's own driver presents the device (not a fix; matches the shipped binary)
@@ -339,6 +349,7 @@ export_sources() { # variant
     patch -d "$D/mesa3d" -p1 -s < "$HERE/0001-vulkan-encoder-clear-unused-descriptor-fields.patch"
     patch -d "$D/mesa3d" -p1 -s < "$HERE/0003-vulkan-encoder-drop-destroyed-image-views.patch"
     patch -d "$D/gfxstream" -p1 -s < "$HERE/0002-gles-half-float-color-renderable.patch"
+    patch -d "$D/gfxstream-egl" -p1 -s < "$HERE/0004-egl-context-flags-zero.patch"
   fi
 }
 
@@ -457,6 +468,100 @@ gen_aux_ninja() { # variant
     echo "  libs =$(q "$B/libgfxstream_etc.a" "$B/libgfxstream_androidemu_static.a" \
       "$B/libgfxstream_common_logging.a" "$CXXDEMANGLE" "$L/libcutils.so" "$L/libutils.so" \
       "$L/liblog.so" "$L/libnativewindow.so" "$L/libc++.so" "$L/libc.so" "$L/libm.so" "$L/libdl.so")"
+  } >> "$NJ"
+}
+
+# ---------------------------------------------------------------------------
+# The EGL driver (mirrors the upstream build file of the EGL library at the
+# release tag: its sources, the static helpers it links, and the virtual GPU
+# platform code of the driver tree, which the Vulkan HAL's build compiles and
+# this link takes from there). Run after build_mesa.
+# ---------------------------------------------------------------------------
+gen_egl_ninja() { # variant
+  local v=$1 G=$W/src/$1/gfxstream-egl M=$W/src/$1/mesa3d B=$W/build/$1/egl MB=$W/build/$1/mesa
+  mkdir -p "$B"
+  nj_begin "$B/build.ninja"
+  local -a C=("${COMMON_FLAGS[@]}") CXXF=(-std=gnu++20 "${CXX_ONLY[@]}") CF=(-std=gnu23)
+  local -a GFXDEF=(-DGFXSTREAM -DUSING_ANDROID_BP -D_FILE_OFFSET_BITS=64
+    -DVK_GFXSTREAM_STRUCTURE_TYPE_EXT -DGFXSTREAM_ENABLE_GUEST_GOLDFISH=1
+    -DGFXSTREAM_ENABLE_HOST_GLES=1 -DANDROID_API_LEVEL=$PLATFORM_SDK -DANDROID_STRICT)
+  local -a GUESTDEF=("${GFXDEF[@]}" -DVK_USE_PLATFORM_ANDROID_KHR)
+  local -a GFXHDR=(-I"$G" -I"$G/host" -I"$G/host/gl" -I"$G/host/vulkan" -I"$G/host/include"
+                   -I"$G/third_party/vulkan/include")
+  local -a EMU_INC=(-I"$G/guest/android-emu")
+  local -a LOGGING_INC=(-I"$G/common/logging/include")
+  local -a BASE_INC=(-I"$G/common/base/include")
+  local -a OCC_INC=(-I"$G/guest/OpenglCodecCommon/include" -I"$G/guest/OpenglCodecCommon"
+                    -I"$G/third_party/opengl/include")
+
+  # logging (static)
+  nj_lib "$B/libgfxstream_common_logging.a" "$B/logging" "$G/common/logging" \
+    "${C[@]}" "${GFXDEF[@]}" "${CXXF[@]}" -I"$G/common/logging" "${LOGGING_INC[@]}" "${GFXHDR[@]}" \
+    "${INC_LOG[@]}" "${INC_NW[@]}" -- logging.cpp
+  # common base helpers (static)
+  nj_lib "$B/libgfxstream_common_base.a" "$B/base" "$G/common/base" \
+    "${C[@]}" "${GFXDEF[@]}" "${CXXF[@]}" -DHAVE_MEMFD_CREATE "${BASE_INC[@]}" "${LOGGING_INC[@]}" \
+    "${GFXHDR[@]}" "${INC_LOG[@]}" "${INC_CUTILS[@]}" "${INC_NW[@]}" -- \
+    AlignedBuf.cpp CpuTime.cpp FileUtils.cpp MessageChannel.cpp PathUtils.cpp SharedMemory_posix.cpp \
+    StringFormat.cpp System.cpp Tracing.cpp Thread_pthread.cpp UdmabufCreator_linux.cpp
+  # base and thread helpers (static)
+  local -a EMUF=("${C[@]}" "${GUESTDEF[@]}" -DLOG_TAG=\"androidemu\" -Wno-missing-field-initializers
+                 -fvisibility=default -fstrict-aliasing "${EMU_INC[@]}" "${GFXHDR[@]}"
+                 "${INC_CUTILS[@]}" "${INC_UTILS[@]}" "${INC_LOG[@]}" "${INC_NW[@]}")
+  nj_lib "$B/libgfxstream_androidemu_static.a" "$B/emu" "$G/guest/android-emu" \
+    "${EMUF[@]}" "${CXXF[@]}" -- \
+    aemu/base/AlignedBuf.cpp aemu/base/Path.cpp aemu/base/Pool.cpp aemu/base/StringFormat.cpp \
+    aemu/base/Process.cpp aemu/base/synchronization/AndroidMessageChannel.cpp \
+    aemu/base/threads/AndroidFunctorThread.cpp aemu/base/threads/AndroidThreadStore.cpp \
+    aemu/base/threads/AndroidThread_pthread.cpp aemu/base/threads/AndroidWorkPool.cpp \
+    aemu/base/Tracing.cpp
+  nj_lib "$B/libgfxstream_androidemu_c.a" "$B/emu" "$G/guest/android-emu" \
+    "${EMUF[@]}" "${CF[@]}" -- android/utils/debug.c
+  # pipe transport (static; at the tag it logs through the common logging)
+  nj_lib "$B/libqemupipe.a" "$B/pipe" "$G/guest/qemupipe" \
+    "${C[@]}" "${GFXDEF[@]}" -DGFXSTREAM_USE_COMMON_LOGGING "${CXXF[@]}" -I"$G/guest/qemupipe" \
+    -I"$G/guest/qemupipe/include" -I"$G/guest/qemupipe/include-types" "${LOGGING_INC[@]}" \
+    "${GFXHDR[@]}" "${INC_LOG[@]}" -- qemu_pipe_common.cpp qemu_pipe_guest.cpp
+
+  # The GLES2 encoder's header includes the header generated from its program
+  # binary message, whose type appears there only in a method declaration. The
+  # EGL driver uses the encoder's inline accessors and never that type, so a
+  # forward declaration stands in for the generated header.
+  mkdir -p "$B/gen"
+  printf '%s\n' '#pragma once' \
+    'namespace gfxstream { namespace guest { namespace gles2 { class ProgramBinaryInfo; } } }' \
+    > "$B/gen/ProgramBinary.pb.h"
+
+  # libEGL_emulation.so
+  nj_lib egl "$B/obj" "$G/guest/egl" \
+    "${C[@]}" "${GUESTDEF[@]}" "${CXXF[@]}" -DGL_GLEXT_PROTOTYPES -DEGL_EGLEXT_PROTOTYPES \
+    -DLOG_TAG=\"EGL_emulation\" -DWITH_GLES2 -I"$G/guest/egl" -I"$B/gen" \
+    -I"$M/src/gfxstream/guest/android/include" \
+    -I"$G/guest/OpenglSystemCommon" -I"$G/guest/GLESv2_enc" -I"$G/guest/GLESv1_enc" \
+    -I"$G/guest/renderControl_enc" -I"$G/guest/include" -I"$G/guest/qemupipe/include" \
+    -I"$G/guest/qemupipe/include-types" "${OCC_INC[@]}" "${EMU_INC[@]}" "${LOGGING_INC[@]}" \
+    "${BASE_INC[@]}" "${GFXHDR[@]}" \
+    -I"$M/src/gfxstream/guest/platform/include" -I"$M/src/gfxstream/guest/iostream/include" \
+    -I"$M/src/gfxstream/guest/connection-manager" -I"$M/src/gfxstream/guest/GoldfishAddressSpace/include" \
+    -I"$M/src/gfxstream/aemu/include" -I"$M/src" -I"$M/include" \
+    "${INC_CUTILS[@]}" "${INC_UTILS[@]}" "${INC_LOG[@]}" "${INC_BASE[@]}" "${INC_NW[@]}" \
+    "${INC_HW[@]}" "${INC_SYNC[@]}" "${INC_DRM[@]}" -- \
+    eglDisplay.cpp egl.cpp ClientAPIExts.cpp
+  local L=$LIBDIR P=$MB/src/gfxstream/guest/platform U=$MB/src/util
+  local -a STATIC=("$B/libgfxstream_androidemu_static.a" "$B/libgfxstream_androidemu_c.a"
+    "$B/libgfxstream_common_base.a" "$B/libgfxstream_common_logging.a" "$B/libqemupipe.a")
+  local -a PLATFORM=("$P/libplatform_virtgpu.a" "$P/drm/libplatform_virtgpu_drm.a"
+    "$P/kumquat/libplatform_virtgpu_kumquat.a" "$U/libmesa_util.a" "$MB/src/c11/impl/libmesa_util_c11.a"
+    "$U/blake3/libblake3.a" "$U/libmesa_util_clflush.a" "$U/libmesa_util_clflushopt.a"
+    "$U/libmesa_util_simd.a")
+  {
+    echo "build $B/libEGL_emulation.so.unstripped: link$NJ_OBJS | ${STATIC[*]}"
+    echo "  ldflags =$(q "${LINK_FLAGS[@]}" -shared -Wl,-soname,libEGL_emulation.so)"
+    # shared libraries in the order the image's driver lists them (DT_NEEDED)
+    echo "  libs =$(q -Wl,--start-group "${STATIC[@]}" "${PLATFORM[@]}" -Wl,--end-group "$CXXDEMANGLE" \
+      "$L/libdrm.so" "$W/build/$v/aux/libOpenglCodecCommon.so.unstripped" "$L/libOpenglSystemCommon.so" \
+      "$L/libcutils.so" "$L/libhardware.so" "$L/liblog.so" "$L/libnativewindow.so" "$L/libsync.so" \
+      "$L/libc++.so" "$L/libc.so" "$L/libm.so" "$L/libdl.so")"
   } >> "$NJ"
 }
 
@@ -596,10 +701,13 @@ main() {
     lock_acquire
     ninja -C "$W/build/$v/aux" -j"$JOBS" >&2
     build_mesa "$v"
+    gen_egl_ninja "$v"
+    ninja -C "$W/build/$v/egl" -j"$JOBS" >&2
     lock_release
-    mkdir -p "$OUT/$v/lib64/hw"
+    mkdir -p "$OUT/$v/lib64/hw" "$OUT/$v/lib64/egl"
     strip_minidebug "$W/build/$v/aux/libOpenglCodecCommon.so.unstripped" "$OUT/$v/lib64/libOpenglCodecCommon.so"
     strip_minidebug "$W/build/$v/mesa/src/gfxstream/guest/vulkan/vulkan.ranchu.so" "$OUT/$v/lib64/hw/vulkan.ranchu.so"
+    strip_minidebug "$W/build/$v/egl/libEGL_emulation.so.unstripped" "$OUT/$v/lib64/egl/libEGL_emulation.so"
     echo "$stamp" > "$W/build/$v/.inputs"
   done
   collect_licenses

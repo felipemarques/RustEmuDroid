@@ -1,7 +1,7 @@
 //! Corrected graphics drivers inside Android, in a copy of the image's vendor
 //! partition that belongs to the profile.
 //!
-//! Two faults of the Android image's own graphics drivers stop games:
+//! Three faults of the Android image's own graphics drivers stop games:
 //!
 //! - **Vulkan descriptor updates.** A game may update a descriptor set with
 //!   sampler-only entries and leave the image view of each entry undefined,
@@ -14,6 +14,12 @@
 //!   type `HALF_FLOAT_OES` can be drawn into. Android's encoder library
 //!   reports such a framebuffer as incomplete and drops every draw into it, so
 //!   the game shows a black scene. The corrected library accepts it.
+//! - **Context flags of 0.** A game may ask `eglCreateContext` for an
+//!   OpenGL ES context with `EGL_CONTEXT_FLAGS_KHR` set to 0, which
+//!   `EGL_KHR_create_context` allows. Android's EGL driver refuses any flags
+//!   value without one of the defined bits with `EGL_BAD_ATTRIBUTE`; with no
+//!   context, the game decides the device is too old and stops. The corrected
+//!   driver accepts 0 and still refuses undefined bits.
 //!
 //! The corrected libraries are built from the same driver sources with
 //! `native/android/guest-drivers/build-guest-drivers.sh` and kept in that folder with their
@@ -22,7 +28,7 @@
 //! its own. For a profile with a supported image the client writes:
 //!
 //! - `vendor-qemu.img` in the profile's virtual device folder: a copy of that
-//!   disk where the two libraries (and the vendor copy of the mount table) get
+//!   disk where the three libraries (and the vendor copy of the mount table) get
 //!   new contents. The new bytes are appended at the end of the read-only file
 //!   system and only the files' inodes point to them; owner, mode and
 //!   security labels stay as they are. The engine attaches a vendor image of
@@ -66,6 +72,10 @@ const PAYLOAD: &[(&str, &[u8])] = &[
     (
         "/lib64/libOpenglCodecCommon.so",
         include_bytes!("../../native/android/guest-drivers/x86_64/libOpenglCodecCommon.so"),
+    ),
+    (
+        "/lib64/egl/libEGL_emulation.so",
+        include_bytes!("../../native/android/guest-drivers/x86_64/libEGL_emulation.so"),
     ),
 ];
 /// Licences of the corrected libraries, written next to the images.
@@ -1225,6 +1235,22 @@ mod tests {
         let note = note.unwrap();
         assert!(note.contains("could not be prepared"), "{note}");
         assert!(args(&command).is_empty());
+    }
+
+    #[test]
+    fn the_payload_replaces_the_vulkan_gles_and_egl_drivers() {
+        let paths: Vec<&str> = PAYLOAD.iter().map(|(path, _)| *path).collect();
+        assert_eq!(
+            paths,
+            [
+                "/lib64/hw/vulkan.ranchu.so",
+                "/lib64/libOpenglCodecCommon.so",
+                "/lib64/egl/libEGL_emulation.so",
+            ]
+        );
+        for (_, bytes) in PAYLOAD {
+            assert!(bytes.starts_with(b"ELF"));
+        }
     }
 
     #[test]
