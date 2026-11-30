@@ -12,7 +12,9 @@
 //!   them, once per game process;
 //! - reports the profile's graphics card to the game: Android's event log
 //!   names every process that starts and ends, read as it is written, so the
-//!   card is set when the game's process starts, before the game asks for it.
+//!   card is set when a process of the game's package starts (`package` or
+//!   `package:name`: a game may draw in a second process), before the game
+//!   asks for it.
 //!   It is taken back when another app starts to show a window, when the game
 //!   leaves the front and when its process ends, and set again when the game
 //!   comes back to the front; other apps opened meanwhile see the real card.
@@ -534,12 +536,20 @@ fn process_event(line: &str) -> Option<ProcessEvent> {
     }
 }
 
+/// The package a process belongs to: Android names an app's other processes
+/// `package:name`, and a game may draw in one of them.
+fn package_of(process: &str) -> &str {
+    process
+        .split_once(':')
+        .map_or(process, |(package, _)| package)
+}
+
 /// When the layer reports a game's graphics card.
 struct Arming {
     identities: BTreeMap<String, GpuIdentity>,
     switch: Arc<GpuIdentitySwitch>,
-    /// Game processes alive, by package.
-    alive: BTreeMap<String, u32>,
+    /// Processes of the games alive: process ID and package.
+    alive: BTreeMap<u32, String>,
     /// The game whose card is reported, and since when.
     armed: Option<(String, Instant)>,
 }
@@ -580,11 +590,13 @@ impl Arming {
         }
     }
 
-    /// A process started; `window`: it starts for an activity.
+    /// A process started (`name`: the package, or `package:name` for an
+    /// app's other processes); `window`: it starts for an activity.
     fn started(&mut self, name: &str, pid: u32, window: bool, now: Instant) -> bool {
-        if self.identities.contains_key(name) {
-            self.alive.insert(name.to_owned(), pid);
-            return self.arm(name, now);
+        let package = package_of(name);
+        if self.identities.contains_key(package) {
+            self.alive.insert(pid, package.to_owned());
+            return self.arm(package, now);
         }
         if window {
             self.disarm();
@@ -592,12 +604,16 @@ impl Arming {
         false
     }
 
+    fn is_alive(&self, package: &str) -> bool {
+        self.alive.values().any(|alive| alive == package)
+    }
+
     fn ended(&mut self, pid: u32) {
-        self.alive.retain(|_, alive| *alive != pid);
+        self.alive.remove(&pid);
         if self
             .armed
             .as_ref()
-            .is_some_and(|(package, _)| !self.alive.contains_key(package))
+            .is_some_and(|(package, _)| !self.is_alive(package))
         {
             self.disarm();
         }
@@ -605,7 +621,7 @@ impl Arming {
 
     /// The app in front changed.
     fn foreground(&mut self, package: &str, now: Instant) {
-        if self.alive.contains_key(package) {
+        if self.is_alive(package) {
             self.arm(package, now);
         } else if self
             .armed
@@ -666,7 +682,7 @@ impl IdentityWatch {
                 match process_event(&line) {
                     Some(ProcessEvent::Started { pid, name, window }) => {
                         if arming.started(&name, pid, window, Instant::now())
-                            && let Some(identity) = arming.identities.get(&name)
+                            && let Some(identity) = arming.identities.get(package_of(&name))
                         {
                             let _ = outbox.send(Reply::Note(format!(
                                 "{}: {name} → {}",
@@ -763,6 +779,51 @@ mod tests {
         assert_eq!(switch.reported(), None);
         arming.foreground("org.example.game", later(60));
         assert_eq!(switch.reported(), None);
+    }
+
+    #[test]
+    fn every_process_of_the_games_package_gets_its_card() {
+        let switch = Arc::new(GpuIdentitySwitch::create().unwrap());
+        let identity = GpuIdentity {
+            name: "Mobile GPU".into(),
+            vendor_id: None,
+            device_id: None,
+        };
+        let mut arming = Arming::new(
+            [("org.example.game".to_owned(), identity)].into(),
+            switch.clone(),
+        );
+        let t0 = Instant::now();
+        assert_eq!(package_of("org.example.game:render"), "org.example.game");
+        assert_eq!(package_of("org.example.game"), "org.example.game");
+        assert!(arming.started("org.example.game", 20, true, t0));
+        // The process that draws starts for an activity of its own: it is
+        // the game's, so the card stays reported.
+        assert!(arming.started("org.example.game:render", 21, true, t0));
+        assert_eq!(switch.reported().unwrap().name, "Mobile GPU");
+        // A process of another package with a similar name is not the game.
+        assert!(!arming.started("org.example.gamer:render", 22, true, t0));
+        assert_eq!(switch.reported(), None);
+        arming.foreground("org.example.game", t0 + Duration::from_secs(10));
+        assert!(switch.reported().is_some());
+        // The main process ends while the one that draws runs on.
+        arming.ended(20);
+        assert!(switch.reported().is_some());
+        arming.ended(21);
+        assert_eq!(switch.reported(), None);
+        // A game whose first process is the second one.
+        assert!(arming.started("org.example.game:render", 23, true, t0));
+        assert_eq!(arming.reported(), Some("org.example.game"));
+        assert_eq!(
+            process_event(
+                "11-30 10:41:02.311   612   690 I am_proc_start: [0,7311,10190,org.example.game:render,activity,{org.example.game/org.example.Render}]"
+            ),
+            Some(ProcessEvent::Started {
+                pid: 7311,
+                name: "org.example.game:render".into(),
+                window: true,
+            })
+        );
     }
 
     fn runtime(entries: Vec<Entry>, card: CardClass, boot: BootNeeds) -> GameRuntime {
