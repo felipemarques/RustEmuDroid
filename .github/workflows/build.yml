@@ -387,6 +387,7 @@ jobs:
           serial=emulator-5580
           log="$RUNNER_TEMP/smoke.txt"
           fail() {
+            set +eo pipefail
             { echo "$1"; tail -n 15 "$RUNNER_TEMP/smoke-sdk.txt" 2>/dev/null; tail -n 30 "$RUNNER_TEMP/smoke-emulator.txt" 2>/dev/null
               grep -E 'AndroidRuntime|RustEmuDroidRemote|linker' "$RUNNER_TEMP/smoke-logcat.txt" 2>/dev/null | tail -n 30; } > "$log"
             python3 tools/ci_failure.py "$log" "Phone app in an emulator"
