@@ -1,0 +1,866 @@
+{
+ "record": "SuperTuxKart 1.5 Black Forest replay, published RustEmuDroid v0.33.0 client on the RTX 4070 Ti SUPER",
+ "session": "duel0330 p330b",
+ "date": "2026-11-30",
+ "timezone": "UTC-3",
+ "started": "14:52:38",
+ "ended": "15:18:37",
+ "client": {
+  "version": "0.33.0",
+  "release_commit": "69fce9232b9c46e0a9d450d88bbb18270a3fe62e",
+  "release_asset": "RustEmuDroid-v0.33.0-windows-x86_64.zip",
+  "release_asset_sha256": "0c6794eafbc06e8cdab154e05578cdde93d7e533558b2dd66a59d9596156add0",
+  "executable_sha256": "da474e71fd0a93f688cdb4e1a80ee88969830ea37d6297a092d26838ea618608",
+  "corrected_guest_drivers": "on (client default since v0.31.0; the launcher.json written by the harness does not set it)",
+  "preferences": {
+   "gpu": "Host",
+   "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+   "refresh_rate": 90,
+   "adaptive_video": true
+  },
+  "panel": "RUSTEMUDROID_PANEL=engine-child"
+ },
+ "workload": {
+  "game": "SuperTuxKart 1.5 QA build (version code 328, x86-64)",
+  "replay": "Black Forest built-in replay",
+  "graphics": "High, Vulkan, Mailbox",
+  "resolution": "1600x900",
+  "vcpus": 4,
+  "power_mode": "Best performance during each step"
+ },
+ "measurement_source": "the game's frame report: frames / profiled duration",
+ "steps": [
+  {
+   "step": "dp330b-c16-1",
+   "window": "1600x900 panel",
+   "exit": 0,
+   "seconds": 211.5,
+   "machine_busy_cores_before": 0.309,
+   "displays_before": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "displays_after": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu_engine_samples": [
+    {
+     "at": "14:55:23",
+     "busy": [
+      {
+       "process": "qemu-system-x86_64.exe",
+       "pid": 28088,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "3d",
+       "percent": 16.3
+      }
+     ]
+    },
+    {
+     "at": "14:56:13",
+     "busy": []
+    }
+   ],
+   "laps": [
+    {
+     "lap": "warmup-1",
+     "game_fps": 567.67,
+     "counted": false,
+     "other_programs_cores": 0.433
+    },
+    {
+     "lap": "lap-1",
+     "game_fps": 554.98,
+     "counted": true,
+     "other_programs_cores": 0.499
+    },
+    {
+     "lap": "lap-2",
+     "game_fps": 560.64,
+     "counted": true,
+     "other_programs_cores": 0.459
+    }
+   ],
+   "presentmon": {
+    "started_local": "14:55:08",
+    "seconds": 90,
+    "engine_presents": 4678,
+    "engine_present_modes_percent": {
+     "Hardware Composed: Independent Flip": 98.78,
+     "Composed: Flip": 1.22
+    },
+    "csv_sha256": "3c6ec6ab7cfe4c4bf85d67100ae98b4d132517acb1fe6f8d05e3695db6a08362"
+   }
+  },
+  {
+   "step": "dp330b-cmx-1",
+   "window": "maximised",
+   "exit": 0,
+   "seconds": 209.5,
+   "machine_busy_cores_before": 0.284,
+   "displays_before": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "displays_after": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu_engine_samples": [
+    {
+     "at": "14:59:50",
+     "busy": [
+      {
+       "process": "qemu-system-x86_64.exe",
+       "pid": 5632,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "3d",
+       "percent": 16.4
+      }
+     ]
+    },
+    {
+     "at": "15:00:39",
+     "busy": []
+    }
+   ],
+   "laps": [
+    {
+     "lap": "warmup-1",
+     "game_fps": 541.31,
+     "counted": false,
+     "other_programs_cores": 0.409
+    },
+    {
+     "lap": "lap-1",
+     "game_fps": 493.76,
+     "counted": true,
+     "other_programs_cores": 0.457
+    },
+    {
+     "lap": "lap-2",
+     "game_fps": 554.63,
+     "counted": true,
+     "other_programs_cores": 0.485
+    }
+   ],
+   "presentmon": {
+    "started_local": "14:59:35",
+    "seconds": 90,
+    "engine_presents": 4495,
+    "engine_present_modes_percent": {
+     "Hardware Composed: Independent Flip": 98.71,
+     "Composed: Flip": 1.29
+    },
+    "csv_sha256": "24d8cd0b4941fcc5b75a0fdf410d6bccccd9ab12135df54565ccc3830e2ae7ba"
+   }
+  },
+  {
+   "step": "dp330b-c16-2",
+   "window": "1600x900 panel",
+   "exit": 0,
+   "seconds": 214.5,
+   "machine_busy_cores_before": 0.354,
+   "displays_before": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "displays_after": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu_engine_samples": [
+    {
+     "at": "15:04:14",
+     "busy": [
+      {
+       "process": "qemu-system-x86_64.exe",
+       "pid": 10084,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "3d",
+       "percent": 7.9
+      },
+      {
+       "process": "System",
+       "pid": 4,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "copy",
+       "percent": 1.5
+      }
+     ]
+    },
+    {
+     "at": "15:05:04",
+     "busy": [
+      {
+       "process": "System",
+       "pid": 4,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "copy",
+       "percent": 2.6
+      }
+     ]
+    }
+   ],
+   "laps": [
+    {
+     "lap": "warmup-1",
+     "game_fps": 601.4,
+     "counted": false,
+     "other_programs_cores": 0.434
+    },
+    {
+     "lap": "lap-1",
+     "game_fps": 574.81,
+     "counted": true,
+     "other_programs_cores": 0.469
+    },
+    {
+     "lap": "lap-2",
+     "game_fps": 558.56,
+     "counted": true,
+     "other_programs_cores": 0.631
+    }
+   ],
+   "presentmon": {
+    "started_local": "15:03:59",
+    "seconds": 90,
+    "engine_presents": 4941,
+    "engine_present_modes_percent": {
+     "Hardware Composed: Independent Flip": 98.83,
+     "Composed: Flip": 1.17
+    },
+    "csv_sha256": "803469034edbf92f32268a6c32a241306f574d7e1d7ad5a4c583ea296f8f847d"
+   }
+  },
+  {
+   "step": "dp330b-cmx-2",
+   "window": "maximised",
+   "exit": 0,
+   "seconds": 214.3,
+   "machine_busy_cores_before": 0.286,
+   "displays_before": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "displays_after": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu_engine_samples": [
+    {
+     "at": "15:08:44",
+     "busy": [
+      {
+       "process": "qemu-system-x86_64.exe",
+       "pid": 26824,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "3d",
+       "percent": 10.4
+      },
+      {
+       "process": "System",
+       "pid": 4,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "copy",
+       "percent": 1.4
+      }
+     ]
+    },
+    {
+     "at": "15:09:34",
+     "busy": [
+      {
+       "process": "System",
+       "pid": 4,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "copy",
+       "percent": 2.9
+      },
+      {
+       "process": "dwm.exe",
+       "pid": 2276,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "3d",
+       "percent": 1.0
+      }
+     ]
+    }
+   ],
+   "laps": [
+    {
+     "lap": "warmup-1",
+     "game_fps": 539.55,
+     "counted": false,
+     "other_programs_cores": 0.459
+    },
+    {
+     "lap": "lap-1",
+     "game_fps": 567.02,
+     "counted": true,
+     "other_programs_cores": 0.482
+    },
+    {
+     "lap": "lap-2",
+     "game_fps": 543.29,
+     "counted": true,
+     "other_programs_cores": 0.505
+    }
+   ],
+   "presentmon": {
+    "started_local": "15:08:29",
+    "seconds": 90,
+    "engine_presents": 4948,
+    "engine_present_modes_percent": {
+     "Hardware Composed: Independent Flip": 98.81,
+     "Composed: Flip": 1.19
+    },
+    "csv_sha256": "61a9f9c31594c75dfd22ee0cacc16de5130deb474bb9285bdc6aed677a0cc1c3"
+   }
+  },
+  {
+   "step": "dp330b-c16-3",
+   "window": "1600x900 panel",
+   "exit": 0,
+   "seconds": 214.4,
+   "machine_busy_cores_before": 0.287,
+   "displays_before": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "displays_after": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu_engine_samples": [
+    {
+     "at": "15:13:13",
+     "busy": [
+      {
+       "process": "qemu-system-x86_64.exe",
+       "pid": 9460,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "3d",
+       "percent": 10.7
+      },
+      {
+       "process": "System",
+       "pid": 4,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "copy",
+       "percent": 1.5
+      }
+     ]
+    },
+    {
+     "at": "15:14:03",
+     "busy": [
+      {
+       "process": "System",
+       "pid": 4,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "copy",
+       "percent": 2.8
+      },
+      {
+       "process": "dwm.exe",
+       "pid": 2276,
+       "adapter": "AMD Radeon 780M Graphics",
+       "engine": "3d",
+       "percent": 1.1
+      }
+     ]
+    }
+   ],
+   "laps": [
+    {
+     "lap": "warmup-1",
+     "game_fps": 547.04,
+     "counted": false,
+     "other_programs_cores": 0.416
+    },
+    {
+     "lap": "lap-1",
+     "game_fps": 571.63,
+     "counted": true,
+     "other_programs_cores": 0.465
+    },
+    {
+     "lap": "lap-2",
+     "game_fps": 571.07,
+     "counted": true,
+     "other_programs_cores": 0.468
+    }
+   ],
+   "presentmon": {
+    "started_local": "15:12:58",
+    "seconds": 90,
+    "engine_presents": 4940,
+    "engine_present_modes_percent": {
+     "Hardware Composed: Independent Flip": 98.85,
+     "Composed: Flip": 1.15
+    },
+    "csv_sha256": "a711302197636ac944ca4616cb3b986c2e593fdda22580b54a0643500e53d8d2"
+   }
+  },
+  {
+   "step": "dp330b-cmx-3",
+   "window": "maximised",
+   "exit": 0,
+   "seconds": 209.4,
+   "machine_busy_cores_before": 0.315,
+   "displays_before": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "displays_after": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu_engine_samples": [
+    {
+     "at": "15:17:42",
+     "busy": [
+      {
+       "process": "qemu-system-x86_64.exe",
+       "pid": 7732,
+       "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+       "engine": "3d",
+       "percent": 17.8
+      }
+     ]
+    },
+    {
+     "at": "15:18:32",
+     "busy": []
+    }
+   ],
+   "laps": [
+    {
+     "lap": "warmup-1",
+     "game_fps": 561.82,
+     "counted": false,
+     "other_programs_cores": 0.469
+    },
+    {
+     "lap": "lap-1",
+     "game_fps": 492.05,
+     "counted": true,
+     "other_programs_cores": 0.49
+    },
+    {
+     "lap": "lap-2",
+     "game_fps": 529.81,
+     "counted": true,
+     "other_programs_cores": 0.52
+    }
+   ],
+   "presentmon": {
+    "started_local": "15:17:27",
+    "seconds": 90,
+    "engine_presents": 4504,
+    "engine_present_modes_percent": {
+     "Hardware Composed: Independent Flip": 98.71,
+     "Composed: Flip": 1.29
+    },
+    "csv_sha256": "3233082ce37f6abdf094afd574738e50cfa7f2aee97adfb07d425aec2e7860ef"
+   }
+  }
+ ],
+ "summary": {
+  "panel_1600x900": {
+   "laps": [
+    554.98,
+    560.64,
+    574.81,
+    558.56,
+    571.63,
+    571.07
+   ],
+   "mean": 565.28,
+   "lowest": 554.98,
+   "highest": 574.81,
+   "sample_sd": 8.22
+  },
+  "maximised": {
+   "laps": [
+    493.76,
+    554.63,
+    567.02,
+    543.29,
+    492.05,
+    529.81
+   ],
+   "mean": 530.09,
+   "lowest": 492.05,
+   "highest": 567.02,
+   "sample_sd": 31.33
+  },
+  "comparison_v0290": {
+   "source": "windows-rtx4070-v0290-peers.md",
+   "panel_1600x900_mean": 514.71,
+   "maximised_mean": 503.13
+  }
+ }
+}

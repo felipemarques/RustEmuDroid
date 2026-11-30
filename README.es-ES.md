@@ -13,7 +13,7 @@ Los juegos de la captura se instalaron en el perfil de prueba. Un perfil nuevo c
 ## Ejecutar una versión compilada
 
 1. Abre la [última versión en GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) y busca **Assets**.
-2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v0.33.0, los archivos son `RustEmuDroid-v0.33.0-windows-x86_64.zip` y `RustEmuDroid-v0.33.0-linux-x86_64.tar.gz`.
+2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v0.34.0, los archivos son `RustEmuDroid-v0.34.0-windows-x86_64.zip` y `RustEmuDroid-v0.34.0-linux-x86_64.tar.gz`.
 3. En Windows, abre `rustemudroid.exe`. En Linux, ejecuta `./rustemudroid` desde la carpeta extraída. En un equipo sin entorno Android, selecciona **Instalar entorno o imagen de Android**.
 
 | Tarea | Windows PowerShell | Linux |
@@ -121,6 +121,12 @@ Desde la v0.30.0 el cliente aplica por sí solo ajustes a algunos juegos, por el
 La tabla integrada tiene tres casos medidos en el PC de pruebas: un juego que necesita ANGLE en cualquier tarjeta (desde la v0.2.1) y dos juegos en una tarjeta integrada, uno con memoria Vulkan compartida (antes se quedaba en la pantalla de carga, después 44,1 FPS) y otro iniciado en OpenGL ES 3.0 mediante ANGLE (antes se cerraba en el controlador Vulkan de Android, después 29,9 FPS; el juego limita a 30). `RUSTEMUDROID_GAME_PROFILES=0` desactiva los perfiles. Cuando una aplicación solo trae código de 32 bits, la instalación ahora lo explica: la imagen Android solo ejecuta aplicaciones de 64 bits. [Notas de la versión](docs/releases/v0.30.0.md)
 
 Desde la v0.32.0, tras una ronda de pruebas con juegos de Play Store, la tabla también incluye cuatro juegos que necesitan ANGLE (tres se detenían al iniciar con «only supports ES 3.1+» o «only supports OpenGL ES 2» y uno dibujaba en negro el suelo de sus mapas) y dos juegos que mantienen 60 fotogramas por segundo con `refresh_rate: 60` (a 90 Hz se mostraban a 44 y 55 FPS en lugar de 47–51 y 59,9). Un juego del mismo motor sin perfil se detecta por `libUE4.so` en su APK, al arrancar Android o la primera vez que pasa a primer plano, y recibe ANGLE; una entrada del usuario con `gles_driver: native` mantiene el controlador propio de Android (desde la v0.33.0 estos juegos también se inician con él, con la misma tasa de fotogramas y más uso de procesador en la prueba, por eso la tabla y la regla mantienen ANGLE). El nombre de la tarjeta gráfica llega ahora a todos los procesos de un juego (`paquete:nombre`). Los paquetes cuya elección de ANGLE añadió el cliente se guardan junto al dispositivo virtual, y la elección se deshace cuando ya no tienen motivo para ella; una elección hecha a mano se mantiene. [Notas de la v0.32.0, en inglés](docs/releases/v0.32.0.md)
+
+## Ayuda
+
+Desde la v0.34.0 el botón **?** de la barra de título abre la Ayuda en **Juegos y perfiles**, una guía en lenguaje sencillo de cómo el cliente trata los juegos. Muestra los cuatro pasos entre abrir un juego y jugar (lo abres; el cliente busca un perfil en tu `game-profiles.json` y después en la tabla integrada; un juego sin perfil cuyo APK lleva `libUE4.so` recibe ANGLE y se vuelve a abrir una vez; un reinicio, como el de 60 Hz, solo se ofrece), dónde están los perfiles en los ajustes, los cuatro tipos de ajuste y cuándo rechazar la oferta de 60 Hz, los perfiles cargados ahora y cómo escribir tu propio perfil: la ruta real del archivo, junto a `launcher.json`, un ejemplo para copiar y un botón que abre la carpeta. Al final están los problemas de la tienda y de la cuenta que ningún ajuste del emulador resuelve y otros ajustes útiles. **Ajustes → Perfiles de juegos → ¿Cómo funciona esto?** abre la misma página. Las otras pestañas son **Primeros pasos**, **Atajos** y **Acerca de**, todas en el idioma elegido en los ajustes. [Notas de la v0.34.0, en inglés](docs/releases/v0.34.0.md)
+
+![Ayuda abierta en Juegos y perfiles, con los cuatro pasos entre abrir un juego y jugar](docs/screenshots/es-es/help.png)
 
 ## Utilizar los controles de escritorio
 
@@ -258,6 +264,8 @@ En Windows, `RUSTEMUDROID_PANEL` sustituye a **Ajustes → Gráficos → Imagen 
 ## Rendimiento y diagnóstico
 
 ### Benchmark más reciente
+
+**Repetición con el cliente v0.33.0 publicado · 30 de noviembre de 2026.** La misma repetición en la misma tarjeta, solo con RustEmuDroid (tres arranques por condición, 14:52–15:19): **565,3 FPS** con el panel de 1600 × 900 y **530,1 FPS** maximizado, un 9,8% y un 5,4% más que la v0.29.0 en la serie de abajo (514,7 y 503,1). El 98,7–98,9% de las presentaciones del motor siguió llegando a la pantalla por flip independiente. Ningún otro emulador se ejecutó en esta sesión, los monitores iban a 120 Hz en lugar de 100 Hz y los controladores gráficos de Android corregidos estaban activados (la serie de la v0.29.0 se ejecutó sin ellos), así que la mejora no se atribuye a un solo cambio y la comparación con los demás emuladores de abajo no cambia. [Registro, en inglés](benchmarks/stk-1.5/windows-rtx4070-v0330-client.md)
 
 **SuperTuxKart 1.5 con Vulkan sin límite en la RTX 4070 Ti SUPER · 29 de noviembre de 2026 · el cliente v0.29.0 publicado.** En una sesión que alternó los emuladores en la RTX 4070 Ti SUPER, RustEmuDroid marcó más que BlueStacks, Kemu y LDPlayer 14 en esta repetición y en este PC, tanto con un panel de 1600 × 900 como con las ventanas maximizadas. La imagen del panel llegó a la pantalla por un plano de la tarjeta gráfica en lugar de pasar por el compositor de Windows, que es el cambio de la v0.29.0.
 
