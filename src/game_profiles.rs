@@ -987,20 +987,17 @@ mod tests {
     #[test]
     fn the_card_class_comes_from_the_engines_selection() {
         let log = "\
-INFO | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'NVIDIA GeForce RTX 5070 Ti', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, apiVersion: 1.4.341, driverVersion: 610.88
-INFO | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'AMD Radeon 780M Graphics', type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.359, driverVersion: 2.0.416
-INFO | Selecting Vulkan device: AMD Radeon 780M Graphics, Version: 1.4.359
+INFO | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'Dedicated Card 1', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, apiVersion: 1.4.341, driverVersion: 610.88
+INFO | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'Integrated Card 2', type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.359, driverVersion: 2.0.416
+INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
 ";
         assert_eq!(
             CardClass::from_engine_log(log),
-            (
-                CardClass::Integrated,
-                Some("AMD Radeon 780M Graphics".into())
-            )
+            (CardClass::Integrated, Some("Integrated Card 2".into()))
         );
         let dedicated = log.replace(
-            "Selecting Vulkan device: AMD Radeon 780M Graphics",
-            "Selecting Vulkan device: NVIDIA GeForce RTX 5070 Ti",
+            "Selecting Vulkan device: Integrated Card 2",
+            "Selecting Vulkan device: Dedicated Card 1",
         );
         assert_eq!(
             CardClass::from_engine_log(&dedicated).0,
@@ -1010,11 +1007,11 @@ INFO | Selecting Vulkan device: AMD Radeon 780M Graphics, Version: 1.4.359
             CardClass::from_engine_log("no selection").0,
             CardClass::Unknown
         );
-        let software = "Found physical GPU 'SwiftShader Device', type: VK_PHYSICAL_DEVICE_TYPE_CPU, x\nSelecting Vulkan device: SwiftShader Device, Version: 1.3\n";
+        let software = "Found physical GPU 'Software Device', type: VK_PHYSICAL_DEVICE_TYPE_CPU, x\nSelecting Vulkan device: Software Device, Version: 1.3\n";
         assert_eq!(CardClass::from_engine_log(software).0, CardClass::Software);
         // Two devices with the same name and different types: not decided.
         let twice = format!(
-            "{log}Found physical GPU 'AMD Radeon 780M Graphics', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, x\n"
+            "{log}Found physical GPU 'Integrated Card 2', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, x\n"
         );
         assert_eq!(CardClass::from_engine_log(&twice).0, CardClass::Unknown);
     }
