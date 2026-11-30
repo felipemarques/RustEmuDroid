@@ -2,7 +2,13 @@
 
 ## Handoff
 
-Last updated 2026-11-29. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
+Last updated 2026-11-30. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
+
+### Handoff · 2026-11-30, corrected Android graphics drivers, v0.31.0
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| A Vulkan game ended the engine (Android's Vulkan driver sent unused descriptor fields as objects) and an OpenGL ES 2 game drew a black scene (Android's encoder rejected half-float colour targets); both fixed inside Android, the engine unchanged (v0.31.0) | Branch `feature/guest-driver-fixes` from `main` (`cc47094`): the feature commit (new `src/android/guest_drivers.rs`: per supported image, by SHA-256 of `ramdisk.img` and `vendor.img`, it writes `<avd>/vendor-qemu.img`, the image's vendor disk with the two libraries appended at the end of its read-only file system and their inodes pointed there, and an uncompressed `guest-drivers/ramdisk.img` whose first-stage mount table mounts `/vendor` from that disk, PCI slot 07.0, before the logical partition; `-ramdisk` to the engine; `-vendor` is ignored by the engine, a `vendor-qemu.img` in the device folder is used; Settings switch per profile and `RUSTEMUDROID_GUEST_DRIVERS=0`; `native/android/guest-drivers/` with the pinned, reproducible build script, patches 0000–0003, licences, NOTICE, the two `.so` and SHA256SUMS) and the delivering commit (0.31.0, [notes](docs/releases/v0.31.0.md), READMEs, Settings screenshots). Patch 0000 is not a fix: without it the rebuilt Vulkan driver reported the host's device type and driver ID, and the Vulkan game quit by itself; with it `cmd gpu vkjson` is identical to the image's driver. | Not tested: a match in the Vulkan game, the store's device integrity verdict, Linux and the integrated card live. Patch 0003 (unknown image views) never triggered. The kart harness `client_try_ad.py` failed on `profile-a17` (adb uninstall timeouts) in both arms; the A/B used `compare.py` on the lab profile instead. Upstream patches prepared, not sent: `C:/radev/claude-lab/compat-fix/upstream/` (README for the owner). Lab: `C:/radev/claude-lab/guest-drivers/` (`ops/gd.py`, `ops/gd_multi.py`, `ops/fps_lab.py`, `ops/fiximg.py`, `build/`, `runs/`). |
 
 ### Handoff · 2026-11-29, game profiles, v0.30.0
 
