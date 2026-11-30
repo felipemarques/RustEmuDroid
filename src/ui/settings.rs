@@ -81,8 +81,13 @@ pub(super) struct LaunchConfig {
     /// Game profiles switched off in Settings, by package name.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub game_profiles_off: BTreeSet<String>,
-    /// Remote play. Read leniently: older files have none.
-    #[serde(default, deserialize_with = "lenient_choice")]
+    /// Remote play. Read leniently: older files have none. Written only when
+    /// changed, so the file of a client that never touched it stays as it was.
+    #[serde(
+        default,
+        deserialize_with = "lenient_choice",
+        skip_serializing_if = "RemoteConfig::is_default"
+    )]
     pub remote: RemoteConfig,
 }
 
@@ -154,6 +159,10 @@ impl RemoteEncoder {
 }
 
 impl RemoteConfig {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+
     pub(crate) fn host_options(&self, name: String) -> crate::remote::HostOptions {
         let mut options = crate::remote::HostOptions::new(name);
         options.port = self.port;
