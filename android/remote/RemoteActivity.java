@@ -65,7 +65,7 @@ public final class RemoteActivity extends Activity implements SurfaceHolder.Call
   private LinearLayout bar;
   private boolean showFigures, wasConnected;
   private int videoWidth, videoHeight;
-  private long lastLog;
+  private long lastLog, connectedAt;
   private String hostLabel = "";
 
   @Override
@@ -534,6 +534,7 @@ public final class RemoteActivity extends Activity implements SurfaceHolder.Call
         boolean shown = status.optLong("keyframes") > 0 && width > 0 && height > 0;
         if (!wasConnected) {
           wasConnected = true;
+          connectedAt = now;
           String number = status.optString("safety_number");
           if (!number.isEmpty()) {
             safety.setText(getString(R.string.safety, number));
@@ -544,11 +545,12 @@ public final class RemoteActivity extends Activity implements SurfaceHolder.Call
             }, 10000);
           }
         }
-        if (!status.optBoolean("can_control")) {
-          message.setText(R.string.watch_only);
-          message.setVisibility(View.VISIBLE);
-        } else if (!shown) {
+        if (!shown) {
           message.setText(R.string.waiting_picture);
+          message.setVisibility(View.VISIBLE);
+        } else if (!status.optBoolean("can_control") && now - connectedAt < 6000) {
+          // Said for a few seconds, then out of the way of the picture.
+          message.setText(R.string.watch_only);
           message.setVisibility(View.VISIBLE);
         } else {
           message.setVisibility(View.GONE);
