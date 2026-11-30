@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "profiles": [
+    {
+      "package": "com.tencent.ig",
+      "card": "any",
+      "why": "Android's own OpenGL ES driver ended this game on its first frames; ANGLE over Vulkan does not (since v0.2.1).",
+      "gles_driver": "angle"
+    },
+    {
+      "package": "com.ALIyerEdon.FPSWW2URP",
+      "card": "integrated",
+      "why": "A large Vulkan game that ran out of Vulkan memory on an integrated card and stayed on its loading screen; with shared Vulkan memory its first level ran at 45.6 FPS.",
+      "shared_vulkan_memory": true
+    },
+    {
+      "package": "com.UnityTechnologies.Mobile3DTemplate",
+      "card": "integrated",
+      "why": "This game ended inside Android's Vulkan driver on an integrated card; started on OpenGL ES 3.0 through ANGLE it reached its world at 29.7 FPS (the game holds 30).",
+      "gles_driver": "angle",
+      "launch_extras": { "unity": "-force-gles30" }
+    }
+  ]
+}

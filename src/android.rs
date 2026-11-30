@@ -1,6 +1,7 @@
 mod cached_runtime;
 mod engine_faults;
 mod engine_folder;
+mod gpu_identity;
 mod gpu_memory_linux;
 mod performance;
 mod power;
@@ -9,7 +10,11 @@ mod vulkan_guard;
 
 #[cfg(test)]
 pub(crate) use engine_faults::exit_code_reason as exit_code_reason_for_tests;
+#[cfg_attr(not(feature = "ui"), allow(unused_imports))]
+pub(crate) use gpu_identity::Switch as GpuIdentitySwitch;
 pub use performance::PerformanceEngine;
+#[cfg(feature = "ui")]
+pub(crate) use refresh::GameFloor;
 
 /// Desktop start: undo a power mode overlay left by a session that crashed.
 #[cfg(all(windows, feature = "ui"))]
@@ -46,7 +51,11 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use crate::{Engine, Gpu, Result, audio_output, locale::Locale};
+use crate::{
+    Engine, Gpu, Result, audio_output,
+    game_profiles::{self, BootNeeds, CardClass},
+    locale::Locale,
+};
 
 const AVD: &str = "RustEmuDroid";
 const POLL_INTERVAL: Duration = Duration::from_millis(500);
@@ -819,6 +828,25 @@ pub struct BootOptions {
     /// (Settings, "automatic"); `RUSTEMUDROID_PANEL` overrides it.
     pub engine_panel: bool,
     pub timeout: Duration,
+    /// A game's engine settings fixed at boot (game profiles), on top of the
+    /// saved ones: the restart the user accepted for that game.
+    pub game: BootNeeds,
+    /// Game profiles: the per-app OpenGL ES drivers set while Android starts.
+    pub game_profiles: game_profiles::Catalog,
+    /// Windows: the region the Vulkan compatibility layer reads the graphics
+    /// card to report from (game profiles).
+    pub gpu_identity: Option<std::sync::Arc<GpuIdentitySwitch>>,
+}
+
+/// What the running Android started with, for game profiles.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SessionFacts {
+    pub card: CardClass,
+    pub card_name: Option<String>,
+    /// The engine settings of game profiles that this Android has.
+    pub boot: BootNeeds,
+    /// The layer can report another graphics card in this session.
+    pub identity_ready: bool,
 }
 
 pub enum BootEvent {
@@ -828,6 +856,8 @@ pub enum BootEvent {
     /// The saved audio output is not in use. The window shows this where the
     /// user sees it while Android is on screen.
     SoundNotice(String),
+    /// Android has started; what it started with (game profiles).
+    Session(SessionFacts),
     Display {
         console: u16,
         rpc: u16,
@@ -980,6 +1010,12 @@ impl std::fmt::Display for BootEvent {
             | Self::Ready(message)
             | Self::Message(message)
             | Self::SoundNotice(message) => f.write_str(message),
+            Self::Session(facts) => write!(
+                f,
+                "Vulkan: {} ({:?}).",
+                facts.card_name.as_deref().unwrap_or("?"),
+                facts.card
+            ),
             Self::Display {
                 console, rpc, avd, ..
             } => write!(
@@ -1015,6 +1051,21 @@ pub(crate) fn uma_vulkan_sdk_image(sdk: &Sdk, image: &Path) -> bool {
         && !is_standalone_image(image)
         && fs::read_to_string(sdk.root.join("emulator/lib/advancedFeatures.ini"))
             .is_ok_and(|meta| property(&meta, "VulkanAllocateDeviceMemoryOnly").is_some())
+}
+
+/// A game profile's shared Vulkan memory: the same engine feature as the
+/// integrated graphics option, on the Vulkan modes of the tested image.
+fn game_shared_memory_applies(
+    wanted: bool,
+    windows_sdk: bool,
+    gpu: Gpu,
+    sdk: &Sdk,
+    image: &Path,
+) -> bool {
+    wanted
+        && windows_sdk
+        && matches!(gpu, Gpu::Host | Gpu::Auto)
+        && uma_vulkan_sdk_image(sdk, image)
 }
 
 fn uma_vulkan_applies(
@@ -1056,6 +1107,17 @@ fn feature_args(
     } else {
         vec!["-feature".into(), features.join(",")]
     }
+}
+
+/// The guest script that sets ANGLE for `angle` and takes it back for `back`
+/// (package names, checked by `game_profiles`).
+fn guest_driver_script(angle: &[String], back: &[String]) -> String {
+    format!(
+        "add='{}'\nremove='{}'\n{}",
+        angle.join(" "),
+        back.join(" "),
+        include_str!("../android/guest-angle.sh")
+    )
 }
 
 fn should_configure_guest_angle(boot_log: &Path, linux: bool) -> bool {
@@ -1149,6 +1211,9 @@ pub fn boot(
         embedded,
         engine_panel,
         timeout,
+        game,
+        game_profiles,
+        gpu_identity,
     } = options;
     if stop.load(Ordering::Acquire) {
         return Ok(());
@@ -1360,15 +1425,28 @@ pub fn boot(
     // The emulator launcher resolves QEMU next to its executable. Keep SDK image
     // lookup on the profile's normal root, including relative image.sysdir.1.
     let sdk_root = runtime.unwrap_or(&sdk.root);
-    hardware.apply(&mut command, gpu);
+    // A session started for a game (game profiles) runs at the game's rate.
+    let game_rate = game.refresh_rate.and_then(std::num::NonZeroU16::new);
+    let mut engine_hardware = hardware.clone();
+    if game_rate.is_some() {
+        engine_hardware.refresh_rate = game_rate;
+    }
+    engine_hardware.apply(&mut command, gpu);
     // Windows, the stock engine or a build of it: the Vulkan compatibility
     // layer between the engine and the Vulkan loader (`vulkan_guard`).
     let vulkan_guard_note = vulkan_guard::apply(
         &mut command,
         runtime.is_none(),
         &profile.root.join("lib"),
+        &game.vulkan_layer,
+        gpu_identity.as_deref().map(GpuIdentitySwitch::name),
         sdk.locale,
     );
+    let identity_ready = cfg!(windows)
+        && gpu_identity.is_some()
+        && command
+            .get_envs()
+            .any(|(key, value)| key == gpu_identity::VARIABLE && value.is_some());
     command
         .env("ANDROID_HOME", sdk_root)
         .env("ANDROID_SDK_ROOT", sdk_root)
@@ -1395,6 +1473,12 @@ pub fn boot(
         cfg!(windows) && runtime.is_none() && !compat_egl,
         gpu,
         &hardware.adapter,
+        sdk,
+        &system_dir,
+    ) || game_shared_memory_applies(
+        game.shared_vulkan_memory,
+        cfg!(windows) && runtime.is_none() && !compat_egl,
+        gpu,
         sdk,
         &system_dir,
     );
@@ -1698,6 +1782,9 @@ pub fn boot(
                 true
             };
             confirm(false, &mut notify);
+            let (card, card_name) = fs::read(&log_path)
+                .map(|log| CardClass::from_engine_log(&String::from_utf8_lossy(&log)))
+                .unwrap_or_default();
             let version = adb_output(
                 sdk,
                 &serial,
@@ -1714,35 +1801,40 @@ pub fn boot(
                     })
                 && should_configure_guest_angle(&log_path, cfg!(target_os = "linux"))
             {
-                // This guest's native EGL driver can crash on swapBuffers in a large online shooter.
-                // Use the guest's per-app GLES driver selection before exposing Home.
-                match adb_output(
-                    sdk,
-                    &serial,
-                    ["shell", include_str!("../android/guest-angle.sh")],
-                )
-                .as_deref()
-                .map(str::trim)
-                {
-                    Some("applied") => notify(BootEvent::Message(
-                        sdk.locale
-                            .pick(
-                                "ANGLE sobre Vulkan ativado para o grande jogo de tiro online.",
-                                "Enabled ANGLE over Vulkan for the large online shooter.",
-                                "ANGLE sobre Vulkan activado para el gran juego de disparos en línea.",
-                            )
-                            .into(),
-                    )),
-                    None => notify(BootEvent::Message(
-                        sdk.locale
-                            .pick(
-                                "Não foi possível configurar o driver gráfico do grande jogo de tiro online.",
-                                "Could not configure the graphics driver for the large online shooter.",
-                                "No se pudo configurar el controlador gráfico del gran juego de disparos en línea.",
-                            )
-                            .into(),
-                    )),
-                    _ => {}
+                // Game profiles: Android's per-app OpenGL ES driver for each
+                // game, set before any of them opens. Among them, a large
+                // online shooter whose frames ended in the guest's own driver.
+                let (angle, back) = game_profiles.guest_drivers(card);
+                if !angle.is_empty() || !back.is_empty() {
+                    let script = guest_driver_script(&angle, &back);
+                    match adb_output(sdk, &serial, ["shell", script.as_str()])
+                        .as_deref()
+                        .map(str::trim)
+                    {
+                        Some("applied") => notify(BootEvent::Message(format!(
+                            "{}: {}",
+                            sdk.locale.pick(
+                                "Perfis de jogos: OpenGL ES pelo ANGLE sobre Vulkan para",
+                                "Game profiles: OpenGL ES through ANGLE over Vulkan for",
+                                "Perfiles de juegos: OpenGL ES mediante ANGLE sobre Vulkan para",
+                            ),
+                            if angle.is_empty() {
+                                "-".to_owned()
+                            } else {
+                                angle.join(", ")
+                            }
+                        ))),
+                        None => notify(BootEvent::Message(
+                            sdk.locale
+                                .pick(
+                                    "Perfis de jogos: não foi possível configurar o driver OpenGL ES dos jogos.",
+                                    "Game profiles: could not configure the games' OpenGL ES driver.",
+                                    "Perfiles de juegos: no se ha podido configurar el controlador OpenGL ES de los juegos.",
+                                )
+                                .into(),
+                        )),
+                        _ => {}
+                    }
                 }
             }
             if hardware.arm_lite && is_standalone_image(&system_dir) && version.trim() == "16" {
@@ -1778,13 +1870,31 @@ pub fn boot(
                     ));
                 }
             }
+            // A session for a game applies its rate's floor only while the
+            // game is in front (the client does that); otherwise as saved.
             let refresh = refresh::boot(
                 sdk,
                 &serial,
                 &expected_avd,
-                hardware.refresh_rate,
+                if game_rate.is_some() {
+                    None
+                } else {
+                    hardware.refresh_rate
+                },
                 &mut notify,
             );
+            let vsync = adb_output(sdk, &serial, ["shell", "getprop", "ro.boot.qemu.vsync"])
+                .and_then(|rate| rate.trim().parse::<u16>().ok());
+            notify(BootEvent::Session(SessionFacts {
+                card,
+                card_name: card_name.clone(),
+                boot: BootNeeds {
+                    shared_vulkan_memory: uma_vulkan_memory,
+                    vulkan_layer: game.vulkan_layer.clone(),
+                    refresh_rate: vsync,
+                },
+                identity_ready,
+            }));
             notify(BootEvent::Ready(format!(
                 "{} {:.1}s ({serial}, Android {}, sys.boot_completed=1).",
                 sdk.locale.pick(

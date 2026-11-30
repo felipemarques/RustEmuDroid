@@ -226,6 +226,7 @@ fn title_bar_layout_and_window_actions() {
             panel: Default::default(),
             animate_mascot: true,
             locale: Locale::default(),
+            game_profiles_off: Default::default(),
         };
         let mut app = Launcher::new(brand, config, Default::default(), false);
         app.playing = playing;

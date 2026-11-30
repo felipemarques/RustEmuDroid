@@ -9,6 +9,7 @@ mod controls;
 mod display;
 #[cfg(windows)]
 mod engine_parking;
+mod game_profiles;
 mod locale;
 mod runtime_install;
 #[cfg(feature = "ui")]
@@ -275,6 +276,9 @@ fn run(cli: Cli) -> Result<()> {
                 embedded: false,
                 engine_panel: false,
                 timeout: Duration::from_secs(timeout),
+                game: Default::default(),
+                game_profiles: game_profiles::Catalog::load(None, [], language),
+                gpu_identity: None,
             },
             &std::sync::atomic::AtomicBool::new(false),
             |event| println!("{event}"),

@@ -1,0 +1,899 @@
+//! Game profiles while Android runs (`crate::game_profiles` has the table).
+//!
+//! The session already asks Android for the app in front every few seconds
+//! (so a failure can name it); when that app has a profile, this module:
+//!
+//! - says so in the details, once per visit;
+//! - offers once per client run to restart Android with the game's engine
+//!   settings when the running Android lacks them ([`Offer`]);
+//! - sets Android's refresh floor at the session's rate while the game is in
+//!   front, when the profile asks for a higher rate, and takes it back after;
+//! - opens the game again with its launch extras when it was opened without
+//!   them, once per game process;
+//! - reports the profile's graphics card to the game: Android's event log
+//!   names every process that starts and ends, read as it is written, so the
+//!   card is set when the game's process starts, before the game asks for it.
+//!   It is taken back when another app starts to show a window, when the game
+//!   leaves the front and when its process ends, and set again when the game
+//!   comes back to the front; other apps opened meanwhile see the real card.
+//!
+//! All Android work runs on one worker thread; the event log on another.
+//! Nothing runs for a game without a profile.
+
+use std::{
+    collections::BTreeMap,
+    io::{BufRead, BufReader},
+    path::{Path, PathBuf},
+    process::{Child, Command, Stdio},
+    sync::{
+        Arc, Mutex,
+        mpsc::{self, Receiver, Sender},
+    },
+    thread,
+    time::{Duration, Instant},
+};
+
+use crate::{
+    android::{GameFloor, GpuIdentitySwitch, SessionFacts, bounded_adb},
+    game_profiles::{BootNeeds, CardClass, Catalog, GpuIdentity, Settings, launch_command},
+    locale::Locale,
+};
+
+/// A restart the user can accept for a game.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(super) struct Offer {
+    pub package: String,
+    /// What the running Android lacks, for the question.
+    pub missing: BootNeeds,
+    /// The settings of the restart: the running ones and the game's.
+    pub boot: BootNeeds,
+}
+
+enum Job {
+    Floor(u16),
+    Unfloor,
+    /// Opens `package` with `extras` unless its process is `known`.
+    Relaunch {
+        package: String,
+        extras: Vec<(String, String)>,
+        known: Option<u32>,
+        stop_first: bool,
+    },
+}
+
+enum Reply {
+    Note(String),
+    Launched(String, u32),
+}
+
+#[derive(Clone)]
+struct Guest {
+    adb: PathBuf,
+    serial: String,
+    avd: PathBuf,
+}
+
+impl Guest {
+    fn shell(&self, command: &str) -> Option<String> {
+        let path =
+            bounded_adb(Command::new(&self.adb).args(["-s", &self.serial, "emu", "avd", "path"]))?;
+        if Path::new(path.lines().next()?.trim()) != self.avd {
+            return None;
+        }
+        bounded_adb(Command::new(&self.adb).args(["-s", &self.serial, "shell", command]))
+    }
+
+    fn pid(&self, package: &str) -> Option<u32> {
+        self.shell(&format!("pidof {package}"))?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    }
+
+    fn launcher_activity(&self, package: &str) -> Option<String> {
+        let reply = self.shell(&format!(
+            "cmd package resolve-activity --brief --user current -a android.intent.action.MAIN -c android.intent.category.LAUNCHER {package}"
+        ))?;
+        reply
+            .lines()
+            .rev()
+            .map(str::trim)
+            .find(|line| line.starts_with(package) && line.contains('/'))
+            .map(str::to_owned)
+    }
+}
+
+pub(super) struct GameRuntime {
+    catalog: Catalog,
+    facts: Option<SessionFacts>,
+    locale: Locale,
+    jobs: Sender<Job>,
+    replies: Receiver<Reply>,
+    /// The profiled game in front, as last seen.
+    front: Option<String>,
+    floor_on: bool,
+    /// Game processes opened with their launch extras.
+    launched: BTreeMap<String, u32>,
+    /// A game to open once Android is ready (after its restart).
+    open_when_ready: Option<String>,
+    identity: Option<Arc<GpuIdentitySwitch>>,
+    watch: Option<IdentityWatch>,
+    watch_replies: Option<Receiver<Reply>>,
+    arming: Option<Arc<Mutex<Arming>>>,
+    /// The app in front at the last observation, profiled or not.
+    seen: Option<String>,
+    guest: Guest,
+    lines: Vec<String>,
+}
+
+impl GameRuntime {
+    pub(super) fn new(
+        adb: PathBuf,
+        console: u16,
+        avd: PathBuf,
+        catalog: Catalog,
+        identity: Option<Arc<GpuIdentitySwitch>>,
+        open_when_ready: Option<String>,
+        locale: Locale,
+    ) -> Self {
+        let guest = Guest {
+            adb,
+            serial: format!("emulator-{console}"),
+            avd,
+        };
+        let (jobs, inbox) = mpsc::channel();
+        let (outbox, replies) = mpsc::channel();
+        let worker = guest.clone();
+        thread::spawn(move || work(&worker, &inbox, &outbox, locale));
+        let mut lines = catalog
+            .problems
+            .iter()
+            .map(|problem| format!("{}: {problem}", title(locale)))
+            .collect::<Vec<_>>();
+        if let Some(path) = catalog.overrides.as_ref().filter(|path| path.is_file()) {
+            lines.push(format!(
+                "{}: {}",
+                locale.pick(
+                    "Perfis de jogos do usuário lidos de",
+                    "User game profiles read from",
+                    "Perfiles de juegos del usuario leídos de",
+                ),
+                path.display()
+            ));
+        }
+        Self {
+            catalog,
+            facts: None,
+            locale,
+            jobs,
+            replies,
+            front: None,
+            floor_on: false,
+            launched: BTreeMap::new(),
+            open_when_ready,
+            identity,
+            watch: None,
+            watch_replies: None,
+            arming: None,
+            seen: None,
+            guest,
+            lines,
+        }
+    }
+
+    pub(super) fn set_locale(&mut self, locale: Locale) {
+        self.locale = locale;
+    }
+
+    /// A new table (Settings changed which games are on).
+    pub(super) fn set_catalog(&mut self, catalog: Catalog) {
+        self.catalog = catalog;
+        // The next visit is judged with the new table.
+        self.front = None;
+        self.restart_watch();
+    }
+
+    pub(super) fn card(&self) -> Option<(CardClass, Option<&str>)> {
+        self.facts
+            .as_ref()
+            .map(|facts| (facts.card, facts.card_name.as_deref()))
+    }
+
+    /// The profiled game in front, if any.
+    pub(super) fn front(&self) -> Option<&str> {
+        self.front.as_deref()
+    }
+
+    /// What Android started with; the identity watch starts here.
+    pub(super) fn started(&mut self, facts: SessionFacts) {
+        self.facts = Some(facts);
+        self.restart_watch();
+    }
+
+    fn restart_watch(&mut self) {
+        self.watch = None;
+        self.watch_replies = None;
+        self.arming = None;
+        let Some(facts) = &self.facts else { return };
+        let Some(switch) = self
+            .identity
+            .clone()
+            .filter(|_| facts.identity_ready && self.catalog.has_identity(facts.card))
+        else {
+            return;
+        };
+        switch.disarm();
+        let identities: BTreeMap<String, GpuIdentity> = self
+            .catalog
+            .entries()
+            .iter()
+            .filter_map(|entry| {
+                let resolved = self.catalog.resolve(&entry.package, facts.card)?;
+                Some((
+                    resolved.package.clone(),
+                    resolved.settings.gpu_identity.clone()?,
+                ))
+            })
+            .collect();
+        if identities.is_empty() {
+            return;
+        }
+        let (outbox, replies) = mpsc::channel();
+        let arming = Arc::new(Mutex::new(Arming::new(identities, switch)));
+        match IdentityWatch::start(&self.guest, arming.clone(), outbox, self.locale) {
+            Ok(watch) => {
+                self.watch = Some(watch);
+                self.arming = Some(arming);
+                // Merged into the worker's replies by `poll`.
+                self.watch_replies = Some(replies);
+            }
+            Err(error) => self.lines.push(format!("{}: {error}", title(self.locale))),
+        }
+    }
+
+    /// Android's Home is ready: the game of the restart opens now.
+    pub(super) fn home_ready(&mut self) {
+        let Some(package) = self.open_when_ready.take() else {
+            return;
+        };
+        let card = self.facts.as_ref().map_or(CardClass::Unknown, |f| f.card);
+        let extras = self
+            .catalog
+            .resolve(&package, card)
+            .map(|entry| entry.settings.launch_extras.clone())
+            .unwrap_or_default();
+        let _ = self.jobs.send(Job::Relaunch {
+            package,
+            extras,
+            known: None,
+            stop_first: false,
+        });
+    }
+
+    /// Lines for the details since the last call.
+    pub(super) fn take_lines(&mut self) -> Vec<String> {
+        self.poll();
+        std::mem::take(&mut self.lines)
+    }
+
+    fn poll(&mut self) {
+        let mut replies: Vec<Reply> = self.replies.try_iter().collect();
+        if let Some(watch) = &self.watch_replies {
+            replies.extend(watch.try_iter());
+        }
+        for reply in replies {
+            match reply {
+                Reply::Note(line) => self.lines.push(line),
+                Reply::Launched(package, pid) => {
+                    self.launched.insert(package, pid);
+                }
+            }
+        }
+    }
+
+    /// The app in front now (`None` while unknown). Returns an offer the
+    /// first time a game whose engine settings the running Android lacks
+    /// comes to the front, unless `offered` says it was made already.
+    pub(super) fn observe(
+        &mut self,
+        foreground: Option<&str>,
+        monitor: Option<u16>,
+        offered: &mut std::collections::BTreeSet<String>,
+    ) -> Option<Offer> {
+        self.poll();
+        let facts = self.facts.clone()?;
+        let foreground = foreground?;
+        if self.seen.as_deref() != Some(foreground) {
+            self.seen = Some(foreground.to_owned());
+            if let Some(arming) = &self.arming
+                && let Ok(mut arming) = arming.lock()
+            {
+                arming.foreground(foreground, Instant::now());
+            }
+        }
+        let profiled = self
+            .catalog
+            .resolve(foreground, facts.card)
+            .map(|entry| entry.settings.clone());
+        if self.front.as_deref() == profiled.as_ref().map(|_| foreground) {
+            return None;
+        }
+        // Left the game (or switched to another).
+        if self.front.take().is_some() && self.floor_on {
+            self.floor_on = false;
+            let _ = self.jobs.send(Job::Unfloor);
+        }
+        let settings = profiled?;
+        self.front = Some(foreground.to_owned());
+        self.lines.push(format!(
+            "{}: {foreground} ({})",
+            locale_in_use(self.locale),
+            settings.describe(self.locale).join("; ")
+        ));
+        self.enter(foreground, &settings, &facts, monitor);
+        let needs = settings.boot_needs(monitor);
+        let missing = needs.missing_from(&facts.boot);
+        if missing.is_empty() || !offered.insert(foreground.to_owned()) {
+            return None;
+        }
+        Some(Offer {
+            package: foreground.to_owned(),
+            missing,
+            boot: needs.merged_with(&facts.boot),
+        })
+    }
+
+    fn enter(
+        &mut self,
+        package: &str,
+        settings: &Settings,
+        facts: &SessionFacts,
+        monitor: Option<u16>,
+    ) {
+        if let (Some(wanted), Some(running)) = (settings.refresh_rate, facts.boot.refresh_rate)
+            && running > 60
+            && crate::game_profiles::effective_refresh(wanted, monitor).is_some()
+        {
+            self.floor_on = true;
+            let _ = self.jobs.send(Job::Floor(running));
+        }
+        if !settings.launch_extras.is_empty() {
+            let _ = self.jobs.send(Job::Relaunch {
+                package: package.to_owned(),
+                extras: settings.launch_extras.clone(),
+                known: self.launched.get(package).copied(),
+                stop_first: true,
+            });
+        }
+    }
+
+    /// Takes the floor back before Android stops.
+    pub(super) fn stop(&mut self) {
+        if self.floor_on {
+            self.floor_on = false;
+            let _ = self.jobs.send(Job::Unfloor);
+        }
+        self.watch = None;
+        if let Some(switch) = &self.identity {
+            switch.disarm();
+        }
+    }
+}
+
+impl Drop for GameRuntime {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn title(locale: Locale) -> &'static str {
+    locale.pick("Perfis de jogos", "Game profiles", "Perfiles de juegos")
+}
+
+fn locale_in_use(locale: Locale) -> &'static str {
+    locale.pick(
+        "Perfil de jogo em uso",
+        "Game profile in use",
+        "Perfil de juego en uso",
+    )
+}
+
+fn work(guest: &Guest, inbox: &Receiver<Job>, outbox: &Sender<Reply>, locale: Locale) {
+    let mut floor: Option<GameFloor> = None;
+    for job in inbox {
+        match job {
+            Job::Floor(rate) => {
+                if floor.is_some() {
+                    continue;
+                }
+                match GameFloor::apply(&guest.adb, &guest.serial, &guest.avd, rate, locale) {
+                    Ok(applied) => {
+                        floor = Some(applied);
+                        let _ = outbox.send(Reply::Note(format!(
+                            "{}: {rate} Hz",
+                            locale.pick(
+                                "Perfis de jogos: taxa mínima do Android com o jogo em primeiro plano",
+                                "Game profiles: Android's minimum refresh rate while the game is in front",
+                                "Perfiles de juegos: frecuencia mínima de Android con el juego en primer plano",
+                            )
+                        )));
+                    }
+                    Err(error) => {
+                        let _ = outbox.send(Reply::Note(format!("{}: {error}", title(locale))));
+                    }
+                }
+            }
+            Job::Unfloor => {
+                if let Some(applied) = floor.take()
+                    && !applied.restore(&guest.adb, &guest.serial, &guest.avd)
+                {
+                    let _ = outbox.send(Reply::Note(
+                        locale
+                            .pick(
+                                "Perfis de jogos: a taxa do Android será restaurada no próximo boot.",
+                                "Game profiles: Android's refresh rate will be restored at the next boot.",
+                                "Perfiles de juegos: la frecuencia de Android se restaurará en el próximo arranque.",
+                            )
+                            .into(),
+                    ));
+                }
+            }
+            Job::Relaunch {
+                package,
+                extras,
+                known,
+                stop_first,
+            } => {
+                if let Some(pid) = relaunch(guest, &package, &extras, known, stop_first) {
+                    let _ = outbox.send(Reply::Launched(package.clone(), pid));
+                    let _ = outbox.send(Reply::Note(format!(
+                        "{}: {package}",
+                        if extras.is_empty() {
+                            locale.pick(
+                                "Perfis de jogos: jogo aberto de novo após reiniciar o Android",
+                                "Game profiles: game opened again after Android restarted",
+                                "Perfiles de juegos: juego abierto de nuevo tras reiniciar Android",
+                            )
+                        } else {
+                            locale.pick(
+                                "Perfis de jogos: jogo aberto com as opções de início do perfil",
+                                "Game profiles: game opened with its profile's launch options",
+                                "Perfiles de juegos: juego abierto con las opciones de inicio del perfil",
+                            )
+                        }
+                    )));
+                }
+            }
+        }
+    }
+    if let Some(applied) = floor {
+        applied.restore(&guest.adb, &guest.serial, &guest.avd);
+    }
+}
+
+/// The new process of `package`, or `None` when nothing was done.
+fn relaunch(
+    guest: &Guest,
+    package: &str,
+    extras: &[(String, String)],
+    known: Option<u32>,
+    stop_first: bool,
+) -> Option<u32> {
+    let running = guest.pid(package);
+    if stop_first && (running.is_none() || running == known) {
+        return None;
+    }
+    let component = guest.launcher_activity(package)?;
+    if stop_first {
+        guest.shell(&format!("am force-stop {package}"))?;
+    }
+    guest.shell(&launch_command(&component, extras))?;
+    let until = Instant::now() + Duration::from_secs(8);
+    while Instant::now() < until {
+        if let Some(pid) = guest.pid(package).filter(|&pid| Some(pid) != running) {
+            return Some(pid);
+        }
+        thread::sleep(Duration::from_millis(250));
+    }
+    None
+}
+
+/// A process start or end in Android's event log.
+#[derive(Debug, PartialEq, Eq)]
+enum ProcessEvent {
+    /// `window`: started for an activity (an app that shows a window).
+    Started {
+        pid: u32,
+        name: String,
+        window: bool,
+    },
+    Ended {
+        pid: u32,
+    },
+}
+
+/// `am_proc_start: [user,pid,uid,name,…]` and `am_proc_died: [user,pid,name,…]`.
+fn process_event(line: &str) -> Option<ProcessEvent> {
+    let (tag, rest) = if let Some((_, rest)) = line.split_once("am_proc_start") {
+        (true, rest)
+    } else {
+        (false, line.split_once("am_proc_died")?.1)
+    };
+    let list = rest.split_once('[')?.1.split(']').next()?;
+    let fields: Vec<&str> = list.split(',').map(str::trim).collect();
+    let pid = fields.get(1)?.parse().ok()?;
+    if tag {
+        Some(ProcessEvent::Started {
+            pid,
+            name: (*fields.get(3)?).to_owned(),
+            window: fields.get(4).is_some_and(|kind| kind.contains("activity")),
+        })
+    } else {
+        Some(ProcessEvent::Ended { pid })
+    }
+}
+
+/// When the layer reports a game's graphics card.
+struct Arming {
+    identities: BTreeMap<String, GpuIdentity>,
+    switch: Arc<GpuIdentitySwitch>,
+    /// Game processes alive, by package.
+    alive: BTreeMap<String, u32>,
+    /// The game whose card is reported, and since when.
+    armed: Option<(String, Instant)>,
+}
+
+/// A game's card stays reported this long after its process starts, whatever
+/// the app in front was a moment earlier (that answer may be older).
+const START_GRACE: Duration = Duration::from_secs(5);
+
+impl Arming {
+    fn new(identities: BTreeMap<String, GpuIdentity>, switch: Arc<GpuIdentitySwitch>) -> Self {
+        Self {
+            identities,
+            switch,
+            alive: BTreeMap::new(),
+            armed: None,
+        }
+    }
+
+    fn arm(&mut self, package: &str, now: Instant) -> bool {
+        let Some(identity) = self.identities.get(package) else {
+            return false;
+        };
+        if self
+            .armed
+            .as_ref()
+            .is_none_or(|(armed, _)| armed != package)
+        {
+            self.switch
+                .arm(&identity.name, identity.vendor_id, identity.device_id);
+        }
+        self.armed = Some((package.to_owned(), now));
+        true
+    }
+
+    fn disarm(&mut self) {
+        if self.armed.take().is_some() {
+            self.switch.disarm();
+        }
+    }
+
+    /// A process started; `window`: it starts for an activity.
+    fn started(&mut self, name: &str, pid: u32, window: bool, now: Instant) -> bool {
+        if self.identities.contains_key(name) {
+            self.alive.insert(name.to_owned(), pid);
+            return self.arm(name, now);
+        }
+        if window {
+            self.disarm();
+        }
+        false
+    }
+
+    fn ended(&mut self, pid: u32) {
+        self.alive.retain(|_, alive| *alive != pid);
+        if self
+            .armed
+            .as_ref()
+            .is_some_and(|(package, _)| !self.alive.contains_key(package))
+        {
+            self.disarm();
+        }
+    }
+
+    /// The app in front changed.
+    fn foreground(&mut self, package: &str, now: Instant) {
+        if self.alive.contains_key(package) {
+            self.arm(package, now);
+        } else if self
+            .armed
+            .as_ref()
+            .is_some_and(|(_, since)| now.duration_since(*since) >= START_GRACE)
+        {
+            self.disarm();
+        }
+    }
+
+    #[cfg(test)]
+    fn reported(&self) -> Option<&str> {
+        self.armed.as_ref().map(|(package, _)| package.as_str())
+    }
+}
+
+/// Reads Android's event log for the starts and ends of processes.
+struct IdentityWatch {
+    child: Arc<Mutex<Child>>,
+}
+
+impl IdentityWatch {
+    fn start(
+        guest: &Guest,
+        arming: Arc<Mutex<Arming>>,
+        outbox: Sender<Reply>,
+        locale: Locale,
+    ) -> std::io::Result<Self> {
+        let mut command = Command::new(&guest.adb);
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000);
+        }
+        let mut child = command
+            .args([
+                "-s",
+                &guest.serial,
+                "logcat",
+                "-b",
+                "events",
+                "-T",
+                "1",
+                "am_proc_start:I",
+                "am_proc_died:I",
+                "*:S",
+            ])
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let stdout = child.stdout.take().ok_or(std::io::ErrorKind::BrokenPipe)?;
+        let child = Arc::new(Mutex::new(child));
+        thread::spawn(move || {
+            for line in BufReader::new(stdout).lines() {
+                let Ok(line) = line else { break };
+                let Ok(mut arming) = arming.lock() else { break };
+                match process_event(&line) {
+                    Some(ProcessEvent::Started { pid, name, window }) => {
+                        if arming.started(&name, pid, window, Instant::now())
+                            && let Some(identity) = arming.identities.get(&name)
+                        {
+                            let _ = outbox.send(Reply::Note(format!(
+                                "{}: {name} → {}",
+                                locale.pick(
+                                    "Perfis de jogos: placa de vídeo informada ao jogo",
+                                    "Game profiles: graphics card reported to the game",
+                                    "Perfiles de juegos: tarjeta gráfica que se comunica al juego",
+                                ),
+                                identity.name
+                            )));
+                        }
+                    }
+                    Some(ProcessEvent::Ended { pid }) => arming.ended(pid),
+                    None => {}
+                }
+            }
+            if let Ok(mut arming) = arming.lock() {
+                arming.disarm();
+            }
+        });
+        Ok(Self { child })
+    }
+}
+
+impl Drop for IdentityWatch {
+    fn drop(&mut self) {
+        if let Ok(mut child) = self.child.lock() {
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::game_profiles::{CardCondition, Entry, Origin};
+
+    #[test]
+    fn process_events_of_the_event_log() {
+        assert_eq!(
+            process_event(
+                "11-29 17:08:49.120   645   700 I am_proc_start: [0,3341,10187,com.example.game,next-top-activity,{com.example.game/com.example.Main}]"
+            ),
+            Some(ProcessEvent::Started {
+                pid: 3341,
+                name: "com.example.game".into(),
+                window: true,
+            })
+        );
+        assert_eq!(
+            process_event(
+                "11-29 17:09:49.000   645   700 I am_proc_died: [0,3341,com.example.game,900,19]"
+            ),
+            Some(ProcessEvent::Ended { pid: 3341 })
+        );
+        assert_eq!(process_event("--------- beginning of events"), None);
+        assert_eq!(process_event("I am_proc_start: [0,x,1,a]"), None);
+    }
+
+    #[test]
+    fn the_card_is_reported_to_the_game_only() {
+        let switch = Arc::new(GpuIdentitySwitch::create().unwrap());
+        let identity = GpuIdentity {
+            name: "Mobile GPU".into(),
+            vendor_id: None,
+            device_id: None,
+        };
+        let mut arming = Arming::new(
+            [("org.example.game".to_owned(), identity)].into(),
+            switch.clone(),
+        );
+        let t0 = Instant::now();
+        let later = |seconds| t0 + Duration::from_secs(seconds);
+        // A service starting does not matter; the game's process does.
+        assert!(!arming.started("com.example.service", 10, false, t0));
+        assert!(arming.started("org.example.game", 11, true, t0));
+        assert!(switch.reported().is_some());
+        // An older answer naming Home, right after the start, is ignored.
+        arming.foreground("org.rustemudroid.home", later(1));
+        assert_eq!(arming.reported(), Some("org.example.game"));
+        // Home in front later: the real card again; the game back: its card.
+        arming.foreground("org.rustemudroid.home", later(20));
+        assert_eq!(switch.reported(), None);
+        arming.foreground("org.example.game", later(30));
+        assert_eq!(switch.reported().unwrap().name, "Mobile GPU");
+        // Another app starting for a window: the real card for it.
+        assert!(!arming.started("org.example.other", 12, true, later(40)));
+        assert_eq!(switch.reported(), None);
+        arming.foreground("org.example.game", later(50));
+        assert!(switch.reported().is_some());
+        // The game's process ends.
+        arming.ended(11);
+        assert_eq!(switch.reported(), None);
+        arming.foreground("org.example.game", later(60));
+        assert_eq!(switch.reported(), None);
+    }
+
+    fn runtime(entries: Vec<Entry>, card: CardClass, boot: BootNeeds) -> GameRuntime {
+        let dir = std::env::temp_dir();
+        let mut runtime = GameRuntime::new(
+            dir.join("no-adb.exe"),
+            5560,
+            dir.join("no.avd"),
+            Catalog::from_entries(entries, &[]),
+            None,
+            None,
+            Locale::EnUs,
+        );
+        runtime.started(SessionFacts {
+            card,
+            card_name: Some("card".into()),
+            boot,
+            identity_ready: false,
+        });
+        runtime
+    }
+
+    fn entry(package: &str, card: CardCondition, settings: Settings) -> Entry {
+        Entry {
+            package: package.into(),
+            card,
+            settings,
+            origin: Origin::BuiltIn,
+        }
+    }
+
+    #[test]
+    fn an_offer_comes_once_for_a_game_whose_boot_settings_are_missing() {
+        let memory = Settings {
+            shared_vulkan_memory: true,
+            ..Settings::default()
+        };
+        let mut runtime = runtime(
+            vec![entry("org.example.big", CardCondition::Integrated, memory)],
+            CardClass::Integrated,
+            BootNeeds::default(),
+        );
+        let mut offered = Default::default();
+        assert_eq!(
+            runtime.observe(Some("org.rustemudroid.home"), None, &mut offered),
+            None
+        );
+        let offer = runtime
+            .observe(Some("org.example.big"), None, &mut offered)
+            .unwrap();
+        assert_eq!(offer.package, "org.example.big");
+        assert!(offer.missing.shared_vulkan_memory);
+        assert!(offer.boot.shared_vulkan_memory);
+        assert_eq!(runtime.front(), Some("org.example.big"));
+        assert!(
+            runtime
+                .take_lines()
+                .iter()
+                .any(|line| line.contains("Game profile in use"))
+        );
+        // Still in front: nothing new. Away and back: no second offer.
+        assert_eq!(
+            runtime.observe(Some("org.example.big"), None, &mut offered),
+            None
+        );
+        assert_eq!(
+            runtime.observe(Some("org.rustemudroid.home"), None, &mut offered),
+            None
+        );
+        assert_eq!(runtime.front(), None);
+        assert_eq!(
+            runtime.observe(Some("org.example.big"), None, &mut offered),
+            None
+        );
+        assert_eq!(runtime.front(), Some("org.example.big"));
+    }
+
+    #[test]
+    fn no_offer_when_the_card_does_not_match_or_android_already_has_it() {
+        let memory = Settings {
+            shared_vulkan_memory: true,
+            ..Settings::default()
+        };
+        let entries = vec![entry("org.example.big", CardCondition::Integrated, memory)];
+        let mut offered = Default::default();
+        let mut dedicated = runtime(entries.clone(), CardClass::Dedicated, BootNeeds::default());
+        assert_eq!(
+            dedicated.observe(Some("org.example.big"), None, &mut offered),
+            None
+        );
+        assert_eq!(dedicated.front(), None);
+        let mut ready = runtime(
+            entries,
+            CardClass::Integrated,
+            BootNeeds {
+                shared_vulkan_memory: true,
+                ..BootNeeds::default()
+            },
+        );
+        assert_eq!(
+            ready.observe(Some("org.example.big"), None, &mut offered),
+            None
+        );
+        assert_eq!(ready.front(), Some("org.example.big"));
+        assert!(offered.is_empty());
+    }
+
+    #[test]
+    fn a_refresh_offer_follows_the_monitor() {
+        let fast = Settings {
+            refresh_rate: Some(120),
+            ..Settings::default()
+        };
+        let entries = vec![entry("org.example.fast", CardCondition::Any, fast)];
+        let mut offered = Default::default();
+        let at_60 = BootNeeds {
+            refresh_rate: Some(60),
+            ..BootNeeds::default()
+        };
+        // A 60 Hz monitor: nothing to offer.
+        let mut slow_monitor = runtime(entries.clone(), CardClass::Dedicated, at_60.clone());
+        assert_eq!(
+            slow_monitor.observe(Some("org.example.fast"), Some(60), &mut offered),
+            None
+        );
+        // A 100 Hz monitor: 90 Hz.
+        let mut monitor_100 = runtime(entries, CardClass::Dedicated, at_60);
+        let offer = monitor_100
+            .observe(Some("org.example.fast"), Some(100), &mut offered)
+            .unwrap();
+        assert_eq!(offer.missing.refresh_rate, Some(90));
+        assert_eq!(offer.boot.refresh_rate, Some(90));
+    }
+}

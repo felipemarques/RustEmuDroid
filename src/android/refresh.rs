@@ -404,6 +404,61 @@ pub(super) fn shutdown(
     }
 }
 
+/// Game profiles: Android's refresh floor at a game's rate, only while the
+/// game is in front. The same settings and journal as the session floor, so
+/// a floor left by a client that ended is put back at the next boot.
+#[cfg(feature = "ui")]
+pub(crate) struct GameFloor {
+    session: Session,
+}
+
+#[cfg(feature = "ui")]
+fn adb_shell<'a>(
+    adb: &'a Path,
+    serial: &'a str,
+    avd: &'a Path,
+) -> impl FnMut(&[&str]) -> Option<String> + 'a {
+    move |args: &[&str]| {
+        let path = super::bounded_adb(
+            std::process::Command::new(adb).args(["-s", serial, "emu", "avd", "path"]),
+        )?;
+        if Path::new(path.lines().next()?.trim()) != avd {
+            return None;
+        }
+        super::bounded_adb(
+            std::process::Command::new(adb)
+                .args(["-s", serial, "shell"])
+                .args(args),
+        )
+    }
+}
+
+#[cfg(feature = "ui")]
+impl GameFloor {
+    /// Applies the floor at `rate`, the rate Android started with. The error
+    /// is a line for the details.
+    pub(crate) fn apply(
+        adb: &Path,
+        serial: &str,
+        avd: &Path,
+        rate: u16,
+        locale: Locale,
+    ) -> Result<Self, String> {
+        let mut session = Session::default();
+        let mut shell = adb_shell(adb, serial, avd);
+        match session.apply(&mut shell, avd, rate) {
+            Ok(()) => Ok(Self { session }),
+            Err(failure) => Err(failure.message(locale).to_owned()),
+        }
+    }
+
+    /// Puts back what Android had; false when that has to wait for the next boot.
+    pub(crate) fn restore(mut self, adb: &Path, serial: &str, avd: &Path) -> bool {
+        let mut shell = adb_shell(adb, serial, avd);
+        self.session.restore(&mut shell)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -621,6 +621,11 @@ impl Controls {
         }
     }
 
+    /// The app Android last reported in front, without asking again.
+    pub(crate) fn last_foreground(&self) -> Option<&str> {
+        self.foreground.as_deref()
+    }
+
     pub fn foreground_package(&mut self, ctx: &egui::Context) -> Option<&str> {
         if let Some(query) = &self.foreground_query {
             match query.try_recv() {

@@ -1,5 +1,5 @@
 use std::{
-    collections::BTreeMap,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     io::Write,
     path::{Path, PathBuf},
@@ -62,6 +62,9 @@ pub(super) struct LaunchConfig {
     pub animate_mascot: bool,
     #[serde(default)]
     pub locale: Locale,
+    /// Game profiles switched off in Settings, by package name.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub game_profiles_off: BTreeSet<String>,
 }
 
 /// How the Android screen reaches the panel (Windows).
@@ -251,6 +254,7 @@ impl LaunchConfig {
                 panel: PanelChoice::default(),
                 animate_mascot: true,
                 locale: Locale::default(),
+                game_profiles_off: BTreeSet::new(),
             });
         if let Some(sdk) = sdk {
             config.sdk = sdk.display().to_string();
@@ -1133,7 +1137,7 @@ fn camera_label(camera: Camera, locale: Locale) -> &'static str {
     }
 }
 
-fn current_monitor_rate(frame: Option<&eframe::Frame>) -> Option<u16> {
+pub(super) fn current_monitor_rate(frame: Option<&eframe::Frame>) -> Option<u16> {
     #[cfg(windows)]
     {
         use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -1353,6 +1357,124 @@ fn vulkan_cache_runtime_picker(
             }
         });
     });
+}
+
+/// Settings → Game profiles: the card, the game in front, and a switch per
+/// game of the table.
+fn game_profiles_section(
+    ui: &mut egui::Ui,
+    draft: &mut LaunchConfig,
+    catalog: &crate::game_profiles::Catalog,
+    runtime: Option<&super::game_profiles::GameRuntime>,
+    locale: Locale,
+) {
+    use crate::game_profiles::Origin;
+    theme::label(ui, locale.pick(
+        "Ajustes que o emulador aplica sozinho a alguns jogos, pelo nome do pacote Android. Desligue um jogo para usar os padrões. A escolha do driver OpenGL ES vale no próximo início do Android.",
+        "Settings the emulator applies by itself to some games, by Android package name. Switch a game off to keep the defaults. The OpenGL ES driver choice applies the next time Android starts.",
+        "Ajustes que el emulador aplica por sí solo a algunos juegos, por el nombre del paquete Android. Desactiva un juego para mantener los valores predeterminados. La elección del controlador OpenGL ES se aplica la próxima vez que se inicie Android.",
+    ));
+    let card = runtime.and_then(super::game_profiles::GameRuntime::card);
+    if let Some((class, name)) = card {
+        ui.weak(format!(
+            "{}: {} ({})",
+            locale.pick(
+                "Placa de vídeo do Android",
+                "Android's graphics card",
+                "Tarjeta gráfica de Android"
+            ),
+            name.unwrap_or("?"),
+            class.label(locale)
+        ));
+        match runtime.and_then(super::game_profiles::GameRuntime::front) {
+            Some(package) => ui.label(
+                RichText::new(format!(
+                    "{}: {package}",
+                    locale.pick(
+                        "Perfil ativo agora",
+                        "Active profile now",
+                        "Perfil activo ahora"
+                    )
+                ))
+                .color(super::MINT),
+            ),
+            None => ui.weak(locale.pick(
+                "Nenhum jogo com perfil está em primeiro plano.",
+                "No game with a profile is in front.",
+                "Ningún juego con perfil está en primer plano.",
+            )),
+        };
+    }
+    let mut packages: Vec<&str> = Vec::new();
+    for entry in catalog.entries() {
+        if !packages.contains(&entry.package.as_str()) {
+            packages.push(&entry.package);
+        }
+    }
+    if packages.is_empty() {
+        ui.weak(locale.pick(
+            "Perfis de jogos desligados (RUSTEMUDROID_GAME_PROFILES).",
+            "Game profiles are off (RUSTEMUDROID_GAME_PROFILES).",
+            "Perfiles de juegos desactivados (RUSTEMUDROID_GAME_PROFILES).",
+        ));
+    }
+    let active = card.map(|(class, _)| class);
+    for package in packages {
+        let mut on = !draft.game_profiles_off.contains(package);
+        let in_use = runtime.and_then(super::game_profiles::GameRuntime::front) == Some(package);
+        let label = if in_use {
+            RichText::new(package).monospace().color(super::MINT)
+        } else {
+            RichText::new(package).monospace()
+        };
+        if ui.checkbox(&mut on, label).changed() {
+            if on {
+                draft.game_profiles_off.remove(package);
+            } else {
+                draft.game_profiles_off.insert(package.to_owned());
+            }
+        }
+        for entry in catalog
+            .entries()
+            .iter()
+            .filter(|entry| entry.package == package)
+        {
+            let origin = match entry.origin {
+                Origin::BuiltIn => locale.pick("embutido", "built in", "integrado"),
+                Origin::User => locale.pick("seu arquivo", "your file", "tu archivo"),
+            };
+            let applies = active.is_some_and(|class| {
+                catalog
+                    .entry_for(package, class)
+                    .is_some_and(|chosen| chosen == entry)
+            });
+            let text = format!(
+                "{} · {origin}: {}",
+                entry.card.label(locale),
+                entry.settings.describe(locale).join(" · ")
+            );
+            ui.indent(
+                ("game-profile", package, format!("{:?}", entry.card)),
+                |ui| {
+                    if applies {
+                        ui.label(RichText::new(text).small());
+                    } else {
+                        ui.label(RichText::new(text).small().color(super::MUTED));
+                    }
+                },
+            );
+        }
+    }
+    if let Some(path) = &catalog.overrides {
+        ui.weak(format!(
+            "{}: {}",
+            locale.pick("Seus perfis", "Your own profiles", "Tus perfiles"),
+            path.display()
+        ));
+    }
+    for problem in &catalog.problems {
+        ui.colored_label(super::ERROR, problem);
+    }
 }
 
 /// Main label and hover text. Technical names stay in the hover text.
@@ -1682,6 +1804,7 @@ fn performance_engine_picker(
 
 impl Launcher {
     pub(super) fn open_settings(&mut self) {
+        self.game_catalog = self.load_game_catalog();
         self.adapters.request();
         self.audio_outputs.request(self.config.locale);
         self.images.sdk = None;
@@ -1880,6 +2003,9 @@ impl Launcher {
                             theme::label(ui, locale.pick("Na imagem Android 16 de uma instalação avulsa, vale para todos os apps ARM deste perfil e pode alterar o FPS.", "On the Android 16 image of a standalone installation, this applies to all ARM apps in this profile and can affect FPS.", "En la imagen Android 16 de una instalación independiente se aplica a todas las aplicaciones ARM de este perfil y puede afectar a los FPS."));
                         });
                     }
+                    egui::CollapsingHeader::new(locale.pick("Perfis de jogos", "Game profiles", "Perfiles de juegos")).id_salt("game-profiles").show(ui, |ui| {
+                        game_profiles_section(ui, draft, &self.game_catalog, self.game_runtime.as_ref(), locale);
+                    });
                     egui::CollapsingHeader::new(locale.pick("Runtime, imagem e perfil", "Runtime, image, and profile", "Entorno, imagen y perfil")).id_salt("advanced-paths").show(ui, |ui| {
                         path_input(ui, locale.pick("Pasta do runtime (vazio = automático)", "Runtime folder (empty = automatic)", "Carpeta del entorno (vacía = automático)"), &mut draft.sdk);
                         path_input(ui, locale.pick("Imagem de sistema", "System image", "Imagen del sistema"), &mut draft.image);
@@ -1928,7 +2054,17 @@ impl Launcher {
                 return;
             }
             let language_changed = self.config.locale != draft.locale;
+            let games_changed = self.config.game_profiles_off != draft.game_profiles_off;
             self.config = draft.clone();
+            if games_changed {
+                self.game_catalog = self.load_game_catalog();
+                if let Some(runtime) = &mut self.game_runtime {
+                    runtime.set_catalog(self.game_catalog.clone());
+                }
+            }
+            if language_changed && let Some(runtime) = &mut self.game_runtime {
+                runtime.set_locale(self.config.locale);
+            }
             if language_changed && let Some(controls) = &mut self.controls {
                 controls.set_locale(self.config.locale);
                 if !changed && self.stage == BootStage::Booted {

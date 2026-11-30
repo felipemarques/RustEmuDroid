@@ -28,6 +28,13 @@
  *    return on failure" flag that goes with it), so the pipeline is always
  *    compiled and the game gets a real one at the first request.
  *
+ * 3. The graphics card a game is told about (game profiles, off by default).
+ *    When the client names a memory region in RUSTEMUDROID_GPU_IDENTITY, the
+ *    answers to the physical device property queries carry the card name,
+ *    and the vendor and device IDs when they are not zero, that the client
+ *    sets there while a game whose profile asks for it runs. While the
+ *    region is empty, or without the variable, the answers are the driver's.
+ *
  * Every other call reaches the real loader untouched.
  *
  * The engine takes functions from the loader by name and also calls device
@@ -626,6 +633,121 @@ static void VKAPI_CALL hook_vkGetDeviceImageSparseMemoryRequirementsKHR(
                               "vkGetDeviceImageSparseMemoryRequirementsKHR");
 }
 
+/* ------------------------------------------------------------------ */
+/* The graphics card reported to Android (game profiles)               */
+
+/* Written by the client (src/android/gpu_identity.rs): the sequence is odd
+ * while it writes; vendor and device ID 0 keep the driver's. */
+typedef struct {
+    uint32_t magic;
+    uint32_t sequence;
+    uint32_t armed;
+    uint32_t vendor_id;
+    uint32_t device_id;
+    char name[256];
+} IdentityRegion;
+
+#define IDENTITY_MAGIC 0x44494752u
+/* VkPhysicalDeviceProperties: vendorID at 8, deviceID at 12, deviceName at
+ * 20; VkPhysicalDeviceProperties2 holds it at 16. */
+#define PROPERTIES_VENDOR 8
+#define PROPERTIES_DEVICE 12
+#define PROPERTIES_NAME 20
+#define PROPERTIES2_PROPERTIES 16
+
+typedef void(VKAPI_CALL *PFN_properties)(VkPhysicalDevice, void *);
+static INIT_ONCE g_identity_once = INIT_ONCE_STATIC_INIT;
+static const volatile IdentityRegion *g_identity;
+static volatile LONG g_identity_reported;
+static PFN_properties volatile g_properties_next[3];
+
+static BOOL CALLBACK open_identity(PINIT_ONCE once, PVOID parameter, PVOID *context) {
+    wchar_t name[256];
+    (void)once;
+    (void)parameter;
+    (void)context;
+    DWORD length = GetEnvironmentVariableW(L"RUSTEMUDROID_GPU_IDENTITY", name, 256);
+    if (length == 0 || length >= 256) return TRUE;
+    HANDLE mapping = OpenFileMappingW(FILE_MAP_READ, FALSE, name);
+    if (!mapping) {
+        fprintf(stderr, "vulkan guard: the graphics card identity region could not be opened\n");
+        fflush(stderr);
+        return TRUE;
+    }
+    /* The view keeps the region alive; the handle is not needed. */
+    const IdentityRegion *view =
+        (const IdentityRegion *)MapViewOfFile(mapping, FILE_MAP_READ, 0, 0, sizeof(IdentityRegion));
+    CloseHandle(mapping);
+    if (view && view->magic == IDENTITY_MAGIC) g_identity = view;
+    return TRUE;
+}
+
+static void report_identity(char *properties) {
+    InitOnceExecuteOnce(&g_identity_once, open_identity, NULL, NULL);
+    const volatile IdentityRegion *region = g_identity;
+    if (!region || !properties) return;
+    for (int attempt = 0; attempt < 64; attempt++) {
+        const uint32_t before = region->sequence;
+        if (before & 1u) {
+            YieldProcessor();
+            continue;
+        }
+        MemoryBarrier();
+        if (!region->armed) return;
+        char name[256];
+        for (int i = 0; i < 256; i++) name[i] = region->name[i];
+        const uint32_t vendor = region->vendor_id;
+        const uint32_t device = region->device_id;
+        MemoryBarrier();
+        if (region->sequence != before) continue;
+        name[255] = 0;
+        if (!name[0]) return;
+        memcpy(properties + PROPERTIES_NAME, name, 256);
+        if (vendor) memcpy(properties + PROPERTIES_VENDOR, &vendor, sizeof vendor);
+        if (device) memcpy(properties + PROPERTIES_DEVICE, &device, sizeof device);
+        if (InterlockedExchange(&g_identity_reported, (LONG)before) != (LONG)before) {
+            fprintf(stderr, "vulkan guard: graphics card reported to Android as \"%s\"\n", name);
+            fflush(stderr);
+        }
+        return;
+    }
+}
+
+static const char *const g_properties_names[3] = {
+    "vkGetPhysicalDeviceProperties", "vkGetPhysicalDeviceProperties2",
+    "vkGetPhysicalDeviceProperties2KHR"};
+
+static void remember_properties_function(const char *name, PFN_vkVoidFunction next) {
+    for (int i = 0; i < 3; i++) {
+        if (strcmp(name, g_properties_names[i]) == 0 && !g_properties_next[i])
+            g_properties_next[i] = (PFN_properties)(void *)next;
+    }
+}
+
+static void VKAPI_CALL hook_vkGetPhysicalDeviceProperties(VkPhysicalDevice physical,
+                                                          void *properties) {
+    PFN_properties next = g_properties_next[0];
+    if (!next) return;
+    next(physical, properties);
+    report_identity((char *)properties);
+}
+
+static void VKAPI_CALL hook_vkGetPhysicalDeviceProperties2(VkPhysicalDevice physical,
+                                                           void *properties) {
+    PFN_properties next = g_properties_next[1];
+    if (!next) return;
+    next(physical, properties);
+    if (properties) report_identity((char *)properties + PROPERTIES2_PROPERTIES);
+}
+
+static void VKAPI_CALL hook_vkGetPhysicalDeviceProperties2KHR(VkPhysicalDevice physical,
+                                                              void *properties) {
+    PFN_properties next = g_properties_next[2];
+    if (!next) return;
+    next(physical, properties);
+    if (properties) report_identity((char *)properties + PROPERTIES2_PROPERTIES);
+}
+
 static PFN_vkVoidFunction guarded(const char *name);
 
 /* ------------------------------------------------------------------ */
@@ -636,6 +758,7 @@ __declspec(dllexport) PFN_vkVoidFunction VKAPI_CALL vkGetInstanceProcAddr(VkInst
     if (!name || !real_loader()) return NULL;
     PFN_vkVoidFunction next = g_gipa(instance, name);
     PFN_vkVoidFunction own = guarded(name);
+    if (own && next) remember_properties_function(name, next);
     /* Offer a replacement only where the real loader offers the function. */
     return own && next ? own : next;
 }
@@ -842,6 +965,12 @@ static PFN_vkVoidFunction guarded(const char *name) {
          (PFN_vkVoidFunction)(void *)hook_vkGetDeviceImageSparseMemoryRequirements},
         {"vkGetDeviceImageSparseMemoryRequirementsKHR",
          (PFN_vkVoidFunction)(void *)hook_vkGetDeviceImageSparseMemoryRequirementsKHR},
+        {"vkGetPhysicalDeviceProperties",
+         (PFN_vkVoidFunction)(void *)hook_vkGetPhysicalDeviceProperties},
+        {"vkGetPhysicalDeviceProperties2",
+         (PFN_vkVoidFunction)(void *)hook_vkGetPhysicalDeviceProperties2},
+        {"vkGetPhysicalDeviceProperties2KHR",
+         (PFN_vkVoidFunction)(void *)hook_vkGetPhysicalDeviceProperties2KHR},
     };
     for (size_t i = 0; i < sizeof table / sizeof table[0]; i++) {
         if (strcmp(name, table[i].name) == 0) return table[i].function;

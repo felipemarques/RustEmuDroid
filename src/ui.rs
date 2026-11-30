@@ -1,5 +1,6 @@
 mod capture_panel;
 mod chrome;
+mod game_profiles;
 mod help;
 pub(crate) mod i18n;
 mod mascot;
@@ -16,7 +17,7 @@ mod chrome_tests;
 mod live_window_test;
 
 use std::{
-    collections::VecDeque,
+    collections::{BTreeSet, VecDeque},
     path::PathBuf,
     sync::mpsc::{self, Receiver},
     sync::{
@@ -198,6 +199,17 @@ struct Launcher {
     capture_notice: Option<(CaptureEvent, std::time::Instant)>,
     sound_notice: Option<SoundNotice>,
     controls: Option<Controls>,
+    /// Game profiles: the table for the next session and for Settings.
+    game_catalog: crate::game_profiles::Catalog,
+    game_runtime: Option<game_profiles::GameRuntime>,
+    game_offer: Option<game_profiles::Offer>,
+    /// Games whose restart was offered in this run of the client.
+    games_offered: BTreeSet<String>,
+    /// The game and settings of the restart the user accepted.
+    pending_game: Option<(String, crate::game_profiles::BootNeeds)>,
+    game_open_after_boot: Option<String>,
+    gpu_identity: Option<Arc<android::GpuIdentitySwitch>>,
+    monitor_rate: Option<(Instant, Option<u16>)>,
     help_open: bool,
     help_tab: help::HelpTab,
     playing: bool,
@@ -268,6 +280,14 @@ impl Launcher {
             capture_notice: None,
             sound_notice: None,
             controls: None,
+            game_catalog: Default::default(),
+            game_runtime: None,
+            game_offer: None,
+            games_offered: BTreeSet::new(),
+            pending_game: None,
+            game_open_after_boot: None,
+            gpu_identity: None,
+            monitor_rate: None,
             help_open: false,
             help_tab: help::HelpTab::About,
             playing: false,
@@ -307,6 +327,18 @@ impl Launcher {
         let performance_power = cfg!(windows) && self.config.performance_power();
         let engine_panel = cfg!(windows) && self.config.panel == settings::PanelChoice::Automatic;
         let language = self.config.locale;
+        self.game_catalog = self.load_game_catalog();
+        let game_profiles = self.game_catalog.clone();
+        let (game_open, game_boot) = match self.pending_game.take() {
+            Some((package, boot)) if !check => (Some(package), boot),
+            _ => (None, Default::default()),
+        };
+        self.game_open_after_boot = game_open;
+        self.gpu_identity = (cfg!(windows) && !check)
+            .then(android::GpuIdentitySwitch::create)
+            .and_then(|created| created.ok())
+            .map(Arc::new);
+        let gpu_identity = self.gpu_identity.clone();
         let (events, receiver) = mpsc::channel();
         self.failed = false;
         self.home_ready = false;
@@ -366,6 +398,9 @@ impl Launcher {
                         embedded: !check,
                         engine_panel,
                         timeout: Duration::from_secs(180),
+                        game: game_boot,
+                        game_profiles,
+                        gpu_identity,
                     },
                     &stop,
                     |e| {
@@ -398,6 +433,15 @@ impl Launcher {
                     if self.stop.load(Ordering::Acquire) {
                         continue;
                     }
+                    self.game_runtime = Some(game_profiles::GameRuntime::new(
+                        adb.clone(),
+                        console,
+                        avd.clone(),
+                        self.game_catalog.clone(),
+                        self.gpu_identity.clone(),
+                        self.game_open_after_boot.take(),
+                        self.config.locale,
+                    ));
                     let mut controls = Controls::new(adb, console, avd.clone());
                     controls.set_locale(self.config.locale);
                     self.controls = Some(controls);
@@ -411,6 +455,27 @@ impl Launcher {
                     let _ = engine_window;
                     display.play_audio(console, rpc, avd, audio_output);
                     self.display = Some(display);
+                }
+                BootEvent::Session(facts) => {
+                    let locale = self.config.locale;
+                    let line = format!(
+                        "{}: {} ({})",
+                        locale.pick(
+                            "Placa de vídeo do Android",
+                            "Android's graphics card",
+                            "Tarjeta gráfica de Android",
+                        ),
+                        facts.card_name.as_deref().unwrap_or("?"),
+                        facts.card.label(locale)
+                    );
+                    println!("{line}");
+                    self.output.push_back(line);
+                    if self.output.len() > 30 {
+                        self.output.pop_front();
+                    }
+                    if let Some(runtime) = &mut self.game_runtime {
+                        runtime.started(facts);
+                    }
                 }
                 event => {
                     let line = event.to_string();
@@ -501,6 +566,8 @@ impl Launcher {
             });
         self.stop_after_tilt = None;
         self.display = None;
+        self.game_runtime = None;
+        self.game_offer = None;
         self.sound_notice = None;
         self.pending_captures.clear();
         self.native_frame_wait = None;
@@ -566,6 +633,9 @@ impl Launcher {
             return;
         }
         self.set_replay_armed(false);
+        if let Some(runtime) = &mut self.game_runtime {
+            runtime.stop();
+        }
         if let Some(display) = &mut self.display {
             display.release();
             if !display.tilt_restored() {
@@ -699,8 +769,15 @@ impl eframe::App for Launcher {
             }
             return;
         }
+        if self
+            .monitor_rate
+            .is_none_or(|(when, _)| when.elapsed() >= Duration::from_secs(2))
+        {
+            self.monitor_rate = Some((Instant::now(), settings::current_monitor_rate(Some(frame))));
+        }
         self.show_main(ctx, frame);
         self.show_capture_notice(ctx);
+        self.show_game_offer(ctx);
         self.adapters.poll(ctx);
         self.audio_outputs.poll(ctx);
         if !self.external_dialog_open() {
@@ -736,7 +813,11 @@ impl Launcher {
             && let Some(Update::HomeReady) = controls.poll(ctx)
         {
             self.home_ready = true;
+            if let Some(runtime) = &mut self.game_runtime {
+                runtime.home_ready();
+            }
         }
+        self.watch_game_profiles(ctx);
         let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
         if self.home_ready
             && let Some(controls) = &mut self.controls
@@ -920,6 +1001,138 @@ impl Launcher {
 
     fn external_dialog_open(&self) -> bool {
         self.installer.is_some()
+    }
+
+    fn push_output(&mut self, line: String) {
+        self.output.push_back(line);
+        if self.output.len() > 30 {
+            self.output.pop_front();
+        }
+    }
+
+    /// The table of game profiles as saved: the built-in one, the user's file
+    /// next to `launcher.json` and the games switched off in Settings.
+    fn load_game_catalog(&self) -> crate::game_profiles::Catalog {
+        let base = self
+            .prefs_file
+            .parent()
+            .and_then(|dir| std::path::absolute(dir).ok());
+        crate::game_profiles::Catalog::load(
+            base.as_deref(),
+            self.config.game_profiles_off.iter().cloned(),
+            self.config.locale,
+        )
+    }
+
+    /// Game profiles for the app in front, and the restart they may offer.
+    fn watch_game_profiles(&mut self, ctx: &egui::Context) {
+        if !self.home_ready || self.stopping() {
+            return;
+        }
+        let (Some(runtime), Some(controls)) = (&mut self.game_runtime, &mut self.controls) else {
+            return;
+        };
+        // While a game with a profile is in front, its leaving is seen sooner.
+        if runtime.front().is_some() {
+            controls.foreground_package(ctx);
+        }
+        let monitor = self.monitor_rate.and_then(|(_, rate)| rate);
+        let offer = runtime.observe(controls.last_foreground(), monitor, &mut self.games_offered);
+        let lines = runtime.take_lines();
+        for line in lines {
+            println!("{line}");
+            self.push_output(line);
+        }
+        if let Some(offer) = offer {
+            let automatic = crate::game_profiles::accepts_offers(
+                std::env::var(crate::game_profiles::SWITCH_VARIABLE)
+                    .ok()
+                    .as_deref(),
+            );
+            if automatic {
+                self.accept_game_offer(offer);
+            } else {
+                self.game_offer = Some(offer);
+            }
+        }
+    }
+
+    fn accept_game_offer(&mut self, offer: game_profiles::Offer) {
+        let line = format!(
+            "{}: {} ({})",
+            self.config.locale.pick(
+                "Reiniciando o Android com as configurações do jogo",
+                "Restarting Android with the game's settings",
+                "Reiniciando Android con los ajustes del juego",
+            ),
+            offer.package,
+            offer.boot.describe(self.config.locale).join("; ")
+        );
+        println!("{line}");
+        self.push_output(line);
+        self.pending_game = Some((offer.package, offer.boot));
+        self.restart = true;
+        self.request_stop();
+    }
+
+    /// Asks once whether Android restarts with a game's engine settings.
+    fn show_game_offer(&mut self, ctx: &egui::Context) {
+        let Some(offer) = self.game_offer.clone() else {
+            return;
+        };
+        let locale = self.config.locale;
+        let mut accept = false;
+        let mut close = false;
+        let modal = egui::Modal::new("game-profile-offer".into()).show(ctx, |ui| {
+            ui.set_max_width(460.);
+            theme::form(ui);
+            ui.heading(locale.pick(
+                "Perfil de jogo",
+                "Game profile",
+                "Perfil de juego",
+            ));
+            ui.label(egui::RichText::new(&offer.package).monospace());
+            ui.add_space(6.);
+            ui.label(locale.pick(
+                "Este jogo funciona melhor com configurações que só valem quando o Android inicia:",
+                "This game runs better with settings that only apply when Android starts:",
+                "Este juego funciona mejor con ajustes que solo se aplican al iniciar Android:",
+            ));
+            for line in offer.missing.describe(locale) {
+                ui.label(format!("• {line}"));
+            }
+            ui.add_space(6.);
+            ui.label(
+                egui::RichText::new(locale.pick(
+                    "O jogo abre de novo depois do reinício. As configurações valem até o Android ser reiniciado normalmente. Este aviso não aparece de novo enquanto o emulador estiver aberto.",
+                    "The game opens again after the restart. The settings last until Android is restarted normally. This question is not asked again while the emulator is open.",
+                    "El juego se abre de nuevo tras el reinicio. Los ajustes duran hasta que Android se reinicie normalmente. Esta pregunta no vuelve a aparecer mientras el emulador esté abierto.",
+                ))
+                .color(MUTED),
+            );
+            ui.add_space(10.);
+            ui.horizontal(|ui| {
+                accept = theme::primary(
+                    ui,
+                    true,
+                    locale.pick(
+                        "Reiniciar o Android com as configurações do jogo",
+                        "Restart Android with the game's settings",
+                        "Reiniciar Android con los ajustes del juego",
+                    ),
+                )
+                .clicked();
+                close = ui
+                    .add(theme::button(locale.pick("Agora não", "Not now", "Ahora no")))
+                    .clicked();
+            });
+        });
+        if accept {
+            self.game_offer = None;
+            self.accept_game_offer(offer);
+        } else if close || modal.should_close() {
+            self.game_offer = None;
+        }
     }
 }
 

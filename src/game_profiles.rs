@@ -1,0 +1,1115 @@
+//! Per-game compatibility profiles: settings the client applies by itself for
+//! one game, keyed by the game's Android package name.
+//!
+//! The built-in table (`game_profiles/table.json`) ships inside the client and
+//! carries a version. An optional `game-profiles.json` next to `launcher.json`
+//! adds entries or replaces built-in ones; its entries are looked at first.
+//! An entry can be limited to a class of graphics card (the card the engine
+//! chose for Android, read from the engine's log), so a game that needs a
+//! setting on an integrated card keeps the defaults on a dedicated one.
+//!
+//! What an entry can carry, and when it takes effect:
+//!
+//! - `gles_driver`: Android's per-app OpenGL ES driver (`angle` or `native`).
+//!   Set in Android while it starts, for every entry, so the choice is in
+//!   place before the game opens.
+//! - `launch_extras`: string extras of the game's launch intent, for games
+//!   whose engine reads its command line from one. When the game was opened
+//!   without them, the client opens it again with them, once per process.
+//! - `shared_vulkan_memory`, `vulkan_layer` and `refresh_rate`: engine
+//!   settings fixed when Android starts. When the game is in front and the
+//!   running Android lacks them, the client offers once to restart Android
+//!   with the game's settings; it never restarts on its own.
+//! - `refresh_rate` also sets Android's refresh floor, only while the game is
+//!   in front, at the highest of 90, 120 or 144 Hz that the client's monitor
+//!   shows (never above the requested rate).
+//! - `gpu_identity`: the graphics card name, and optionally the vendor and
+//!   device IDs, that Vulkan reports to Android while the game's process
+//!   runs. Off unless an entry asks for it.
+//!
+//! Each entry has a per-game switch in Settings; a game switched off gets no
+//! setting from its profile.
+// The command-line build uses only the OpenGL ES driver part.
+#![cfg_attr(not(feature = "ui"), allow(dead_code))]
+
+use std::{
+    collections::BTreeSet,
+    fs,
+    path::{Path, PathBuf},
+};
+
+use serde_json::Value;
+
+use crate::locale::Locale;
+
+/// The version of the built-in table's format. A file with a higher version
+/// is read for the keys this client knows.
+pub(crate) const TABLE_VERSION: u64 = 1;
+const BUILT_IN: &str = include_str!("game_profiles/table.json");
+/// The user's own entries, next to `launcher.json`.
+pub(crate) const OVERRIDES_FILE: &str = "game-profiles.json";
+/// `0` or `off`: no profile applies. `accept`: an offer to restart Android
+/// with a game's settings is accepted without asking (for tests).
+pub(crate) const SWITCH_VARIABLE: &str = "RUSTEMUDROID_GAME_PROFILES";
+/// Larger files are not read.
+const MAX_FILE: u64 = 256 * 1024;
+
+/// The class of the graphics card the engine chose for Android.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CardClass {
+    /// Not known yet (before the engine chose a card) or not Vulkan.
+    #[default]
+    Unknown,
+    Integrated,
+    Dedicated,
+    /// A processor-based Vulkan device.
+    Software,
+}
+
+impl CardClass {
+    /// The class of the card the engine selected, from its log: the last
+    /// `Selecting Vulkan device:` line and that device's `Found physical
+    /// GPU` line of the same boot.
+    pub(crate) fn from_engine_log(log: &str) -> (Self, Option<String>) {
+        let selected = log.lines().rev().find_map(|line| {
+            line.split_once("Selecting Vulkan device: ")
+                .map(|(_, selection)| selection)
+        });
+        let Some((name, _)) = selected.and_then(|entry| entry.rsplit_once(", Version: ")) else {
+            return (Self::Unknown, None);
+        };
+        let kinds: BTreeSet<&str> = log
+            .lines()
+            .filter_map(|line| {
+                let (_, device) = line.split_once("Found physical GPU '")?;
+                let (found, properties) = device.rsplit_once("', type: ")?;
+                let (kind, _) = properties.split_once(',')?;
+                (found == name).then_some(kind.trim())
+            })
+            .collect();
+        let class = match kinds.iter().next().copied() {
+            _ if kinds.len() != 1 => Self::Unknown,
+            Some("VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU") => Self::Integrated,
+            Some("VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU") => Self::Dedicated,
+            Some("VK_PHYSICAL_DEVICE_TYPE_CPU") => Self::Software,
+            _ => Self::Unknown,
+        };
+        (class, Some(name.trim().to_owned()))
+    }
+
+    pub(crate) fn label(self, locale: Locale) -> &'static str {
+        match self {
+            Self::Unknown => locale.pick("desconhecida", "unknown", "desconocida"),
+            Self::Integrated => locale.pick("integrada", "integrated", "integrada"),
+            Self::Dedicated => locale.pick("dedicada", "dedicated", "dedicada"),
+            Self::Software => locale.pick("no processador", "on the processor", "en el procesador"),
+        }
+    }
+}
+
+/// Which cards an entry is for.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum CardCondition {
+    #[default]
+    Any,
+    Integrated,
+    Dedicated,
+}
+
+impl CardCondition {
+    fn parse(text: &str) -> Option<Self> {
+        match text {
+            "any" => Some(Self::Any),
+            "integrated" => Some(Self::Integrated),
+            "dedicated" | "discrete" => Some(Self::Dedicated),
+            _ => None,
+        }
+    }
+
+    pub(crate) fn matches(self, card: CardClass) -> bool {
+        match self {
+            Self::Any => true,
+            Self::Integrated => card == CardClass::Integrated,
+            Self::Dedicated => card == CardClass::Dedicated,
+        }
+    }
+
+    pub(crate) fn label(self, locale: Locale) -> &'static str {
+        match self {
+            Self::Any => locale.pick(
+                "em qualquer placa de vídeo",
+                "on any graphics card",
+                "en cualquier tarjeta gráfica",
+            ),
+            Self::Integrated => locale.pick(
+                "com gráficos integrados",
+                "on integrated graphics",
+                "con gráficos integrados",
+            ),
+            Self::Dedicated => locale.pick(
+                "com placa de vídeo dedicada",
+                "on a dedicated graphics card",
+                "con tarjeta gráfica dedicada",
+            ),
+        }
+    }
+}
+
+/// Android's per-app OpenGL ES driver.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum GlesDriver {
+    /// The system image's own driver, which sends OpenGL ES to the engine.
+    Native,
+    /// ANGLE, which draws OpenGL ES with Android's Vulkan driver.
+    Angle,
+}
+
+/// What Vulkan reports to Android as the graphics card.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct GpuIdentity {
+    pub name: String,
+    pub vendor_id: Option<u32>,
+    pub device_id: Option<u32>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Settings {
+    pub gles_driver: Option<GlesDriver>,
+    /// Name and value of each string extra, in the order given.
+    pub launch_extras: Vec<(String, String)>,
+    pub shared_vulkan_memory: bool,
+    pub vulkan_layer: Vec<String>,
+    pub refresh_rate: Option<u16>,
+    pub gpu_identity: Option<GpuIdentity>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Origin {
+    BuiltIn,
+    User,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Entry {
+    pub package: String,
+    pub card: CardCondition,
+    pub settings: Settings,
+    pub origin: Origin,
+}
+
+/// Engine settings fixed when Android starts.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct BootNeeds {
+    pub shared_vulkan_memory: bool,
+    pub vulkan_layer: Vec<String>,
+    /// The display rate Android starts with, above 60 Hz.
+    pub refresh_rate: Option<u16>,
+}
+
+impl BootNeeds {
+    pub(crate) fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+
+    /// What `self` asks for that the running Android (`session`) lacks.
+    pub(crate) fn missing_from(&self, session: &Self) -> Self {
+        Self {
+            shared_vulkan_memory: self.shared_vulkan_memory && !session.shared_vulkan_memory,
+            vulkan_layer: self
+                .vulkan_layer
+                .iter()
+                .filter(|switch| !session.vulkan_layer.contains(switch))
+                .cloned()
+                .collect(),
+            refresh_rate: self
+                .refresh_rate
+                .filter(|&rate| session.refresh_rate.is_none_or(|running| running < rate)),
+        }
+    }
+
+    /// The settings of a restart for `self` on top of the running ones.
+    pub(crate) fn merged_with(&self, session: &Self) -> Self {
+        let mut vulkan_layer = session.vulkan_layer.clone();
+        for switch in &self.vulkan_layer {
+            if !vulkan_layer.contains(switch) {
+                vulkan_layer.push(switch.clone());
+            }
+        }
+        Self {
+            shared_vulkan_memory: self.shared_vulkan_memory || session.shared_vulkan_memory,
+            vulkan_layer,
+            // Only a rate above the running one: otherwise Android starts at
+            // the saved rate, as without the game.
+            refresh_rate: self
+                .refresh_rate
+                .filter(|&rate| session.refresh_rate.is_none_or(|running| running < rate)),
+        }
+    }
+
+    /// One line per setting, for an offer and the details.
+    pub(crate) fn describe(&self, locale: Locale) -> Vec<String> {
+        let mut lines = Vec::new();
+        if self.shared_vulkan_memory {
+            lines.push(shared_memory_label(locale).to_owned());
+        }
+        if !self.vulkan_layer.is_empty() {
+            lines.push(layer_label(&self.vulkan_layer, locale));
+        }
+        if let Some(rate) = self.refresh_rate {
+            lines.push(refresh_label(rate, locale));
+        }
+        lines
+    }
+}
+
+fn shared_memory_label(locale: Locale) -> &'static str {
+    locale.pick(
+        "Memória Vulkan compartilhada",
+        "Shared Vulkan memory",
+        "Memoria Vulkan compartida",
+    )
+}
+
+fn layer_label(switches: &[String], locale: Locale) -> String {
+    format!(
+        "{}: {}",
+        locale.pick(
+            "Opções da camada de compatibilidade Vulkan",
+            "Vulkan compatibility layer options",
+            "Opciones de la capa de compatibilidad Vulkan",
+        ),
+        switches.join(", ")
+    )
+}
+
+fn refresh_label(rate: u16, locale: Locale) -> String {
+    format!(
+        "{rate} Hz {}",
+        locale.pick(
+            "com o jogo em primeiro plano",
+            "while the game is in front",
+            "con el juego en primer plano",
+        )
+    )
+}
+
+/// The display rate for a requested `rate` on a monitor that shows
+/// `monitor` Hz (unknown: the requested rate): the highest of 90, 120 and
+/// 144 Hz that both allow, or the monitor's own rate between them. Nothing at
+/// 60 Hz or below.
+pub(crate) fn effective_refresh(rate: u16, monitor: Option<u16>) -> Option<u16> {
+    let limit = monitor.map_or(rate, |monitor| monitor.min(rate));
+    let step = [144, 120, 90].into_iter().find(|&step| step <= limit);
+    step.filter(|&step| step > 60)
+}
+
+impl Settings {
+    /// Engine settings fixed at boot, for a monitor that shows `monitor` Hz.
+    pub(crate) fn boot_needs(&self, monitor: Option<u16>) -> BootNeeds {
+        BootNeeds {
+            shared_vulkan_memory: self.shared_vulkan_memory,
+            vulkan_layer: self.vulkan_layer.clone(),
+            refresh_rate: self
+                .refresh_rate
+                .and_then(|rate| effective_refresh(rate, monitor)),
+        }
+    }
+
+    /// One line per setting, for Settings and the details.
+    pub(crate) fn describe(&self, locale: Locale) -> Vec<String> {
+        let mut lines = Vec::new();
+        match self.gles_driver {
+            Some(GlesDriver::Angle) => lines.push(
+                locale
+                    .pick(
+                        "OpenGL ES pelo ANGLE sobre Vulkan",
+                        "OpenGL ES through ANGLE over Vulkan",
+                        "OpenGL ES mediante ANGLE sobre Vulkan",
+                    )
+                    .to_owned(),
+            ),
+            Some(GlesDriver::Native) => lines.push(
+                locale
+                    .pick(
+                        "Driver OpenGL ES próprio do Android",
+                        "Android's own OpenGL ES driver",
+                        "Controlador OpenGL ES propio de Android",
+                    )
+                    .to_owned(),
+            ),
+            None => {}
+        }
+        if !self.launch_extras.is_empty() {
+            let extras: Vec<String> = self
+                .launch_extras
+                .iter()
+                .map(|(name, value)| format!("{name}={value}"))
+                .collect();
+            lines.push(format!(
+                "{}: {}",
+                locale.pick(
+                    "Abre o jogo com",
+                    "Opens the game with",
+                    "Abre el juego con",
+                ),
+                extras.join(" ")
+            ));
+        }
+        if self.shared_vulkan_memory {
+            lines.push(shared_memory_label(locale).to_owned());
+        }
+        if !self.vulkan_layer.is_empty() {
+            lines.push(layer_label(&self.vulkan_layer, locale));
+        }
+        if let Some(rate) = self.refresh_rate {
+            lines.push(refresh_label(rate, locale));
+        }
+        if let Some(identity) = &self.gpu_identity {
+            lines.push(format!(
+                "{}: {}",
+                locale.pick(
+                    "Placa de vídeo informada ao jogo",
+                    "Graphics card reported to the game",
+                    "Tarjeta gráfica que se comunica al juego",
+                ),
+                identity.name
+            ));
+        }
+        lines
+    }
+}
+
+/// The merged table: the user's entries, then the built-in ones, without
+/// the games switched off.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Catalog {
+    entries: Vec<Entry>,
+    off: BTreeSet<String>,
+    /// Why the user's file, or part of it, was not used.
+    pub(crate) problems: Vec<String>,
+    /// The user's file, when there is one.
+    pub(crate) overrides: Option<PathBuf>,
+}
+
+impl Catalog {
+    /// The built-in table, the user's file in `state_dir` (if any) and the
+    /// games switched off in Settings. `RUSTEMUDROID_GAME_PROFILES=0` gives an
+    /// empty catalog.
+    pub(crate) fn load(
+        state_dir: Option<&Path>,
+        off: impl IntoIterator<Item = String>,
+        locale: Locale,
+    ) -> Self {
+        if switched_off(std::env::var(SWITCH_VARIABLE).ok().as_deref()) {
+            return Self::default();
+        }
+        let mut problems = Vec::new();
+        let mut entries = Vec::new();
+        let overrides = state_dir.map(|dir| dir.join(OVERRIDES_FILE));
+        if let Some(path) = overrides.as_deref().filter(|path| path.exists()) {
+            match read_limited(path) {
+                Ok(text) => {
+                    let (user, issues) = parse(&text, Origin::User, locale);
+                    entries.extend(user);
+                    problems.extend(
+                        issues
+                            .into_iter()
+                            .map(|issue| format!("{}: {issue}", path.display())),
+                    );
+                }
+                Err(error) => problems.push(format!("{}: {error}", path.display())),
+            }
+        }
+        entries.extend(built_in());
+        Self {
+            entries,
+            off: off.into_iter().collect(),
+            problems,
+            overrides,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn from_entries(entries: Vec<Entry>, off: &[&str]) -> Self {
+        Self {
+            entries,
+            off: off.iter().map(|&package| package.to_owned()).collect(),
+            ..Self::default()
+        }
+    }
+
+    /// Every entry, the user's first, including the games switched off.
+    pub(crate) fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    pub(crate) fn is_off(&self, package: &str) -> bool {
+        self.off.contains(package)
+    }
+
+    /// The entry that applies to `package` on `card`, switched off or not:
+    /// the user's entries before the built-in ones, and within each an entry
+    /// for this class of card before one for any card.
+    pub(crate) fn entry_for(&self, package: &str, card: CardClass) -> Option<&Entry> {
+        let candidates = || {
+            self.entries
+                .iter()
+                .filter(move |entry| entry.package == package && entry.card.matches(card))
+        };
+        for origin in [Origin::User, Origin::BuiltIn] {
+            let specific = candidates()
+                .filter(|entry| entry.origin == origin)
+                .find(|entry| entry.card != CardCondition::Any);
+            let any = || {
+                candidates()
+                    .filter(|entry| entry.origin == origin)
+                    .find(|entry| entry.card == CardCondition::Any)
+            };
+            if let Some(entry) = specific.or_else(any) {
+                return Some(entry);
+            }
+        }
+        None
+    }
+
+    /// The profile in effect for `package` on `card`: none for a game
+    /// switched off.
+    pub(crate) fn resolve(&self, package: &str, card: CardClass) -> Option<&Entry> {
+        if self.is_off(package) {
+            return None;
+        }
+        self.entry_for(package, card)
+    }
+
+    fn packages(&self) -> BTreeSet<&str> {
+        self.entries
+            .iter()
+            .map(|entry| entry.package.as_str())
+            .collect()
+    }
+
+    /// The packages whose OpenGL ES driver Android is to set to ANGLE, and
+    /// those whose ANGLE choice is to be taken back (switched off, or a
+    /// profile that asks for Android's own driver).
+    pub(crate) fn guest_drivers(&self, card: CardClass) -> (Vec<String>, Vec<String>) {
+        let mut angle = Vec::new();
+        let mut back = Vec::new();
+        for package in self.packages() {
+            let wanted = self
+                .resolve(package, card)
+                .and_then(|entry| entry.settings.gles_driver);
+            match wanted {
+                Some(GlesDriver::Angle) => angle.push(package.to_owned()),
+                Some(GlesDriver::Native) => back.push(package.to_owned()),
+                None if self.is_off(package) => back.push(package.to_owned()),
+                None => {}
+            }
+        }
+        (angle, back)
+    }
+
+    /// Whether some game on `card` has a graphics card identity.
+    pub(crate) fn has_identity(&self, card: CardClass) -> bool {
+        self.packages().into_iter().any(|package| {
+            self.resolve(package, card)
+                .is_some_and(|entry| entry.settings.gpu_identity.is_some())
+        })
+    }
+}
+
+/// `0`, `off` or `false` in `RUSTEMUDROID_GAME_PROFILES`.
+pub(crate) fn switched_off(value: Option<&str>) -> bool {
+    value
+        .map(str::trim)
+        .is_some_and(|value| matches!(value.to_ascii_lowercase().as_str(), "0" | "off" | "false"))
+}
+
+/// `accept` in `RUSTEMUDROID_GAME_PROFILES`.
+pub(crate) fn accepts_offers(value: Option<&str>) -> bool {
+    value
+        .map(str::trim)
+        .is_some_and(|value| value.eq_ignore_ascii_case("accept"))
+}
+
+fn read_limited(path: &Path) -> std::io::Result<String> {
+    use std::io::Read;
+    let mut text = String::new();
+    fs::File::open(path)?
+        .take(MAX_FILE + 1)
+        .read_to_string(&mut text)?;
+    if text.len() as u64 > MAX_FILE {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!("> {MAX_FILE} bytes"),
+        ));
+    }
+    Ok(text)
+}
+
+/// The built-in table. Checked by the tests: every entry parses.
+pub(crate) fn built_in() -> Vec<Entry> {
+    parse(BUILT_IN, Origin::BuiltIn, Locale::EnUs).0
+}
+
+/// The entries of a table and, for the user's file, why some were skipped.
+fn parse(text: &str, origin: Origin, locale: Locale) -> (Vec<Entry>, Vec<String>) {
+    let mut problems = Vec::new();
+    let root: Value = match serde_json::from_str(text) {
+        Ok(root) => root,
+        Err(error) => return (Vec::new(), vec![error.to_string()]),
+    };
+    if let Some(version) = root.get("version").and_then(Value::as_u64)
+        && version > TABLE_VERSION
+    {
+        problems.push(
+            locale
+                .pick(
+                    "versão mais nova que a deste cliente; só as chaves conhecidas foram lidas",
+                    "newer version than this client's; only the keys it knows were read",
+                    "versión más nueva que la de este cliente; solo se han leído las claves conocidas",
+                )
+                .to_owned(),
+        );
+    }
+    let Some(list) = root.get("profiles").and_then(Value::as_array) else {
+        problems.push(
+            locale
+                .pick(
+                    "falta a lista \"profiles\"",
+                    "the \"profiles\" list is missing",
+                    "falta la lista \"profiles\"",
+                )
+                .to_owned(),
+        );
+        return (Vec::new(), problems);
+    };
+    let mut entries = Vec::new();
+    for (index, value) in list.iter().enumerate() {
+        match entry(value, origin) {
+            Ok(entry) => entries.push(entry),
+            Err(field) => problems.push(format!(
+                "{} {}: {field}",
+                locale.pick("entrada", "entry", "entrada"),
+                index + 1
+            )),
+        }
+    }
+    (entries, problems)
+}
+
+/// One entry, or the name of the field that is wrong.
+fn entry(value: &Value, origin: Origin) -> Result<Entry, &'static str> {
+    let package = value
+        .get("package")
+        .and_then(Value::as_str)
+        .filter(|package| valid_package(package))
+        .ok_or("package")?;
+    let card = match value.get("card") {
+        None => CardCondition::Any,
+        Some(card) => card.as_str().and_then(CardCondition::parse).ok_or("card")?,
+    };
+    let gles_driver = match value.get("gles_driver") {
+        None => None,
+        Some(driver) => Some(match driver.as_str() {
+            Some("angle") => GlesDriver::Angle,
+            Some("native") => GlesDriver::Native,
+            _ => return Err("gles_driver"),
+        }),
+    };
+    let mut launch_extras = Vec::new();
+    if let Some(extras) = value.get("launch_extras") {
+        let extras = extras.as_object().ok_or("launch_extras")?;
+        for (name, value) in extras {
+            let value = value
+                .as_str()
+                .filter(|value| valid_extra_value(value))
+                .ok_or("launch_extras")?;
+            if !valid_name(name) {
+                return Err("launch_extras");
+            }
+            launch_extras.push((name.clone(), value.to_owned()));
+        }
+    }
+    let shared_vulkan_memory = match value.get("shared_vulkan_memory") {
+        None => false,
+        Some(flag) => flag.as_bool().ok_or("shared_vulkan_memory")?,
+    };
+    let mut vulkan_layer = Vec::new();
+    if let Some(switches) = value.get("vulkan_layer") {
+        for switch in switches.as_array().ok_or("vulkan_layer")? {
+            let switch = switch
+                .as_str()
+                .filter(|switch| valid_switch(switch))
+                .ok_or("vulkan_layer")?;
+            if !vulkan_layer.iter().any(|known| known == switch) {
+                vulkan_layer.push(switch.to_owned());
+            }
+        }
+    }
+    let refresh_rate = match value.get("refresh_rate") {
+        None => None,
+        Some(rate) => Some(
+            rate.as_u64()
+                .and_then(|rate| u16::try_from(rate).ok())
+                .filter(|rate| (61..=240).contains(rate))
+                .ok_or("refresh_rate")?,
+        ),
+    };
+    let gpu_identity = match value.get("gpu_identity") {
+        None => None,
+        Some(identity) => Some(gpu_identity(identity).ok_or("gpu_identity")?),
+    };
+    Ok(Entry {
+        package: package.to_owned(),
+        card,
+        settings: Settings {
+            gles_driver,
+            launch_extras,
+            shared_vulkan_memory,
+            vulkan_layer,
+            refresh_rate,
+            gpu_identity,
+        },
+        origin,
+    })
+}
+
+fn gpu_identity(value: &Value) -> Option<GpuIdentity> {
+    let name = value
+        .get("name")
+        .and_then(Value::as_str)
+        .filter(|name| valid_device_name(name))?;
+    let id = |key| match value.get(key) {
+        None => Some(None),
+        Some(id) => id_number(id).map(Some),
+    };
+    Some(GpuIdentity {
+        name: name.to_owned(),
+        vendor_id: id("vendor_id")?,
+        device_id: id("device_id")?,
+    })
+}
+
+/// A number, or a hexadecimal string such as `"0x5143"`.
+fn id_number(value: &Value) -> Option<u32> {
+    match value {
+        Value::Number(number) => number.as_u64().and_then(|id| u32::try_from(id).ok()),
+        Value::String(text) => {
+            let digits = text
+                .strip_prefix("0x")
+                .or_else(|| text.strip_prefix("0X"))?;
+            u32::from_str_radix(digits, 16).ok()
+        }
+        _ => None,
+    }
+}
+
+/// An Android package name: dot-separated parts of letters, digits and
+/// underscores, each starting with a letter.
+pub(crate) fn valid_package(name: &str) -> bool {
+    name.len() <= 255
+        && name.contains('.')
+        && name.split('.').all(|part| {
+            part.chars().next().is_some_and(|c| c.is_ascii_alphabetic())
+                && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+        })
+}
+
+fn valid_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 64
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '.'))
+}
+
+/// Printable ASCII without quotes or backslashes: the value is passed
+/// through Android's shell.
+fn valid_extra_value(value: &str) -> bool {
+    value.len() <= 256
+        && value.chars().all(|c| {
+            c.is_ascii_graphic() && !matches!(c, '\'' | '"' | '\\' | '`' | '$') || c == ' '
+        })
+}
+
+fn valid_switch(name: &str) -> bool {
+    !name.is_empty()
+        && name.len() <= 32
+        && name
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '-' | '_'))
+}
+
+/// Fits Vulkan's 256-byte device name with its terminating zero.
+fn valid_device_name(name: &str) -> bool {
+    !name.trim().is_empty()
+        && name.len() < 256
+        && name.chars().all(|c| c.is_ascii_graphic() || c == ' ')
+}
+
+/// The shell text that opens `package`'s launcher activity `component` with
+/// the profile's extras.
+pub(crate) fn launch_command(component: &str, extras: &[(String, String)]) -> String {
+    let mut command = format!("am start -n {component}");
+    for (name, value) in extras {
+        command.push_str(&format!(" --es {name} '{value}'"));
+    }
+    command
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn entry(package: &str, card: CardCondition, origin: Origin, settings: Settings) -> Entry {
+        Entry {
+            package: package.into(),
+            card,
+            settings,
+            origin,
+        }
+    }
+
+    #[test]
+    fn the_built_in_table_parses_completely_and_names_packages_only() {
+        let (entries, problems) = parse(BUILT_IN, Origin::BuiltIn, Locale::EnUs);
+        assert!(problems.is_empty(), "{problems:?}");
+        let root: Value = serde_json::from_str(BUILT_IN).unwrap();
+        assert_eq!(root["version"].as_u64(), Some(TABLE_VERSION));
+        assert_eq!(entries.len(), root["profiles"].as_array().unwrap().len());
+        // One entry per package and card class.
+        let keys: BTreeSet<_> = entries
+            .iter()
+            .map(|entry| (entry.package.clone(), format!("{:?}", entry.card)))
+            .collect();
+        assert_eq!(keys.len(), entries.len());
+        // Off by default: no built-in entry changes what a game is told about the card.
+        assert!(
+            entries
+                .iter()
+                .all(|entry| entry.settings.gpu_identity.is_none())
+        );
+        for entry in &entries {
+            assert!(valid_package(&entry.package));
+            assert_ne!(entry.settings, Settings::default(), "{}", entry.package);
+        }
+    }
+
+    #[test]
+    fn the_measured_integrated_card_cases_apply_only_there() {
+        let catalog = Catalog::from_entries(built_in(), &[]);
+        let memory = "com.ALIyerEdon.FPSWW2URP";
+        let crash = "com.UnityTechnologies.Mobile3DTemplate";
+        let integrated = catalog.resolve(memory, CardClass::Integrated).unwrap();
+        assert!(integrated.settings.shared_vulkan_memory);
+        assert_eq!(catalog.resolve(memory, CardClass::Dedicated), None);
+        assert_eq!(catalog.resolve(memory, CardClass::Unknown), None);
+        let gles = catalog.resolve(crash, CardClass::Integrated).unwrap();
+        assert_eq!(gles.settings.gles_driver, Some(GlesDriver::Angle));
+        assert_eq!(
+            gles.settings.launch_extras,
+            [("unity".to_owned(), "-force-gles30".to_owned())]
+        );
+        assert_eq!(catalog.resolve(crash, CardClass::Dedicated), None);
+        // The ANGLE choice of v0.2.1 stays on every card.
+        for card in [
+            CardClass::Unknown,
+            CardClass::Integrated,
+            CardClass::Dedicated,
+        ] {
+            let (angle, back) = catalog.guest_drivers(card);
+            assert!(angle.contains(&"com.tencent.ig".to_owned()));
+            assert!(back.is_empty());
+            assert_eq!(
+                angle.contains(&crash.to_owned()),
+                card == CardClass::Integrated
+            );
+        }
+    }
+
+    #[test]
+    fn user_entries_and_specific_cards_come_first() {
+        let shared = Settings {
+            shared_vulkan_memory: true,
+            ..Settings::default()
+        };
+        let refresh = Settings {
+            refresh_rate: Some(120),
+            ..Settings::default()
+        };
+        let catalog = Catalog::from_entries(
+            vec![
+                entry("a.game", CardCondition::Any, Origin::User, refresh.clone()),
+                entry(
+                    "a.game",
+                    CardCondition::Integrated,
+                    Origin::BuiltIn,
+                    shared.clone(),
+                ),
+                entry(
+                    "b.game",
+                    CardCondition::Any,
+                    Origin::BuiltIn,
+                    refresh.clone(),
+                ),
+                entry(
+                    "b.game",
+                    CardCondition::Dedicated,
+                    Origin::BuiltIn,
+                    shared.clone(),
+                ),
+            ],
+            &[],
+        );
+        // The user's entry replaces the built-in one, whatever the card.
+        assert_eq!(
+            catalog
+                .resolve("a.game", CardClass::Integrated)
+                .unwrap()
+                .settings,
+            refresh
+        );
+        // Among the built-in ones, the card's own before "any".
+        assert_eq!(
+            catalog
+                .resolve("b.game", CardClass::Dedicated)
+                .unwrap()
+                .settings,
+            shared
+        );
+        assert_eq!(
+            catalog
+                .resolve("b.game", CardClass::Integrated)
+                .unwrap()
+                .settings,
+            refresh
+        );
+        assert_eq!(catalog.resolve("c.game", CardClass::Integrated), None);
+    }
+
+    #[test]
+    fn a_game_switched_off_gets_nothing_and_its_angle_choice_is_taken_back() {
+        let catalog = Catalog::from_entries(built_in(), &["com.tencent.ig"]);
+        assert_eq!(
+            catalog.resolve("com.tencent.ig", CardClass::Dedicated),
+            None
+        );
+        assert!(
+            catalog
+                .entry_for("com.tencent.ig", CardClass::Dedicated)
+                .is_some()
+        );
+        let (angle, back) = catalog.guest_drivers(CardClass::Dedicated);
+        assert!(!angle.contains(&"com.tencent.ig".to_owned()));
+        assert_eq!(back, ["com.tencent.ig"]);
+    }
+
+    #[test]
+    fn the_override_file_adds_replaces_and_reports_bad_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(
+            dir.path().join(OVERRIDES_FILE),
+            r#"{"version": 1, "profiles": [
+                {"package": "com.ALIyerEdon.FPSWW2URP", "card": "integrated", "refresh_rate": 90},
+                {"package": "org.example.kart", "gpu_identity": {"name": "Mobile GPU 740", "vendor_id": "0x5143", "device_id": 1}},
+                {"package": "not a package", "refresh_rate": 90},
+                {"package": "org.example.bad", "refresh_rate": 30},
+                {"package": "org.example.extras", "launch_extras": {"x": "a'b"}}
+            ]}"#,
+        )
+        .unwrap();
+        let catalog = Catalog::load(Some(dir.path()), [], Locale::EnUs);
+        assert_eq!(catalog.problems.len(), 3, "{:?}", catalog.problems);
+        assert!(catalog.problems[0].contains("entry 3: package"));
+        assert!(catalog.problems[1].contains("entry 4: refresh_rate"));
+        assert!(catalog.problems[2].contains("entry 5: launch_extras"));
+        let replaced = catalog
+            .resolve("com.ALIyerEdon.FPSWW2URP", CardClass::Integrated)
+            .unwrap();
+        assert_eq!(replaced.origin, Origin::User);
+        assert_eq!(replaced.settings.refresh_rate, Some(90));
+        assert!(!replaced.settings.shared_vulkan_memory);
+        let identity = catalog
+            .resolve("org.example.kart", CardClass::Dedicated)
+            .unwrap()
+            .settings
+            .gpu_identity
+            .clone()
+            .unwrap();
+        assert_eq!(
+            identity,
+            GpuIdentity {
+                name: "Mobile GPU 740".into(),
+                vendor_id: Some(0x5143),
+                device_id: Some(1),
+            }
+        );
+        assert!(catalog.has_identity(CardClass::Dedicated));
+        assert!(!Catalog::from_entries(built_in(), &[]).has_identity(CardClass::Dedicated));
+        // Built-in entries are still there.
+        assert!(
+            catalog
+                .resolve("com.tencent.ig", CardClass::Dedicated)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn a_broken_or_newer_override_file_keeps_the_built_in_table() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(OVERRIDES_FILE);
+        fs::write(&path, "{ not json").unwrap();
+        let catalog = Catalog::load(Some(dir.path()), [], Locale::PtBr);
+        assert_eq!(catalog.problems.len(), 1);
+        assert_eq!(catalog.entries().len(), built_in().len());
+        fs::write(
+            &path,
+            r#"{"version": 9, "profiles": [{"package": "org.example.next", "refresh_rate": 120, "later": true}]}"#,
+        )
+        .unwrap();
+        let catalog = Catalog::load(Some(dir.path()), [], Locale::EnUs);
+        assert_eq!(catalog.problems.len(), 1);
+        assert!(catalog.problems[0].contains("newer version"));
+        assert!(
+            catalog
+                .resolve("org.example.next", CardClass::Unknown)
+                .is_some()
+        );
+        // No file: no problem.
+        let empty = tempfile::tempdir().unwrap();
+        assert!(
+            Catalog::load(Some(empty.path()), [], Locale::EnUs)
+                .problems
+                .is_empty()
+        );
+    }
+
+    #[test]
+    fn the_card_class_comes_from_the_engines_selection() {
+        let log = "\
+INFO | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'NVIDIA GeForce RTX 5070 Ti', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, apiVersion: 1.4.341, driverVersion: 610.88
+INFO | emuglConfig_get_vulkan_hardware_gpu_support_info: Found physical GPU 'AMD Radeon 780M Graphics', type: VK_PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU, apiVersion: 1.4.359, driverVersion: 2.0.416
+INFO | Selecting Vulkan device: AMD Radeon 780M Graphics, Version: 1.4.359
+";
+        assert_eq!(
+            CardClass::from_engine_log(log),
+            (
+                CardClass::Integrated,
+                Some("AMD Radeon 780M Graphics".into())
+            )
+        );
+        let dedicated = log.replace(
+            "Selecting Vulkan device: AMD Radeon 780M Graphics",
+            "Selecting Vulkan device: NVIDIA GeForce RTX 5070 Ti",
+        );
+        assert_eq!(
+            CardClass::from_engine_log(&dedicated).0,
+            CardClass::Dedicated
+        );
+        assert_eq!(
+            CardClass::from_engine_log("no selection").0,
+            CardClass::Unknown
+        );
+        let software = "Found physical GPU 'SwiftShader Device', type: VK_PHYSICAL_DEVICE_TYPE_CPU, x\nSelecting Vulkan device: SwiftShader Device, Version: 1.3\n";
+        assert_eq!(CardClass::from_engine_log(software).0, CardClass::Software);
+        // Two devices with the same name and different types: not decided.
+        let twice = format!(
+            "{log}Found physical GPU 'AMD Radeon 780M Graphics', type: VK_PHYSICAL_DEVICE_TYPE_DISCRETE_GPU, x\n"
+        );
+        assert_eq!(CardClass::from_engine_log(&twice).0, CardClass::Unknown);
+    }
+
+    #[test]
+    fn refresh_follows_the_monitor_and_boot_needs_compare_with_the_session() {
+        assert_eq!(effective_refresh(120, Some(144)), Some(120));
+        assert_eq!(effective_refresh(120, Some(100)), Some(90));
+        assert_eq!(effective_refresh(144, Some(120)), Some(120));
+        assert_eq!(effective_refresh(120, Some(60)), None);
+        assert_eq!(effective_refresh(90, None), Some(90));
+        assert_eq!(effective_refresh(100, None), Some(90));
+        let needs = Settings {
+            shared_vulkan_memory: true,
+            vulkan_layer: vec!["a".into(), "b".into()],
+            refresh_rate: Some(120),
+            ..Settings::default()
+        }
+        .boot_needs(Some(100));
+        assert_eq!(needs.refresh_rate, Some(90));
+        let session = BootNeeds {
+            shared_vulkan_memory: true,
+            vulkan_layer: vec!["a".into()],
+            refresh_rate: Some(60),
+        };
+        let missing = needs.missing_from(&session);
+        assert_eq!(
+            missing,
+            BootNeeds {
+                shared_vulkan_memory: false,
+                vulkan_layer: vec!["b".into()],
+                refresh_rate: Some(90),
+            }
+        );
+        assert!(needs.missing_from(&needs.merged_with(&session)).is_empty());
+        // A game that needs only memory keeps the saved display rate.
+        let memory_only = BootNeeds {
+            shared_vulkan_memory: true,
+            ..BootNeeds::default()
+        };
+        assert_eq!(memory_only.merged_with(&session).refresh_rate, None);
+        assert_eq!(needs.merged_with(&session).refresh_rate, Some(90));
+        // A faster session already covers a slower game.
+        let fast = BootNeeds {
+            refresh_rate: Some(120),
+            ..BootNeeds::default()
+        };
+        assert!(
+            BootNeeds {
+                refresh_rate: Some(90),
+                ..BootNeeds::default()
+            }
+            .missing_from(&fast)
+            .is_empty()
+        );
+        assert_eq!(missing.describe(Locale::EnUs).len(), 2);
+    }
+
+    #[test]
+    fn the_switch_variable_and_the_launch_command() {
+        assert!(switched_off(Some("0")));
+        assert!(switched_off(Some(" OFF ")));
+        assert!(!switched_off(Some("accept")));
+        assert!(!switched_off(None));
+        assert!(accepts_offers(Some("accept")));
+        assert!(!accepts_offers(Some("1")));
+        assert_eq!(
+            launch_command(
+                "org.example/.Main",
+                &[("unity".into(), "-force-gles30".into())]
+            ),
+            "am start -n org.example/.Main --es unity '-force-gles30'"
+        );
+    }
+
+    #[test]
+    fn descriptions_exist_in_the_three_languages() {
+        let settings = Settings {
+            gles_driver: Some(GlesDriver::Angle),
+            launch_extras: vec![("unity".into(), "-force-gles30".into())],
+            shared_vulkan_memory: true,
+            vulkan_layer: vec!["x".into()],
+            refresh_rate: Some(120),
+            gpu_identity: Some(GpuIdentity {
+                name: "Mobile GPU".into(),
+                vendor_id: None,
+                device_id: None,
+            }),
+        };
+        let lines: Vec<_> = [Locale::PtBr, Locale::EnUs, Locale::EsEs]
+            .into_iter()
+            .map(|locale| settings.describe(locale))
+            .collect();
+        assert!(lines.iter().all(|lines| lines.len() == 6));
+        assert_ne!(lines[0], lines[1]);
+        assert_ne!(lines[1], lines[2]);
+    }
+}

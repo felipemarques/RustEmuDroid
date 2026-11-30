@@ -31,6 +31,12 @@
 //! profile's `lib` folder under a name that carries a hash of its contents; a
 //! library that cannot be written never stops the boot, the boot details say
 //! why.
+//!
+//! Game profiles (`crate::game_profiles`) add two things for the session they
+//! start: option names for the layer in `RUSTEMUDROID_VULKAN_GUARD_SWITCHES`
+//! (comma-separated; `off` starts the engine without the layer), and the name
+//! of the region with the graphics card to report in
+//! `RUSTEMUDROID_GPU_IDENTITY` (`gpu_identity`).
 
 use std::{
     env,
@@ -50,6 +56,10 @@ use super::Locale;
 const LOADER_VARIABLE: &str = "ANDROID_EMU_VK_LOADER_PATH";
 /// `0` in the client's environment: start the engine without the library.
 const SWITCH_VARIABLE: &str = "RUSTEMUDROID_VULKAN_GUARD";
+/// Read by the layer: the option names of a game profile, comma-separated.
+const OPTIONS_VARIABLE: &str = "RUSTEMUDROID_VULKAN_GUARD_SWITCHES";
+/// A game profile's option that starts the engine without the layer.
+const OFF_OPTION: &str = "off";
 
 /// Compiled by `build.rs` for Windows targets. Empty when the build had no C
 /// compiler for Windows; the boot details then say so.
@@ -92,21 +102,42 @@ fn plan(
 
 /// Prepares the engine command. `stock_engine`: the engine is the stock
 /// engine or a build of it, not another runtime. `folder`: the
-/// profile's own folder for the library. Returns a line for the boot details
-/// when the library could not be given to the engine.
+/// profile's own folder for the library. `options`: a game profile's option
+/// names for the layer; `identity`: the region with the graphics card to
+/// report. Returns a line for the boot details when the library could not be
+/// given to the engine.
 pub(crate) fn apply(
     command: &mut Command,
     stock_engine: bool,
     folder: &Path,
+    options: &[String],
+    identity: Option<&str>,
     locale: Locale,
 ) -> Option<String> {
-    let plan = plan(
+    let mut plan = plan(
         cfg!(windows),
         stock_engine,
         env::var_os(SWITCH_VARIABLE).as_deref(),
         env::var_os(LOADER_VARIABLE).as_deref(),
     );
-    apply_with(command, plan, GUARD, folder, locale)
+    if options.iter().any(|option| option == OFF_OPTION) {
+        plan = Plan::Skip;
+    }
+    let note = apply_with(command, plan, GUARD, folder, locale);
+    if plan == Plan::Install && note.is_none() {
+        pass_profile(command, options, identity);
+    }
+    note
+}
+
+/// The game profile's part of the engine's environment.
+fn pass_profile(command: &mut Command, options: &[String], identity: Option<&str>) {
+    if !options.is_empty() {
+        command.env(OPTIONS_VARIABLE, options.join(","));
+    }
+    if let Some(name) = identity.filter(|name| !name.is_empty()) {
+        command.env(super::gpu_identity::VARIABLE, name);
+    }
 }
 
 fn apply_with(
@@ -209,6 +240,31 @@ fn remove_leftovers(folder: &Path, current: &str) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_game_profile_reaches_the_layer_through_the_environment() {
+        let value = |command: &Command, name: &str| {
+            command
+                .get_envs()
+                .find(|(key, _)| *key == OsStr::new(name))
+                .and_then(|(_, value)| value)
+                .map(|value| value.to_string_lossy().into_owned())
+        };
+        let mut command = Command::new("engine");
+        pass_profile(&mut command, &[], None);
+        assert_eq!(value(&command, OPTIONS_VARIABLE), None);
+        assert_eq!(value(&command, super::super::gpu_identity::VARIABLE), None);
+        let options = ["one".to_owned(), "two".to_owned()];
+        pass_profile(&mut command, &options, Some("Local\region"));
+        assert_eq!(
+            value(&command, OPTIONS_VARIABLE).as_deref(),
+            Some("one,two")
+        );
+        assert_eq!(
+            value(&command, super::super::gpu_identity::VARIABLE).as_deref(),
+            Some("Local\region")
+        );
+    }
 
     const LOCALES: [Locale; 3] = [Locale::PtBr, Locale::EnUs, Locale::EsEs];
 
