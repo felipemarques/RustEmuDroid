@@ -236,7 +236,9 @@ fn the_built_in_table_follows_the_schema_and_the_contribution_rules() {
 fn the_examples_in_the_documentation_are_valid() {
     let mut examples = 0;
     for (name, text) in DOCS {
-        let mut rest = text;
+        // A Windows checkout may turn the documents' line ends into CRLF.
+        let text = text.replace("\r\n", "\n");
+        let mut rest = text.as_str();
         while let Some(start) = rest.find("```json\n") {
             let body = &rest[start + 8..];
             let end = body.find("```").unwrap();
