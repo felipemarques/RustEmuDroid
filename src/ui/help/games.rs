@@ -379,9 +379,9 @@ fn kinds(ui: &mut egui::Ui, l: Locale) {
     subtitle(
         ui,
         l.pick(
-            "Nome da placa de vídeo (`gpu_identity`)",
-            "Graphics card name (`gpu_identity`)",
-            "Nombre de la tarjeta gráfica (`gpu_identity`)",
+            "Nome da placa de vídeo e modelo do aparelho (`gpu_identity`, `device`)",
+            "Graphics card name and device model (`gpu_identity`, `device`)",
+            "Nombre de la tarjeta gráfica y modelo del dispositivo (`gpu_identity`, `device`)",
         ),
     );
     prose(ui, l.pick(
@@ -389,6 +389,14 @@ fn kinds(ui: &mut egui::Ui, l: Locale) {
         "Some games unlock better graphics only for certain phone graphics chips. This adjustment shows the game the name of another card, only while it is in front. It is off by default: no built-in profile uses it.",
         "Algunos juegos solo activan mejores gráficos para ciertas tarjetas de móvil. Este ajuste muestra al juego el nombre de otra tarjeta, solo mientras está en primer plano. Viene desactivado: ningún perfil integrado lo usa.",
     ));
+    prose(ui, l.pick(
+        "Outros jogos olham o celular inteiro: modelo, marca e chip. Um **modelo do aparelho** faz o Android se apresentar a todos os apps como um celular topo de linha conhecido, com o nome da placa de vídeo dele. Escolha em engrenagem → **Modelo do aparelho** (para todos os jogos) ou com `device` no perfil de um jogo. Como o Android só lê o modelo ao iniciar, o emulador pergunta antes de reiniciar. Vale nas imagens do Android que o emulador conhece.",
+        "Other games look at the whole phone: model, brand and chip. A **device model** makes Android present itself to every app as a known high-end phone, with that phone's graphics card name. Choose it in gear → **Device model** (for every game) or with `device` in a game's profile. Android only reads the model when it starts, so the emulator asks before restarting. It works with the Android images the emulator knows.",
+        "Otros juegos miran el móvil entero: modelo, marca y chip. Un **modelo de dispositivo** hace que Android se presente a todas las aplicaciones como un móvil de gama alta conocido, con el nombre de su tarjeta gráfica. Elígelo en engranaje → **Modelo del dispositivo** (para todos los juegos) o con `device` en el perfil de un juego. Android solo lee el modelo al arrancar, así que el emulador pregunta antes de reiniciar. Funciona con las imágenes de Android que conoce el emulador.",
+    ));
+    for device in crate::game_profiles::devices::built_in() {
+        bullet(ui, &format!("`{}`: {}", device.id, device.label(l)));
+    }
     subtitle(ui, l.pick(
         "Memória Vulkan compartilhada e opções de início (`shared_vulkan_memory`, `launch_extras`)",
         "Shared Vulkan memory and launch options (`shared_vulkan_memory`, `launch_extras`)",
@@ -555,6 +563,26 @@ fn own(ui: &mut egui::Ui, l: Locale, file: Option<&Path>) {
         "`refresh_rate`: `60` for a game that stays at 60 frames per second; `90`, `120` or `144` for a game that draws more than 60.",
         "`refresh_rate`: `60` para un juego que se queda en 60 fotogramas por segundo; `90`, `120` o `144` para un juego que dibuja más de 60.",
     ));
+    bullet(ui, l.pick(
+        "`device`: o id de um modelo do aparelho, como `phone-a`, para o jogo pedir um reinício com ele.",
+        "`device`: the id of a device model, such as `phone-a`, for the game to ask for a restart with it.",
+        "`device`: el id de un modelo de dispositivo, como `phone-a`, para que el juego pida un reinicio con él.",
+    ));
+    ui.horizontal_wrapped(|ui| {
+        ui.label(RichText::new(l.pick("Guia completo:", "Full guide:", "Guía completa:")).color(MUTED));
+        ui.hyperlink_to(
+            l.pick(
+                "todos os campos, como medir e como contribuir",
+                "every field, how to measure and how to contribute",
+                "todos los campos, cómo medir y cómo contribuir",
+            ),
+            l.pick(
+                "https://github.com/felipemarques/RustEmuDroid/blob/main/docs/game-profiles.pt-BR.md",
+                "https://github.com/felipemarques/RustEmuDroid/blob/main/docs/game-profiles.md",
+                "https://github.com/felipemarques/RustEmuDroid/blob/main/docs/game-profiles.es-ES.md",
+            ),
+        );
+    });
     ui.add_space(4.);
     prose(ui, l.pick(
         "**O seu arquivo vale antes da tabela embutida:** uma entrada sua para o mesmo jogo substitui a embutida.",
@@ -728,6 +756,11 @@ fn other(ui: &mut egui::Ui, l: Locale) {
         "**Drivers corrigidos do Android:** engrenagem → **Gráficos** → **Drivers gráficos do Android corrigidos**. Deixe ligado: corrige jogos que fecham o motor ou mostram a cena preta com o driver padrão.",
         "**Corrected Android drivers:** gear → **Graphics** → **Corrected Android graphics drivers**. Leave it on: it fixes games that end the engine or show a black scene with the default driver.",
         "**Controladores corregidos de Android:** engranaje → **Gráficos** → **Controladores gráficos de Android corregidos**. Déjalo activado: corrige juegos que cierran el motor o muestran la escena en negro con el controlador predeterminado.",
+    ));
+    bullet(ui, l.pick(
+        "**Modelo do aparelho:** engrenagem → **Modelo do aparelho**. Alguns jogos só mostram as opções de quadros mais altas em celulares que conhecem. Depois de trocar, confira as opções do jogo: ele pode voltar aos padrões dele.",
+        "**Device model:** gear → **Device model**. Some games only show their highest frame rate options on phones they know. After a change, check the game's options: it may go back to its defaults.",
+        "**Modelo del dispositivo:** engranaje → **Modelo del dispositivo**. Algunos juegos solo muestran sus opciones de fotogramas más altas en móviles que conocen. Tras cambiarlo, revisa las opciones del juego: puede volver a sus valores predeterminados.",
     ));
     bullet(ui, l.pick(
         "**Desligar todos os perfis:** abra o emulador com a variável de ambiente `RUSTEMUDROID_GAME_PROFILES=0`. Serve para testar se um problema vem de um perfil.",

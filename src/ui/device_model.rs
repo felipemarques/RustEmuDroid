@@ -1,19 +1,19 @@
 //! Settings → Device model: the phone model Android reports to every app of
 //! the profile (`crate::game_profiles::devices`).
 
-use eframe::egui;
+use eframe::egui::{self, RichText};
 
 use super::{Locale, settings::LaunchConfig, theme};
 use crate::game_profiles::devices;
 
 pub(super) fn section(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Locale) {
-    let label = theme::label(
-        ui,
-        locale.pick(
+    let label = ui.label(
+        RichText::new(locale.pick(
             "Modelo do aparelho",
             "Device model",
             "Modelo del dispositivo",
-        ),
+        ))
+        .strong(),
     );
     let stock = locale.pick(
         "O do Android da imagem (padrão)",
@@ -48,4 +48,5 @@ pub(super) fn section(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Local
             ),
         );
     }
+    ui.add_space(6.);
 }
