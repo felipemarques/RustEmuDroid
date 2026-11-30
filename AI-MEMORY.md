@@ -4,6 +4,12 @@
 
 Last updated 2026-11-30. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
+### Handoff · 2026-11-30, unreadable launcher.json and opt-in standalone engine, v0.31.1
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| A `launcher.json` with single-backslash Windows paths was silently replaced by the defaults; the new default profile was made from the image of a standalone engine installation in `%ProgramFiles%` and booted on its engine under `gaming/` (another Android, no Google Play, no message) (v0.31.1) | Branch `fix/launcher-json-errors` from `main` (`0f530be`): the fix commit and the delivering commit (0.31.1, [notes](docs/releases/v0.31.1.md), READMEs: current release, the runtime paragraph and table row, a troubleshooting entry). `src/launcher_prefs.rs`: a file that exists but cannot be read or parsed is an `Unreadable` (path, line, column, reason, backslash advice, `launcher.json.bad-<UTC>` on start-over, the language sniffed from the broken file). `src/ui/prefs_problem.rs`: the modal **Unreadable settings**, `Launcher::start` refuses while it is open; `LaunchConfig::read` replaces `load` (now test-only). `src/main.rs`: `doctor`/`init`/`boot` exit 1 with the explanation, `ui` prints it. `src/android.rs`: `standalone_install_root()` reads only `RUSTEMUDROID_KEMU_ROOT`; the default folder is used only for the data-directory guard and to name the installation when no runtime is found; a configured runtime folder with the standalone layout is taken as that installation; `boot` takes the matching engine from the profile's image (`standalone_install_of_image`) and posts the engine's folder to the launcher output. Checked live on the Windows test PC with a disposable `--state-dir`: dialog shown, no engine started, file untouched; the fixed file booted the SDK engine with the Android 17 Google Play image on ports 5556/5557 in 84.2 s. | The **I fixed it, try again** and **Start with the default settings** buttons were exercised by unit tests only, not clicked live. The standalone engine path itself was not booted in this release (only its selection is unit-tested). Lab files on the test PC: `C:/radev/claude-lab/launcher-json-live/` (outputs and window captures). |
+
 ### Handoff · 2026-11-30, corrected Android graphics drivers, v0.31.0
 
 | Work item | State | Where to continue |
