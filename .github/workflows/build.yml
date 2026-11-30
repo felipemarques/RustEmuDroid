@@ -383,17 +383,18 @@ jobs:
           sudo chgrp "$(id -gn)" /dev/kvm
           sudo chmod g+rw /dev/kvm
           sdk="$ANDROID_HOME/cmdline-tools/latest/bin"
-          "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > /dev/null
-          echo no | "$sdk/avdmanager" create avd -n smoke -k "$IMAGE" --force > /dev/null
           adb="$ANDROID_HOME/platform-tools/adb"
           serial=emulator-5580
           log="$RUNNER_TEMP/smoke.txt"
           fail() {
-            { echo "$1"; tail -n 30 "$RUNNER_TEMP/smoke-emulator.txt" 2>/dev/null; grep -E 'AndroidRuntime|RustEmuDroidRemote|linker' "$RUNNER_TEMP/smoke-logcat.txt" 2>/dev/null | tail -n 30; } > "$log"
+            { echo "$1"; tail -n 15 "$RUNNER_TEMP/smoke-sdk.txt" 2>/dev/null; tail -n 30 "$RUNNER_TEMP/smoke-emulator.txt" 2>/dev/null
+              grep -E 'AndroidRuntime|RustEmuDroidRemote|linker' "$RUNNER_TEMP/smoke-logcat.txt" 2>/dev/null | tail -n 30; } > "$log"
             python3 tools/ci_failure.py "$log" "Phone app in an emulator"
             "$adb" -s "$serial" emu kill > /dev/null 2>&1 || true
             exit 1
           }
+          "$sdk/sdkmanager" --install emulator platform-tools "$IMAGE" > "$RUNNER_TEMP/smoke-sdk.txt" 2>&1 || fail "The emulator or its image did not install"
+          echo no | "$sdk/avdmanager" create avd -n smoke -k "$IMAGE" --force >> "$RUNNER_TEMP/smoke-sdk.txt" 2>&1 || fail "The virtual device was not created"
           "$adb" start-server
           "$ANDROID_HOME/emulator/emulator" -avd smoke -port 5580 -no-window -no-audio -no-snapshot -no-boot-anim \
             -no-metrics -accel on -gpu swiftshader_indirect > "$RUNNER_TEMP/smoke-emulator.txt" 2>&1 &
