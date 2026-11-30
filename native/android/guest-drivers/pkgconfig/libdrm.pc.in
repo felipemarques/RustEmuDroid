@@ -1,0 +1,5 @@
+Name: libdrm
+Description: libdrm (vendor image link input)
+Version: @DRMVER@
+Cflags: -I@GIT@/libdrm -I@GIT@/libdrm/include/drm
+Libs: @LIB@/libdrm.so

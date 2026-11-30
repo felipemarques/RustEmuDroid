@@ -1,0 +1,18 @@
+diff --git a/guest/OpenglCodecCommon/glUtils.cpp b/guest/OpenglCodecCommon/glUtils.cpp
+index 6b5a37c..9c381fc 100644
+--- a/guest/OpenglCodecCommon/glUtils.cpp
++++ b/guest/OpenglCodecCommon/glUtils.cpp
+@@ -1126,8 +1126,12 @@ bool colorRenderableFormat(GLint internalformat, GLenum texturetype, int majorVe
+         case GL_RGBA:
+         case GL_BGRA_EXT:
+             switch (texturetype) {
+-                case GL_FLOAT:
+                 case GL_HALF_FLOAT_OES:
++                    // EXT_color_buffer_half_float makes RGB/RGBA textures of type
++                    // HALF_FLOAT_OES (OES_texture_half_float) color-renderable; GLES2
++                    // renderers use them for HDR targets and color grading tables.
++                    return internalformat != GL_BGRA_EXT && hasColorBufferHalfFloatExtension;
++                case GL_FLOAT:
+                 case GL_UNSIGNED_INT_10F_11F_11F_REV:
+                 case GL_UNSIGNED_INT_2_10_10_10_REV:
+                     return false;

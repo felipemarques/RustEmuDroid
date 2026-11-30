@@ -10,3 +10,10 @@ output/pdf/*.pdf binary
 
 # Retain byte-identical ADB stdout, including the measured Windows line endings.
 benchmarks/stk-1.5/windows-mapped-writes-*.tsv -text whitespace=cr-at-eol
+
+# Build kit of the corrected Android graphics drivers: scripts and patches run on Linux; the libraries and test images are binary.
+native/android/guest-drivers/*.sh text eol=lf
+native/android/guest-drivers/*.patch text eol=lf whitespace=-blank-at-eol,-blank-at-eof
+native/android/guest-drivers/pkgconfig/* text eol=lf
+native/android/guest-drivers/x86_64/*.so binary
+native/android/guest-drivers/test/*.img binary

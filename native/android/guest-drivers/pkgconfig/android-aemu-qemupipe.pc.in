@@ -1,0 +1,5 @@
+Name: android-aemu-qemupipe
+Description: android-aemu-qemupipe (vendor image link input)
+Version: 1.0
+Cflags: -I@GFX@/guest/qemupipe/include -I@GFX@/guest/qemupipe/include-types
+Libs: @AUX@/libqemupipe.a

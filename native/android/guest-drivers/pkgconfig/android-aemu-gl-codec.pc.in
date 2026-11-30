@@ -1,0 +1,5 @@
+Name: android-aemu-gl-codec
+Description: android-aemu-gl-codec (vendor image link input)
+Version: 1.0
+Cflags: -I@GFX@/guest/OpenglCodecCommon/include -I@GFX@/guest/OpenglCodecCommon -I@GFX@/third_party/opengl/include -I@GFX@/guest/include
+Libs:

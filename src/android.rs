@@ -3,6 +3,7 @@ mod engine_faults;
 mod engine_folder;
 mod gpu_identity;
 mod gpu_memory_linux;
+mod guest_drivers;
 mod performance;
 mod power;
 mod refresh;
@@ -814,6 +815,9 @@ pub struct BootOptions {
     pub gpu: Gpu,
     pub hardware: Hardware,
     pub uma_vulkan: bool,
+    /// Android's graphics drivers from the corrected copy of the vendor
+    /// partition (`guest_drivers`), for the images it supports.
+    pub guest_drivers: bool,
     pub vulkan_cache_runtime: Option<PathBuf>,
     /// Takes precedence over `vulkan_cache_runtime`. Falls back to the normal
     /// engine when its manifest or hashes do not match.
@@ -1202,6 +1206,7 @@ pub fn boot(
         gpu,
         hardware,
         uma_vulkan,
+        guest_drivers,
         vulkan_cache_runtime,
         performance_engine,
         performance_power,
@@ -1468,6 +1473,16 @@ pub fn boot(
         .stdin(Stdio::null())
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log));
+    // The image's vendor partition with corrected graphics drivers, from the profile's folders.
+    let guest_drivers_note = guest_drivers::apply(
+        &mut command,
+        sdk_image,
+        guest_drivers,
+        &system_dir,
+        &profile.root,
+        &profile.avd_home.join(format!("{AVD}.avd")),
+        sdk.locale,
+    );
     let uma_vulkan_memory = uma_vulkan_applies(
         uma_vulkan,
         cfg!(windows) && runtime.is_none() && !compat_egl,
@@ -1668,6 +1683,9 @@ pub fn boot(
         notify(BootEvent::Message(applied.note));
     }
     if let Some(note) = vulkan_guard_note {
+        notify(BootEvent::Message(note));
+    }
+    if let Some(note) = guest_drivers_note {
         notify(BootEvent::Message(note));
     }
     let start = Instant::now();

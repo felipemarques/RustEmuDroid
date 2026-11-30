@@ -1,0 +1,5 @@
+Name: nativewindow
+Description: nativewindow (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/native/libs/nativewindow/include -I@GIT@/native/libs/nativebase/include -I@GIT@/native/libs/arect/include
+Libs: @LIB@/libnativewindow.so

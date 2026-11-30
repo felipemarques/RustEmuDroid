@@ -264,6 +264,7 @@ fn run(cli: Cli) -> Result<()> {
                 gpu,
                 hardware,
                 uma_vulkan: false,
+                guest_drivers: true,
                 vulkan_cache_runtime,
                 performance_engine: performance_engine.map(|path| android::PerformanceEngine {
                     path,

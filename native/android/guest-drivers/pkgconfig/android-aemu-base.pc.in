@@ -1,0 +1,5 @@
+Name: android-aemu-base
+Description: android-aemu-base (vendor image link input)
+Version: 1.0
+Cflags: -I@GFX@/guest/android-emu -I@GFX@/common/logging/include
+Libs: @AUX@/libgfxstream_androidemu_static.a @AUX@/libgfxstream_common_logging.a

@@ -1,0 +1,5 @@
+Name: android-minigbm-headers
+Description: android-minigbm-headers (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/minigbm
+Libs: 

@@ -1,0 +1,5 @@
+Name: android-nativebase-headers
+Description: android-nativebase-headers (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/native/libs/nativebase/include
+Libs: 

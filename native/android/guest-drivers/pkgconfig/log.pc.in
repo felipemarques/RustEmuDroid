@@ -1,0 +1,5 @@
+Name: log
+Description: log (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/logging/liblog/include_vndk
+Libs: @LIB@/liblog.so

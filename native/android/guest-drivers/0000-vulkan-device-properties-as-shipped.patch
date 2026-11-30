@@ -1,0 +1,81 @@
+diff --git a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+index 20b134b..8213e76 100644
+--- a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
++++ b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+@@ -2190,6 +2190,13 @@ void ResourceTracker::on_vkGetPhysicalDeviceProperties2(void* context,
+         return;
+     }
+ 
++    // The structures filtered out below are unlinked from the caller's own chain; keep every
++    // link so the whole chain can be put back afterwards.
++    std::vector<std::pair<VkBaseOutStructure*, VkBaseOutStructure*>> links;
++    for (auto* s = reinterpret_cast<VkBaseOutStructure*>(pProperties->pNext); s; s = s->pNext) {
++        links.emplace_back(s, s->pNext);
++    }
++
+     void* pNextOriginal = pProperties->pNext;
+     VkPhysicalDeviceProperties2 localProps = *pProperties;
+ 
+@@ -2290,6 +2297,62 @@ void ResourceTracker::on_vkGetPhysicalDeviceProperties2(void* context,
+                 __func__);
+         }
+     }
++
++    // Present the device the way the image's own driver does: a virtual GPU,
++    // named after the host driver, without the host's device identifiers.
++    for (auto& [s, next] : links) {
++        s->pNext = next;
++    }
++    VkPhysicalDeviceDriverProperties hostDriver = {
++        VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
++    VkPhysicalDeviceProperties2 hostQuery = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2,
++                                             &hostDriver};
++    enc->vkGetPhysicalDeviceProperties2(physicalDevice, &hostQuery, false /* no lock */);
++    char driverName[VK_MAX_DRIVER_NAME_SIZE];
++    snprintf(driverName, sizeof(driverName), "gfxstream (%s)", hostDriver.driverName);
++    pProperties->properties.deviceType = VK_PHYSICAL_DEVICE_TYPE_VIRTUAL_GPU;
++    auto setDriver = [&](VkDriverId* id, char* name, char* info, VkConformanceVersion* version) {
++        *id = VK_DRIVER_ID_MESA_LLVMPIPE;
++        snprintf(name, VK_MAX_DRIVER_NAME_SIZE, "%s", driverName);
++        snprintf(info, VK_MAX_DRIVER_INFO_SIZE, "Mesa " PACKAGE_VERSION MESA_GIT_SHA1);
++        *version = hostDriver.conformanceVersion;
++    };
++    auto clearIds = [](uint8_t* deviceUUID, uint8_t* driverUUID, uint8_t* deviceLUID,
++                       uint32_t* nodeMask, VkBool32* luidValid) {
++        memset(deviceUUID, 0, VK_UUID_SIZE);
++        memset(driverUUID, 0, VK_UUID_SIZE);
++        memset(deviceLUID, 0, VK_LUID_SIZE);
++        *nodeMask = 0;
++        *luidValid = VK_FALSE;
++    };
++    for (auto* s = reinterpret_cast<VkBaseOutStructure*>(pProperties->pNext); s; s = s->pNext) {
++        switch (s->sType) {
++            case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES: {
++                auto* p = reinterpret_cast<VkPhysicalDeviceDriverProperties*>(s);
++                setDriver(&p->driverID, p->driverName, p->driverInfo, &p->conformanceVersion);
++                break;
++            }
++            case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_PROPERTIES: {
++                auto* p = reinterpret_cast<VkPhysicalDeviceVulkan12Properties*>(s);
++                setDriver(&p->driverID, p->driverName, p->driverInfo, &p->conformanceVersion);
++                break;
++            }
++            case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ID_PROPERTIES: {
++                auto* p = reinterpret_cast<VkPhysicalDeviceIDProperties*>(s);
++                clearIds(p->deviceUUID, p->driverUUID, p->deviceLUID, &p->deviceNodeMask,
++                         &p->deviceLUIDValid);
++                break;
++            }
++            case VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_PROPERTIES: {
++                auto* p = reinterpret_cast<VkPhysicalDeviceVulkan11Properties*>(s);
++                clearIds(p->deviceUUID, p->driverUUID, p->deviceLUID, &p->deviceNodeMask,
++                         &p->deviceLUIDValid);
++                break;
++            }
++            default:
++                break;
++        }
++    }
+ }
+ 
+ void ResourceTracker::on_vkGetPhysicalDeviceMemoryProperties(

@@ -1,0 +1,5 @@
+Name: android-aemu-rc-encoder
+Description: android-aemu-rc-encoder (vendor image link input)
+Version: 1.0
+Cflags: -I@GFX@/guest/renderControl_enc
+Libs: @AUX@/libgfxstream_rcEnc_static.a

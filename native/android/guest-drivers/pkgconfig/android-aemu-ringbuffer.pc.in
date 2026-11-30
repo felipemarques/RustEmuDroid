@@ -1,0 +1,5 @@
+Name: android-aemu-ringbuffer
+Description: android-aemu-ringbuffer (vendor image link input)
+Version: 1.0
+Cflags: -I@GFX@/guest/android-emu
+Libs: @AUX@/libringbuffer.a

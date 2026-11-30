@@ -811,6 +811,43 @@ On Windows v0.8.0, the Android 17 Google Play profile installed Racing League Mo
 
 The guest display was 1600 × 900 and AI opponents were enabled. We excluded these races from the FPS comparison because the game only drew the HUD. After testing, we restored the previous per-app driver settings. APK SHA-256 `0585742c414056e833116155ad85a599bead7e9fdefbc32166f8a80af9f21733`.
 
+## Corrected Android graphics drivers
+
+On 2026-11-30 we tested the corrected Android graphics drivers that v0.31.0 adds. The engine was the SDK's engine 37.3.10, unchanged. The test profile used:
+
+- the Android 17 x86-64 image with the app store (build CE2A.260420.051.A2);
+- the test PC's discrete graphics card;
+- a 1600 × 900 display at 60 Hz;
+- four vCPUs and 8 GiB of RAM.
+
+**Image's own drivers** means the drivers were switched off with `RUSTEMUDROID_GUEST_DRIVERS=0` or the client was v0.30.0. Each run with the corrected drivers checked two things in the guest: `/vendor` was mounted from the corrected disk (`/dev/block/vde1`), and both libraries had the expected MD5. [How the client applies them](../README.md#performance-and-troubleshooting) · [Build](../native/android/guest-drivers/README.md)
+
+| Game | Image's own drivers | Corrected drivers |
+|---|---|---|
+| A Vulkan war game (ARM64, through translation) | The game downloads 808 MB of content and starts loading. About 30 seconds later the engine ends (`0xc0000409`): it cannot resolve a `VkImageView` while decoding a descriptor update from a template. | The engine stays up. The game reaches its sign-in screen. After a guest sign-in, accepting the terms and declining advertising consent, it reaches its 3D garage and shows its first-choice dialog. In six boots of 5 to 9 minutes each, the engine never ended. No match was played. |
+| An OpenGL ES 2 racing game | The HUD is drawn over a black race. One race logged 4,970 `GL error 0x506` lines. | The race is drawn at **27.0 FPS** (Android presentations; 1% low 14.2), with no `0x506` errors. |
+| Eight other games and demos: Vulkan and OpenGL ES, native and translated, on menus or first scenes, 75 s each | All eight open with no crash in the log. Presentations per second: 60.0, 56.9, 59.4, 30.0, 59.9 (30.0 in a later boot), 57.1, 59.9 and 60.0. | All eight open with no crash in the log. Presentations per second: 60.0, 59.7, 60.0, 30.0, 30.0, 57.1, 60.0 and 60.0. In the same profile state, the fifth game's menu also ran at 30.0 with the image's own drivers, in two launches. |
+
+### Frame rate
+
+We used the kart replay of the performance tests (`benchmarks/stk-1.5/compare.py`: `high-vulkan` preset, vsync off, 90 FPS limit). It ran in four boots in one session, in A/B/B/A order: A with the image's own drivers, B with the corrected drivers. Boot time to `sys.boot_completed` was 22.8–23.0 s in both arms.
+
+| Boot | Drivers | Game FPS, replay 1 | Game FPS, replay 2 |
+|---|---|---:|---:|
+| 1 | Image's own | 134.60 | 131.51 |
+| 2 | Corrected | 133.48 | 134.94 |
+| 3 | Corrected | 132.64 | 131.26 |
+| 4 | Image's own | 137.10 | 136.76 |
+
+The image's drivers averaged 135.0 FPS and the corrected drivers 133.1 FPS. The 1.4% gap is smaller than the spread within either arm, which runs from 131.3 to 137.1 FPS. These runs used the unchanged engine at 60 Hz, not the performance engine of the benchmark tables above. FPS is the game's own profiler figure.
+
+### Cost and limits
+
+- Per profile, the corrected vendor disk takes 74.4 MB and the uncompressed ramdisk 3.4 MB.
+- On the first boot the client writes both files in 0.15 s (release build, NVMe disk). Later boots reuse them while the image and the libraries are unchanged.
+- The system partition and its verification data are unchanged. These properties read the same as with the image's own vendor partition: `ro.boot.vbmeta.digest`, `ro.boot.veritymode=enforcing`, the build fingerprints and the `release-keys` tags. We did not test the app store's device integrity verdict.
+- The libraries come from the closest public driver sources. The image's own Vulkan driver also has an optional socket transport used for testing. The corrected build leaves it out.
+
 ## Repeat the measurements
 
 1. Start one idle test profile and confirm the Android image, guest resolution and active renderer in the session diagnostics. Run `adb devices -l` and use the test guest’s serial for every command. Keep recording and screenshot capture idle during the sample.

@@ -1,0 +1,62 @@
+diff --git a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+index b647d58..38851de 100644
+--- a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
++++ b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+@@ -311,6 +311,23 @@ VkDescriptorImageInfo ResourceTracker::filterNonexistentSampler(
+     return res;
+ }
+ 
++// An image view the application has already destroyed (or never created) is not
++// passed on: the encoder would read the host handle out of the freed object.
++VkDescriptorImageInfo ResourceTracker::filterNonexistentImageView(
++    const VkDescriptorImageInfo& inputInfo) {
++    VkDescriptorImageInfo res = inputInfo;
++    if (res.imageView && info_VkImageView.find(res.imageView) == info_VkImageView.end()) {
++        static uint32_t reported = 0;
++        if (reported < 16) {
++            ++reported;
++            mesa_logw("%s: dropping unknown VkImageView %p from a descriptor update\n",
++                      __func__, (void*)res.imageView);
++        }
++        res.imageView = VK_NULL_HANDLE;
++    }
++    return res;
++}
++
+ void ResourceTracker::emitDeviceMemoryReport(VkDevice_Info info,
+                                              VkDeviceMemoryReportEventTypeEXT type,
+                                              uint64_t memoryObjectId, VkDeviceSize size,
+@@ -5446,6 +5464,8 @@ void ResourceTracker::on_vkUpdateDescriptorSets(void* context, VkDevice device,
+                 }
+                 transformedImageInfos[imageInfoIndex] =
+                     filterNonexistentSampler(transformedImageInfos[imageInfoIndex]);
++                transformedImageInfos[imageInfoIndex] =
++                    filterNonexistentImageView(transformedImageInfos[imageInfoIndex]);
+                 ++imageInfoIndex;
+             }
+         }
+@@ -6913,9 +6933,9 @@ void ResourceTracker::on_vkUpdateDescriptorSetWithTemplate(
+                                sizeof(VkSampler));
+                     }
+                 }
+-                if (dst->sampler) {
+-                    std::lock_guard<std::recursive_mutex> samplerLock(mLock);
+-                    *dst = filterNonexistentSampler(*dst);
++                if (dst->sampler || dst->imageView) {
++                    std::lock_guard<std::recursive_mutex> handleLock(mLock);
++                    *dst = filterNonexistentImageView(filterNonexistentSampler(*dst));
+                 }
+                 currImageInfoOffset += sizeof(VkDescriptorImageInfo);
+             }
+diff --git a/src/gfxstream/guest/vulkan_enc/ResourceTracker.h b/src/gfxstream/guest/vulkan_enc/ResourceTracker.h
+index f739749..0aa8440 100644
+--- a/src/gfxstream/guest/vulkan_enc/ResourceTracker.h
++++ b/src/gfxstream/guest/vulkan_enc/ResourceTracker.h
+@@ -880,6 +880,7 @@ class ResourceTracker {
+     };
+ 
+     VkDescriptorImageInfo filterNonexistentSampler(const VkDescriptorImageInfo& inputInfo);
++    VkDescriptorImageInfo filterNonexistentImageView(const VkDescriptorImageInfo& inputInfo);
+ 
+     void emitDeviceMemoryReport(VkDevice_Info info, VkDeviceMemoryReportEventTypeEXT type,
+                                 uint64_t memoryObjectId, VkDeviceSize size, VkObjectType objectType,

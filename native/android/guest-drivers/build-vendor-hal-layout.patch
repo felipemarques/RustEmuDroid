@@ -1,0 +1,59 @@
+Build-system adaptation for the vendor image (no functional change).
+
+The image's driver is linked by the platform's hermetic build as a hardware
+module (no "lib" prefix, SONAME = file name) and without the ICD version
+script, so every default-visibility symbol stays in the dynamic symbol table.
+This adds an option to reproduce that layout with the tree's own build.
+
+diff --git a/meson.options b/meson.options
+index 024b834..deff9d8 100644
+--- a/meson.options
++++ b/meson.options
+@@ -879,3 +879,12 @@ option(
+   value : false,
+   description : 'use experimental virtio backend for intel driver',
+ )
++
++option(
++  'gfxstream-vk-hal-name',
++  type : 'string',
++  value : '',
++  description : 'Android only: build the gfxstream Vulkan driver as a hardware ' +
++                'module with this file name (no lib prefix, SONAME = file name) ' +
++                'and without the ICD version script, like the hermetic build',
++)
+diff --git a/src/gfxstream/guest/vulkan/meson.build b/src/gfxstream/guest/vulkan/meson.build
+index f376e81..980dcc7 100644
+--- a/src/gfxstream/guest/vulkan/meson.build
++++ b/src/gfxstream/guest/vulkan/meson.build
+@@ -33,9 +33,20 @@ if with_platform_android or with_gfxstream_emulated_android
+     files_vulkan_gfxstream += files_lib_vulkan_enc_android
+ endif
+ 
++# Hardware-module layout of the vendor image (see the option's description).
++gfxstream_vk_lib_name = 'vulkan_gfxstream'
++gfxstream_vk_name_prefix = []
++gfxstream_vk_link_args = [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections]
++if with_platform_android and get_option('gfxstream-vk-hal-name') != ''
++    gfxstream_vk_lib_name = get_option('gfxstream-vk-hal-name')
++    gfxstream_vk_name_prefix = ''
++    gfxstream_vk_link_args = [ld_args_bsymbolic, ld_args_gc_sections]
++endif
++
+ lib_vulkan_gfxstream = shared_library(
+-    'vulkan_gfxstream',
++    gfxstream_vk_lib_name,
+     files_vulkan_gfxstream,
++    name_prefix: gfxstream_vk_name_prefix,
+     cpp_args: gfxstream_guest_args + gfxstream_vk_wsi_args,
+     include_directories: [
+         inc_vulkan_headers,
+@@ -54,7 +65,7 @@ lib_vulkan_gfxstream = shared_library(
+         libconnection_manager,
+         libaemu,
+     ],
+-    link_args: [vulkan_icd_link_args, ld_args_bsymbolic, ld_args_gc_sections],
++    link_args: gfxstream_vk_link_args,
+     link_depends: vulkan_icd_link_depends,
+     dependencies: gfxstream_deps,
+     install: true,

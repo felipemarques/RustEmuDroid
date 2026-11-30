@@ -1,0 +1,1266 @@
+//! Corrected graphics drivers inside Android, in a copy of the image's vendor
+//! partition that belongs to the profile.
+//!
+//! Two faults of the Android image's own graphics drivers stop games:
+//!
+//! - **Vulkan descriptor updates.** A game may update a descriptor set with
+//!   sampler-only entries and leave the image view of each entry undefined,
+//!   as the Vulkan specification allows. Android's Vulkan driver passes that
+//!   undefined value on to the engine as an object, and the engine ends when
+//!   it cannot find it. The corrected driver clears every field the
+//!   descriptor type does not use before it encodes the update.
+//! - **Half-float colour targets in OpenGL ES 2.** With the half-float colour
+//!   buffer extension, which Android advertises, an RGB or RGBA texture of
+//!   type `HALF_FLOAT_OES` can be drawn into. Android's encoder library
+//!   reports such a framebuffer as incomplete and drops every draw into it, so
+//!   the game shows a black scene. The corrected library accepts it.
+//!
+//! The corrected libraries are built from the same driver sources with
+//! `native/android/guest-drivers/build-guest-drivers.sh` and kept in that folder with their
+//! licences. Android mounts its vendor partition from the image's dynamic
+//! partition; the engine also attaches the image's `vendor.img` as a disk of
+//! its own. For a profile with a supported image the client writes:
+//!
+//! - `vendor-qemu.img` in the profile's virtual device folder: a copy of that
+//!   disk where the two libraries (and the vendor copy of the mount table) get
+//!   new contents. The new bytes are appended at the end of the read-only file
+//!   system and only the files' inodes point to them; owner, mode and
+//!   security labels stay as they are. The engine attaches a vendor image of
+//!   that name in the device folder, read-only, instead of the image's own.
+//! - `ramdisk.img` in the profile's `guest-drivers` folder: the image's
+//!   first-stage ramdisk, uncompressed, whose mount table mounts `/vendor`
+//!   from that disk first and keeps the original entries as the fallback. The
+//!   engine gets it through `-ramdisk`; without it Android mounts the image's
+//!   own vendor partition and the disk goes unused.
+//!
+//! The system partition,
+//! its verification data and the build properties are not touched. Images
+//! other than the ones listed in [`SUPPORTED`] are left alone, and so are
+//! other runtimes. **Settings → Graphics → Corrected Android graphics
+//! drivers** (per profile, on by default) and `RUSTEMUDROID_GUEST_DRIVERS=0`
+//! in the client's environment start Android with the image's own drivers.
+
+use std::{
+    env,
+    ffi::OsStr,
+    fs,
+    io::{self, Write},
+    path::{Path, PathBuf},
+    process::Command,
+    time::UNIX_EPOCH,
+};
+
+use sha2::{Digest, Sha256};
+
+use super::Locale;
+
+/// `0` in the client's environment: Android starts with the image's own drivers.
+pub(crate) const SWITCH_VARIABLE: &str = "RUSTEMUDROID_GUEST_DRIVERS";
+
+/// The corrected libraries and where they go in the vendor partition.
+const PAYLOAD: &[(&str, &[u8])] = &[
+    (
+        "/lib64/hw/vulkan.ranchu.so",
+        include_bytes!("../../native/android/guest-drivers/x86_64/vulkan.ranchu.so"),
+    ),
+    (
+        "/lib64/libOpenglCodecCommon.so",
+        include_bytes!("../../native/android/guest-drivers/x86_64/libOpenglCodecCommon.so"),
+    ),
+];
+/// Licences of the corrected libraries, written next to the images.
+const NOTICE: &str = include_str!("../../native/android/guest-drivers/NOTICE");
+
+/// Android images the corrected libraries were built for: SHA-256 of the
+/// image's `ramdisk.img` and `vendor.img`, and a name for the boot details.
+const SUPPORTED: &[(&str, &str, &str)] = &[(
+    "0f2e694d5a46e4dd8cd92a62bbfb7f1c4de454348fac21104a6c7e140ed989a7",
+    "c48efbd2497b0915563f651da0dbe71df8932eea4810f84a207d2678c0c173a8",
+    "Android 17 x86_64, build CE2A.260420.051.A2",
+)];
+
+/// The first-stage mount table in the ramdisk and its copy in the vendor partition.
+const RAMDISK_FSTAB: &str = "first_stage_ramdisk/fstab.ranchu";
+const VENDOR_FSTAB: &str = "/etc/fstab.ranchu";
+/// The engine attaches the image's `vendor.img` at this PCI slot; its only
+/// partition is named `vendor`.
+const VENDOR_DEVICE: &str = "/dev/block/pci/pci0000:00/0000:00:07.0/by-name/vendor";
+
+const FOLDER: &str = "guest-drivers";
+const STATE_FILE: &str = "state.json";
+/// Read by the engine from the virtual device folder in place of the image's `vendor.img`.
+const VENDOR_FILE: &str = "vendor-qemu.img";
+
+/// Where the profile keeps the corrected files.
+struct Places<'a> {
+    /// The profile's `guest-drivers` folder: ramdisk, state and licences.
+    folder: &'a Path,
+    /// The profile's virtual device folder.
+    device: &'a Path,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Plan {
+    Apply,
+    /// Turned off in the profile's settings.
+    SettingOff,
+    /// Turned off by [`SWITCH_VARIABLE`].
+    SwitchedOff,
+    Skip,
+}
+
+fn plan(stock_runtime: bool, enabled: bool, switch: Option<&OsStr>) -> Plan {
+    if !stock_runtime {
+        Plan::Skip
+    } else if switch.is_some_and(|value| value.to_str().map(str::trim) == Some("0")) {
+        Plan::SwitchedOff
+    } else if !enabled {
+        Plan::SettingOff
+    } else {
+        Plan::Apply
+    }
+}
+
+/// Prepares the engine command. `stock_runtime`: the engine is the SDK's
+/// engine or a build of it with the image from `system_dir`. `enabled`: the
+/// profile's setting. `profile_root`: where the profile keeps its own files;
+/// `device`: its virtual device folder. Returns the line for the boot details,
+/// if any.
+pub(crate) fn apply(
+    command: &mut Command,
+    stock_runtime: bool,
+    enabled: bool,
+    system_dir: &Path,
+    profile_root: &Path,
+    device: &Path,
+    locale: Locale,
+) -> Option<String> {
+    let plan = plan(
+        stock_runtime,
+        enabled,
+        env::var_os(SWITCH_VARIABLE).as_deref(),
+    );
+    let folder = profile_root.join(FOLDER);
+    apply_with(
+        command,
+        plan,
+        system_dir,
+        &Places {
+            folder: &folder,
+            device,
+        },
+        PAYLOAD,
+        SUPPORTED,
+        locale,
+    )
+}
+
+fn apply_with(
+    command: &mut Command,
+    plan: Plan,
+    system_dir: &Path,
+    places: &Places,
+    payload: &[(&str, &[u8])],
+    supported: &'static [(&'static str, &'static str, &'static str)],
+    locale: Locale,
+) -> Option<String> {
+    let title = locale.pick(
+        "Drivers gráficos do Android",
+        "Android graphics drivers",
+        "Controladores gráficos de Android",
+    );
+    if !matches!(plan, Plan::Apply | Plan::Skip) {
+        withdraw(places);
+    }
+    match plan {
+        Plan::Skip => None,
+        Plan::SettingOff => Some(format!(
+            "{title}: {}",
+            locale.pick(
+                "os da imagem (desligado nas Configurações)",
+                "the image's own (switched off in Settings)",
+                "los de la imagen (desactivado en la Configuración)",
+            )
+        )),
+        Plan::SwitchedOff => Some(format!(
+            "{title}: {}",
+            locale.pick(
+                "os da imagem (desligado por RUSTEMUDROID_GUEST_DRIVERS=0)",
+                "the image's own (switched off by RUSTEMUDROID_GUEST_DRIVERS=0)",
+                "los de la imagen (desactivado por RUSTEMUDROID_GUEST_DRIVERS=0)",
+            )
+        )),
+        Plan::Apply => match prepare(system_dir, places, payload, supported) {
+            Ok(Prepared::Ready {
+                ramdisk,
+                vendor,
+                image,
+            }) => {
+                command.arg("-ramdisk").arg(&ramdisk);
+                Some(format!(
+                    "{title}: {} ({image}): {}",
+                    locale.pick(
+                        "versão corrigida do Vulkan e do OpenGL ES",
+                        "corrected Vulkan and OpenGL ES versions",
+                        "versión corregida de Vulkan y OpenGL ES",
+                    ),
+                    vendor.display()
+                ))
+            }
+            Ok(Prepared::Unsupported) => {
+                withdraw(places);
+                Some(format!(
+                    "{title}: {}",
+                    locale.pick(
+                        "os da imagem (não há correção para esta imagem do Android)",
+                        "the image's own (no correction for this Android image)",
+                        "los de la imagen (no hay corrección para esta imagen de Android)",
+                    )
+                ))
+            }
+            Err(error) => {
+                withdraw(places);
+                Some(format!(
+                    "{title}: {}: {error}",
+                    locale.pick(
+                        "os da imagem, a cópia corrigida não pôde ser preparada",
+                        "the image's own, the corrected copy could not be prepared",
+                        "los de la imagen, no se pudo preparar la copia corregida",
+                    )
+                ))
+            }
+        },
+    }
+}
+
+/// Removes the corrected vendor disk this client wrote, so the device folder
+/// holds only what the engine would have without it. A `vendor-qemu.img` the
+/// client did not write (no state file) stays.
+fn withdraw(places: &Places) {
+    let state = places.folder.join(STATE_FILE);
+    if state.is_file() {
+        let _ = fs::remove_file(places.device.join(VENDOR_FILE));
+        let _ = fs::remove_file(state);
+    }
+}
+
+enum Prepared {
+    Ready {
+        ramdisk: PathBuf,
+        vendor: PathBuf,
+        image: &'static str,
+    },
+    Unsupported,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct Stamp {
+    len: u64,
+    modified: u128,
+}
+
+fn stamp(path: &Path) -> io::Result<Stamp> {
+    let metadata = fs::metadata(path)?;
+    let modified = metadata
+        .modified()?
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_nanos());
+    Ok(Stamp {
+        len: metadata.len(),
+        modified,
+    })
+}
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+fn payload_hash(payload: &[(&str, &[u8])]) -> String {
+    let mut hash = Sha256::new();
+    for (path, bytes) in payload {
+        hash.update(path.as_bytes());
+        hash.update((bytes.len() as u64).to_le_bytes());
+        hash.update(bytes);
+    }
+    format!("{:x}", hash.finalize())
+}
+
+/// What the folder holds, so a boot with unchanged inputs reuses the files
+/// without reading the image again.
+fn state_text(
+    ramdisk: &Stamp,
+    vendor: &Stamp,
+    payload: &str,
+    out_ramdisk: &Stamp,
+    out_vendor: &Stamp,
+) -> String {
+    serde_json::json!({
+        "format": 1,
+        "payload": payload,
+        "image_ramdisk": [ramdisk.len, ramdisk.modified.to_string()],
+        "image_vendor": [vendor.len, vendor.modified.to_string()],
+        "ramdisk": [out_ramdisk.len, out_ramdisk.modified.to_string()],
+        "vendor": [out_vendor.len, out_vendor.modified.to_string()],
+    })
+    .to_string()
+}
+
+fn prepare(
+    system_dir: &Path,
+    places: &Places,
+    payload: &[(&str, &[u8])],
+    supported: &'static [(&'static str, &'static str, &'static str)],
+) -> Result<Prepared, String> {
+    let folder = places.folder;
+    let image_ramdisk = system_dir.join("ramdisk.img");
+    let image_vendor = system_dir.join("vendor.img");
+    let out_ramdisk = folder.join("ramdisk.img");
+    let out_vendor = places.device.join(VENDOR_FILE);
+    let (Ok(ramdisk_stamp), Ok(vendor_stamp)) = (stamp(&image_ramdisk), stamp(&image_vendor))
+    else {
+        return Ok(Prepared::Unsupported);
+    };
+    let payload_id = payload_hash(payload);
+    // The state names the image only after its hashes were found in `supported`.
+    let label = |ramdisk: &str, vendor: &str| {
+        supported
+            .iter()
+            .find(|(r, v, _)| *r == ramdisk && *v == vendor)
+            .map(|(_, _, label)| *label)
+    };
+    if let (Ok(state), Ok(out_r), Ok(out_v)) = (
+        fs::read_to_string(folder.join(STATE_FILE)),
+        stamp(&out_ramdisk),
+        stamp(&out_vendor),
+    ) && let Some(image) = state
+        .lines()
+        .next()
+        .and_then(|first| first.strip_prefix("image="))
+        .and_then(|hashes| hashes.split_once(' '))
+        .and_then(|(r, v)| label(r, v))
+        && state.lines().nth(1)
+            == Some(state_text(&ramdisk_stamp, &vendor_stamp, &payload_id, &out_r, &out_v).as_str())
+    {
+        return Ok(Prepared::Ready {
+            ramdisk: out_ramdisk,
+            vendor: out_vendor,
+            image,
+        });
+    }
+    let ramdisk_bytes =
+        fs::read(&image_ramdisk).map_err(|e| format!("{e}: {}", image_ramdisk.display()))?;
+    let vendor_bytes =
+        fs::read(&image_vendor).map_err(|e| format!("{e}: {}", image_vendor.display()))?;
+    let (ramdisk_hash, vendor_hash) = (sha256_hex(&ramdisk_bytes), sha256_hex(&vendor_bytes));
+    let Some(image) = label(&ramdisk_hash, &vendor_hash) else {
+        return Ok(Prepared::Unsupported);
+    };
+    if out_vendor.exists() && !folder.join(STATE_FILE).is_file() {
+        return Err(format!(
+            "the profile already has a vendor image of its own: {}",
+            out_vendor.display()
+        ));
+    }
+    let (new_ramdisk, fstab) = fixed_ramdisk(&ramdisk_bytes)?;
+    let new_vendor = fixed_vendor(&vendor_bytes, &fstab, payload)?;
+    fs::create_dir_all(folder).map_err(|e| format!("{e}: {}", folder.display()))?;
+    let io_error = |e: io::Error| format!("{e}: {}", folder.display());
+    // The state goes first: from here on the vendor disk counts as ours.
+    write_atomically(&folder.join(STATE_FILE), b"writing\n").map_err(io_error)?;
+    write_atomically(&out_ramdisk, &new_ramdisk).map_err(io_error)?;
+    write_atomically(&out_vendor, &new_vendor)
+        .map_err(|e| format!("{e}: {}", out_vendor.display()))?;
+    write_atomically(&folder.join("NOTICE.txt"), NOTICE.as_bytes()).map_err(io_error)?;
+    let state = format!(
+        "image={ramdisk_hash} {vendor_hash}\n{}\n",
+        state_text(
+            &ramdisk_stamp,
+            &vendor_stamp,
+            &payload_id,
+            &stamp(&out_ramdisk).map_err(io_error)?,
+            &stamp(&out_vendor).map_err(io_error)?,
+        )
+    );
+    write_atomically(&folder.join(STATE_FILE), state.as_bytes()).map_err(io_error)?;
+    Ok(Prepared::Ready {
+        ramdisk: out_ramdisk,
+        vendor: out_vendor,
+        image,
+    })
+}
+
+fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
+    let folder = path.parent().unwrap_or(Path::new("."));
+    let mut temp = tempfile::Builder::new()
+        .prefix(".guest-drivers-")
+        .suffix(".tmp")
+        .tempfile_in(folder)?;
+    temp.write_all(bytes)?;
+    temp.as_file().sync_all()?;
+    temp.persist(path).map_err(|error| error.error)?;
+    Ok(())
+}
+
+// ------------------------------------------------------------------ ramdisk
+
+/// The ramdisk with `/vendor` mounted from the vendor disk first, written as
+/// an uncompressed archive the kernel unpacks as it is, and the new mount table.
+fn fixed_ramdisk(image: &[u8]) -> Result<(Vec<u8>, String), String> {
+    let raw = lz4_legacy(image)?;
+    let mut entries = cpio_entries(&raw)?;
+    let mut fstab = None;
+    for entry in &mut entries {
+        if entry.name == RAMDISK_FSTAB {
+            let text = std::str::from_utf8(&entry.data).map_err(|e| e.to_string())?;
+            let fixed = fixed_fstab(text)?;
+            entry.data = fixed.clone().into_bytes();
+            fstab = Some(fixed);
+        }
+    }
+    let fstab = fstab.ok_or("the ramdisk has no first-stage mount table")?;
+    Ok((cpio_write(&entries), fstab))
+}
+
+fn fixed_fstab(text: &str) -> Result<String, String> {
+    let mut out = String::with_capacity(text.len() + 128);
+    let mut done = false;
+    for line in text.lines() {
+        let fields: Vec<_> = line.split_whitespace().collect();
+        if !done
+            && fields.len() >= 5
+            && fields[0] == "vendor"
+            && fields[1] == "/vendor"
+            && fields[4].split(',').any(|flag| flag == "logical")
+        {
+            out.push_str(VENDOR_DEVICE);
+            out.push_str(" /vendor erofs ro wait,first_stage_mount\n");
+            done = true;
+        }
+        out.push_str(line);
+        out.push('\n');
+    }
+    if done {
+        Ok(out)
+    } else {
+        Err("the mount table has no logical vendor entry".into())
+    }
+}
+
+/// The kernel's legacy LZ4 frame: a magic number, then blocks with a 32-bit
+/// length each; several frames may follow one another.
+fn lz4_legacy(data: &[u8]) -> Result<Vec<u8>, String> {
+    const MAGIC: u32 = 0x184C_2102;
+    let word = |at: usize| -> Option<u32> {
+        data.get(at..at + 4)
+            .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    };
+    if word(0) != Some(MAGIC) {
+        return Err("the ramdisk is not in the expected compressed format".into());
+    }
+    let mut at = 4;
+    let mut out = Vec::with_capacity(data.len() * 3);
+    while let Some(length) = word(at) {
+        at += 4;
+        if length == MAGIC {
+            continue;
+        }
+        let length = length as usize;
+        if length == 0 || at + length > data.len() {
+            break;
+        }
+        lz4_block(&data[at..at + length], &mut out)?;
+        at += length;
+    }
+    Ok(out)
+}
+
+fn lz4_block(src: &[u8], out: &mut Vec<u8>) -> Result<(), String> {
+    let bad = || "damaged compressed block in the ramdisk".to_owned();
+    let mut i = 0;
+    let read_len = |i: &mut usize, mut value: usize| -> Result<usize, String> {
+        loop {
+            let byte = *src.get(*i).ok_or_else(bad)?;
+            *i += 1;
+            value += byte as usize;
+            if byte != 255 {
+                return Ok(value);
+            }
+        }
+    };
+    while i < src.len() {
+        let token = src[i];
+        i += 1;
+        let mut literals = (token >> 4) as usize;
+        if literals == 15 {
+            literals = read_len(&mut i, literals)?;
+        }
+        out.extend_from_slice(src.get(i..i + literals).ok_or_else(bad)?);
+        i += literals;
+        if i >= src.len() {
+            break;
+        }
+        let offset = u16::from_le_bytes([src[i], *src.get(i + 1).ok_or_else(bad)?]) as usize;
+        i += 2;
+        let mut length = (token & 15) as usize;
+        if length == 15 {
+            length = read_len(&mut i, length)?;
+        }
+        length += 4;
+        if offset == 0 || offset > out.len() {
+            return Err(bad());
+        }
+        let start = out.len() - offset;
+        for k in 0..length {
+            let byte = out[start + k];
+            out.push(byte);
+        }
+    }
+    Ok(())
+}
+
+struct CpioEntry {
+    /// The 13 header fields of the "newc" format, in order.
+    fields: [u32; 13],
+    name: String,
+    data: Vec<u8>,
+}
+
+fn cpio_entries(raw: &[u8]) -> Result<Vec<CpioEntry>, String> {
+    let bad = || "damaged archive in the ramdisk".to_owned();
+    let mut entries = Vec::new();
+    let mut at = 0;
+    while at + 110 <= raw.len() {
+        if &raw[at..at + 6] != b"070701" {
+            // Padding between concatenated archives.
+            at += 4;
+            continue;
+        }
+        let mut fields = [0u32; 13];
+        for (k, field) in fields.iter_mut().enumerate() {
+            let hex =
+                std::str::from_utf8(&raw[at + 6 + 8 * k..at + 14 + 8 * k]).map_err(|_| bad())?;
+            *field = u32::from_str_radix(hex, 16).map_err(|_| bad())?;
+        }
+        let (size, name_size) = (fields[6] as usize, fields[11] as usize);
+        let name_bytes = raw.get(at + 110..at + 110 + name_size).ok_or_else(bad)?;
+        let name = String::from_utf8_lossy(name_bytes.strip_suffix(b"\0").unwrap_or(name_bytes))
+            .into_owned();
+        at = (at + 110 + name_size + 3) & !3;
+        let data = raw.get(at..at + size).ok_or_else(bad)?.to_vec();
+        at = (at + size + 3) & !3;
+        entries.push(CpioEntry { fields, name, data });
+    }
+    if entries.is_empty() {
+        return Err(bad());
+    }
+    Ok(entries)
+}
+
+fn cpio_write(entries: &[CpioEntry]) -> Vec<u8> {
+    let mut out = Vec::new();
+    for entry in entries {
+        let mut fields = entry.fields;
+        fields[6] = entry.data.len() as u32;
+        fields[11] = entry.name.len() as u32 + 1;
+        out.extend_from_slice(b"070701");
+        for field in fields {
+            out.extend_from_slice(format!("{field:08X}").as_bytes());
+        }
+        out.extend_from_slice(entry.name.as_bytes());
+        out.push(0);
+        out.resize(out.len().next_multiple_of(4), 0);
+        out.extend_from_slice(&entry.data);
+        out.resize(out.len().next_multiple_of(4), 0);
+    }
+    out.resize(out.len().next_multiple_of(512), 0);
+    out
+}
+
+// ------------------------------------------------------------------ vendor disk
+
+fn fixed_vendor(disk: &[u8], fstab: &str, payload: &[(&str, &[u8])]) -> Result<Vec<u8>, String> {
+    let partition = gpt_partition(disk)?;
+    let mut fs = Erofs::open(disk[partition.clone()].to_vec())?;
+    fs.replace(VENDOR_FSTAB, fstab.as_bytes())?;
+    for (path, bytes) in payload {
+        fs.replace(path, bytes)?;
+    }
+    fs.seal();
+    gpt_rebuild(disk, &fs.image)
+}
+
+const SECTOR: usize = 512;
+
+fn le_u32(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap())
+}
+
+fn le_u64(bytes: &[u8], at: usize) -> u64 {
+    u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap())
+}
+
+/// The byte range of the disk's first partition (the vendor disk has one).
+fn gpt_partition(disk: &[u8]) -> Result<std::ops::Range<usize>, String> {
+    let bad = || "the vendor disk has no partition table of the expected kind".to_owned();
+    let header = disk.get(SECTOR..2 * SECTOR).ok_or_else(bad)?;
+    if &header[..8] != b"EFI PART" {
+        return Err(bad());
+    }
+    let entries = le_u64(header, 72) as usize * SECTOR;
+    let entry = disk.get(entries..entries + 128).ok_or_else(bad)?;
+    let (first, last) = (le_u64(entry, 32) as usize, le_u64(entry, 40) as usize);
+    let range = first * SECTOR..(last + 1) * SECTOR;
+    if first == 0 || last < first || range.end > disk.len() {
+        return Err(bad());
+    }
+    Ok(range)
+}
+
+/// The disk again with its single partition holding `fs`, grown to fit it
+/// (whole MiB), and both partition tables updated.
+fn gpt_rebuild(disk: &[u8], fs: &[u8]) -> Result<Vec<u8>, String> {
+    let header = &disk[SECTOR..SECTOR + 92];
+    let (count, size) = (le_u32(header, 80) as usize, le_u32(header, 84) as usize);
+    let partition = gpt_partition(disk)?;
+    let (first, last) = (partition.start / SECTOR, partition.end / SECTOR - 1);
+    let tail = disk.len() / SECTOR - (last + 1);
+    let mib = (1 << 20) / SECTOR;
+    let sectors = (last - first + 1).max(fs.len().div_ceil(SECTOR).div_ceil(mib) * mib);
+    let new_last = first + sectors - 1;
+    let total = new_last + 1 + tail;
+    let table_bytes = count * size;
+    let table_sectors = table_bytes.div_ceil(SECTOR);
+    if 2 + table_sectors > first || tail < table_sectors + 1 {
+        return Err("unexpected layout of the vendor disk".into());
+    }
+    let mut out = Vec::with_capacity(total * SECTOR);
+    out.extend_from_slice(&disk[..first * SECTOR]);
+    out.extend_from_slice(fs);
+    out.resize(total * SECTOR, 0);
+    let mut table = disk[2 * SECTOR..2 * SECTOR + table_bytes].to_vec();
+    table[40..48].copy_from_slice(&(new_last as u64).to_le_bytes());
+    let table_crc = crc32(&table);
+    let make_header = |mine: usize, other: usize, table_at: usize| {
+        let mut h = disk[SECTOR..SECTOR + 92].to_vec();
+        h[16..20].fill(0);
+        h[24..32].copy_from_slice(&(mine as u64).to_le_bytes());
+        h[32..40].copy_from_slice(&(other as u64).to_le_bytes());
+        h[48..56].copy_from_slice(&((total - 2 - table_sectors) as u64).to_le_bytes());
+        h[72..80].copy_from_slice(&(table_at as u64).to_le_bytes());
+        h[88..92].copy_from_slice(&table_crc.to_le_bytes());
+        let crc = crc32(&h);
+        h[16..20].copy_from_slice(&crc.to_le_bytes());
+        h
+    };
+    let backup_table = total - 1 - table_sectors;
+    let primary = make_header(1, total - 1, 2);
+    let backup = make_header(total - 1, 1, backup_table);
+    out[SECTOR..SECTOR + 92].copy_from_slice(&primary);
+    out[SECTOR + 92..2 * SECTOR].fill(0);
+    out[2 * SECTOR..2 * SECTOR + table_bytes].copy_from_slice(&table);
+    out[backup_table * SECTOR..backup_table * SECTOR + table_bytes].copy_from_slice(&table);
+    out[(total - 1) * SECTOR..(total - 1) * SECTOR + 92].copy_from_slice(&backup);
+    // The protective partition of the first sector covers the whole disk.
+    let protective = u32::try_from(total - 1).unwrap_or(u32::MAX);
+    out[446 + 12..446 + 16].copy_from_slice(&protective.to_le_bytes());
+    Ok(out)
+}
+
+fn crc32(bytes: &[u8]) -> u32 {
+    crc(bytes, 0xEDB8_8320) ^ 0xFFFF_FFFF
+}
+
+/// The read-only file system's superblock checksum: CRC-32C without the final inversion.
+fn crc32c_raw(bytes: &[u8]) -> u32 {
+    crc(bytes, 0x82F6_3B78)
+}
+
+fn crc(bytes: &[u8], polynomial: u32) -> u32 {
+    let mut value = 0xFFFF_FFFFu32;
+    for &byte in bytes {
+        value ^= byte as u32;
+        for _ in 0..8 {
+            value = if value & 1 != 0 {
+                (value >> 1) ^ polynomial
+            } else {
+                value >> 1
+            };
+        }
+    }
+    value
+}
+
+/// The read-only file system of the vendor partition, just enough to give
+/// existing regular files new contents.
+struct Erofs {
+    image: Vec<u8>,
+    block: usize,
+    blocks: u32,
+    meta: usize,
+    root: u64,
+    checksum: bool,
+}
+
+const SUPER: usize = 1024;
+const MAGIC: u32 = 0xE0F5_E1E2;
+/// Superblock checksum (compatible feature).
+const COMPAT_CHECKSUM: u32 = 0x1;
+/// Incompatible features this code understands: zero padding, compression
+/// settings / big clusters, chunked files, device table / second head, tail packing,
+/// fragments / deduplication, xattr prefixes. 48-bit addresses and metadata
+/// boxes change the inode layout and are refused.
+const INCOMPAT_KNOWN: u32 = 0x7F;
+const LAYOUT_FLAT_PLAIN: u16 = 0;
+const LAYOUT_FLAT_INLINE: u16 = 2;
+
+struct Inode {
+    at: usize,
+    extended: bool,
+    layout: u16,
+    mode: u16,
+    size: u64,
+    start: u32,
+    header: usize,
+}
+
+impl Erofs {
+    fn open(image: Vec<u8>) -> Result<Self, String> {
+        let bad = |what: &str| format!("vendor partition: {what}");
+        if image.len() < SUPER + 128 || le_u32(&image, SUPER) != MAGIC {
+            return Err(bad("not the expected read-only file system"));
+        }
+        let bits = image[SUPER + 12];
+        if !(9..=16).contains(&bits) {
+            return Err(bad("unexpected block size"));
+        }
+        let block = 1usize << bits;
+        let incompat = le_u32(&image, SUPER + 80);
+        if incompat & !INCOMPAT_KNOWN != 0
+            || u16::from_le_bytes([image[SUPER + 86], image[SUPER + 87]]) != 0
+        {
+            return Err(bad("unsupported features"));
+        }
+        let compat = le_u32(&image, SUPER + 8);
+        let blocks = le_u32(&image, SUPER + 36);
+        if blocks as usize * block > image.len() {
+            return Err(bad("shorter than its block count"));
+        }
+        let mut fs = Self {
+            root: u16::from_le_bytes([image[SUPER + 14], image[SUPER + 15]]) as u64,
+            meta: le_u32(&image, SUPER + 40) as usize * block,
+            checksum: compat & COMPAT_CHECKSUM != 0,
+            image,
+            block,
+            blocks,
+        };
+        if fs.checksum && fs.superblock_checksum() != le_u32(&fs.image, SUPER + 4) {
+            return Err(bad("superblock checksum does not match"));
+        }
+        fs.image.truncate(blocks as usize * block);
+        Ok(fs)
+    }
+
+    fn superblock_checksum(&self) -> u32 {
+        let mut sb = self.image[SUPER..self.block.max(SUPER + 128)].to_vec();
+        sb[4..8].fill(0);
+        crc32c_raw(&sb)
+    }
+
+    fn inode(&self, nid: u64) -> Result<Inode, String> {
+        let at = self.meta + nid as usize * 32;
+        let i = self
+            .image
+            .get(at..at + 64)
+            .ok_or("vendor partition: inode out of range")?;
+        let format = u16::from_le_bytes([i[0], i[1]]);
+        let extended = format & 1 != 0;
+        let xattr_count = u16::from_le_bytes([i[2], i[3]]) as usize;
+        let mode = u16::from_le_bytes([i[4], i[5]]);
+        let size = if extended {
+            le_u64(i, 8)
+        } else {
+            le_u32(i, 8) as u64
+        };
+        let start = le_u32(i, 16);
+        let xattrs = if xattr_count == 0 {
+            0
+        } else {
+            12 + (xattr_count - 1) * 4
+        };
+        Ok(Inode {
+            at,
+            extended,
+            layout: (format >> 1) & 7,
+            mode,
+            size,
+            start,
+            header: if extended { 64 } else { 32 } + xattrs,
+        })
+    }
+
+    fn contents(&self, inode: &Inode) -> Result<Vec<u8>, String> {
+        let size = inode.size as usize;
+        let start = inode.start as usize * self.block;
+        let range = |from: usize, len: usize| {
+            self.image
+                .get(from..from + len)
+                .ok_or("vendor partition: data out of range".to_owned())
+        };
+        match inode.layout {
+            LAYOUT_FLAT_PLAIN => Ok(range(start, size)?.to_vec()),
+            LAYOUT_FLAT_INLINE => {
+                let full = size / self.block * self.block;
+                // A file that fits in its inode's tail has no block address.
+                let mut data = if full == 0 {
+                    Vec::new()
+                } else {
+                    range(start, full)?.to_vec()
+                };
+                data.extend_from_slice(range(inode.at + inode.header, size - full)?);
+                Ok(data)
+            }
+            _ => Err("vendor partition: a directory in an unexpected layout".into()),
+        }
+    }
+
+    fn lookup(&self, path: &str) -> Result<u64, String> {
+        let mut nid = self.root;
+        for part in path.split('/').filter(|part| !part.is_empty()) {
+            let inode = self.inode(nid)?;
+            if inode.mode & 0o170000 != 0o040000 {
+                return Err(format!(
+                    "vendor partition: {path}: not a directory on the way"
+                ));
+            }
+            let data = self.contents(&inode)?;
+            nid = self
+                .find_entry(&data, part)
+                .ok_or_else(|| format!("vendor partition: {path} not found"))?;
+        }
+        Ok(nid)
+    }
+
+    fn find_entry(&self, data: &[u8], name: &str) -> Option<u64> {
+        for block in data.chunks(self.block) {
+            let first_name = u16::from_le_bytes([*block.get(8)?, *block.get(9)?]) as usize;
+            let count = first_name / 12;
+            for k in 0..count {
+                let entry = block.get(k * 12..k * 12 + 12)?;
+                let nid = le_u64(entry, 0);
+                let from = u16::from_le_bytes([entry[8], entry[9]]) as usize;
+                let to = if k + 1 < count {
+                    u16::from_le_bytes([block[(k + 1) * 12 + 8], block[(k + 1) * 12 + 9]]) as usize
+                } else {
+                    block.len()
+                };
+                let raw = block.get(from..to)?;
+                let raw = raw.split(|byte| *byte == 0).next().unwrap_or(raw);
+                if raw == name.as_bytes() {
+                    return Some(nid);
+                }
+            }
+        }
+        None
+    }
+
+    /// Appends `contents` as whole blocks at the end and points the file's
+    /// inode at them, stored without compression.
+    fn replace(&mut self, path: &str, contents: &[u8]) -> Result<(), String> {
+        let inode = self.inode(self.lookup(path)?)?;
+        if inode.mode & 0o170000 != 0o100000 {
+            return Err(format!("vendor partition: {path} is not a regular file"));
+        }
+        if !inode.extended && u32::try_from(contents.len()).is_err() {
+            return Err(format!("vendor partition: {path}: too large"));
+        }
+        let start = self.blocks;
+        let blocks = u32::try_from(contents.len().div_ceil(self.block))
+            .ok()
+            .and_then(|count| start.checked_add(count))
+            .ok_or("vendor partition: too large")?;
+        self.image.extend_from_slice(contents);
+        self.image.resize(blocks as usize * self.block, 0);
+        self.blocks = blocks;
+        let at = inode.at;
+        let format = u16::from_le_bytes([self.image[at], self.image[at + 1]]);
+        let format = (format & !(7 << 1)) | (LAYOUT_FLAT_PLAIN << 1);
+        self.image[at..at + 2].copy_from_slice(&format.to_le_bytes());
+        if inode.extended {
+            self.image[at + 8..at + 16].copy_from_slice(&(contents.len() as u64).to_le_bytes());
+        } else {
+            self.image[at + 8..at + 12].copy_from_slice(&(contents.len() as u32).to_le_bytes());
+        }
+        self.image[at + 16..at + 20].copy_from_slice(&start.to_le_bytes());
+        Ok(())
+    }
+
+    /// Writes the block count and, when the image has one, the checksum.
+    fn seal(&mut self) {
+        self.image[SUPER + 36..SUPER + 40].copy_from_slice(&self.blocks.to_le_bytes());
+        if self.checksum {
+            let sum = self.superblock_checksum();
+            self.image[SUPER + 4..SUPER + 8].copy_from_slice(&sum.to_le_bytes());
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FIXTURES: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/native/android/guest-drivers/test"
+    );
+    const LOCALES: [Locale; 3] = [Locale::PtBr, Locale::EnUs, Locale::EsEs];
+    const TEST_PAYLOAD: &[(&str, &[u8])] = &[
+        ("/lib64/hw/vulkan.ranchu.so", b"corrected vulkan driver"),
+        ("/lib64/libOpenglCodecCommon.so", &[7u8; 9000]),
+    ];
+
+    type Supported = &'static [(&'static str, &'static str, &'static str)];
+
+    fn fixture(name: &str) -> Vec<u8> {
+        fs::read(Path::new(FIXTURES).join(name)).unwrap()
+    }
+
+    /// A copy of the fixture image in a folder of its own, and its entry for `SUPPORTED`.
+    fn image() -> (tempfile::TempDir, Supported) {
+        let dir = tempfile::tempdir().unwrap();
+        let (ramdisk, vendor) = (fixture("ramdisk.img"), fixture("vendor.img"));
+        fs::write(dir.path().join("ramdisk.img"), &ramdisk).unwrap();
+        fs::write(dir.path().join("vendor.img"), &vendor).unwrap();
+        let ramdisk: &'static str = sha256_hex(&ramdisk).leak();
+        let vendor: &'static str = sha256_hex(&vendor).leak();
+        let entry: Supported = Box::leak(Box::new([(ramdisk, vendor, "test image")]));
+        (dir, entry)
+    }
+
+    fn args(command: &Command) -> Vec<String> {
+        command
+            .get_args()
+            .map(|arg| arg.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    /// `root`: the profile's folder; its `guest-drivers` and `device` folders are used.
+    fn run(
+        plan: Plan,
+        image: &Path,
+        root: &Path,
+        payload: &[(&str, &[u8])],
+        supported: Supported,
+        locale: Locale,
+    ) -> (Command, Option<String>) {
+        let mut command = Command::new("engine");
+        let (folder, device) = (root.join(FOLDER), root.join("device"));
+        let note = apply_with(
+            &mut command,
+            plan,
+            image,
+            &Places {
+                folder: &folder,
+                device: &device,
+            },
+            payload,
+            supported,
+            locale,
+        );
+        (command, note)
+    }
+
+    #[test]
+    fn the_switch_turns_it_off_and_other_runtimes_are_left_alone() {
+        assert_eq!(plan(true, true, None), Plan::Apply);
+        assert_eq!(plan(true, true, Some(OsStr::new("1"))), Plan::Apply);
+        assert_eq!(plan(true, true, Some(OsStr::new(" 0 "))), Plan::SwitchedOff);
+        assert_eq!(plan(true, false, None), Plan::SettingOff);
+        assert_eq!(plan(true, false, Some(OsStr::new("0"))), Plan::SwitchedOff);
+        assert_eq!(plan(false, true, None), Plan::Skip);
+        assert_eq!(plan(false, false, Some(OsStr::new("0"))), Plan::Skip);
+    }
+
+    #[test]
+    fn the_mount_table_mounts_the_vendor_disk_first_and_keeps_the_fallback() {
+        let table = "system /system erofs ro wait,logical,avb=vbmeta,first_stage_mount\n\
+                     vendor /vendor erofs ro wait,logical,first_stage_mount\n\
+                     vendor /vendor ext4 ro,barrier=1 wait,logical,first_stage_mount\n";
+        let fixed = fixed_fstab(table).unwrap();
+        let lines: Vec<_> = fixed.lines().collect();
+        assert_eq!(lines.len(), 4);
+        assert!(lines[0].starts_with("system "));
+        assert_eq!(
+            lines[1],
+            format!("{VENDOR_DEVICE} /vendor erofs ro wait,first_stage_mount")
+        );
+        assert!(lines[2].starts_with("vendor /vendor erofs"));
+        assert!(lines[3].starts_with("vendor /vendor ext4"));
+        assert!(fixed_fstab("system /system erofs ro wait,logical\n").is_err());
+    }
+
+    #[test]
+    fn the_ramdisk_is_unpacked_and_written_back_with_the_new_table() {
+        let (ramdisk, fstab) = fixed_ramdisk(&fixture("ramdisk.img")).unwrap();
+        assert!(fstab.contains(VENDOR_DEVICE));
+        let entries = cpio_entries(&ramdisk).unwrap();
+        let table = entries.iter().find(|e| e.name == RAMDISK_FSTAB).unwrap();
+        assert_eq!(table.data, fstab.as_bytes());
+        assert!(entries.iter().any(|e| e.name == "TRAILER!!!"));
+        // Every other entry keeps its header and contents.
+        let original = cpio_entries(&lz4_legacy(&fixture("ramdisk.img")).unwrap()).unwrap();
+        assert_eq!(original.len(), entries.len());
+        for (a, b) in original.iter().zip(&entries) {
+            assert_eq!(a.name, b.name);
+            assert_eq!(a.fields[1], b.fields[1], "mode of {}", a.name);
+            if a.name != RAMDISK_FSTAB {
+                assert_eq!(a.data, b.data);
+            }
+        }
+        assert!(fixed_ramdisk(b"not compressed").is_err());
+    }
+
+    #[test]
+    fn the_vendor_files_get_the_new_contents_and_keep_their_inodes() {
+        let disk = fixture("vendor.img");
+        let fixed = fixed_vendor(&disk, "new table\n", TEST_PAYLOAD).unwrap();
+        let partition = gpt_partition(&fixed).unwrap();
+        let fs = Erofs::open(fixed[partition.clone()].to_vec()).unwrap();
+        let before = Erofs::open(disk[gpt_partition(&disk).unwrap()].to_vec()).unwrap();
+        let table: &[u8] = b"new table\n";
+        for (path, contents) in TEST_PAYLOAD.iter().copied().chain([(VENDOR_FSTAB, table)]) {
+            let nid = fs.lookup(path).unwrap();
+            assert_eq!(nid, before.lookup(path).unwrap());
+            let inode = fs.inode(nid).unwrap();
+            let old = before.inode(nid).unwrap();
+            assert_eq!(fs.contents(&inode).unwrap(), contents, "{path}");
+            assert_eq!((inode.mode, inode.header), (old.mode, old.header), "{path}");
+            assert_eq!(inode.layout, LAYOUT_FLAT_PLAIN);
+            // Owner, times and security attributes are untouched.
+            let (a, b) = (inode.at, old.at);
+            assert_eq!(
+                fs.image[a + 20..a + inode.header],
+                before.image[b + 20..b + old.header]
+            );
+        }
+        // An untouched file still reads the same.
+        let other = fs
+            .inode(fs.lookup("/lib64/egl/other.txt").unwrap())
+            .unwrap();
+        assert_eq!(fs.contents(&other).unwrap(), b"other\n");
+        assert_eq!(fs.superblock_checksum(), le_u32(&fs.image, SUPER + 4));
+        // Both partition tables are valid and agree.
+        let header = &fixed[SECTOR..SECTOR + 92];
+        let mut zeroed = header.to_vec();
+        zeroed[16..20].fill(0);
+        assert_eq!(crc32(&zeroed), le_u32(header, 16));
+        let backup = &fixed[fixed.len() - SECTOR..fixed.len() - SECTOR + 92];
+        assert_eq!(le_u64(backup, 24) as usize, fixed.len() / SECTOR - 1);
+        assert_eq!(le_u32(backup, 88), le_u32(header, 88));
+        assert!(partition.end <= fixed.len() - 33 * SECTOR);
+        assert!(fixed_vendor(&disk, "t", &[("/lib64/missing.so", b"x")]).is_err());
+        assert!(fixed_vendor(&disk, "t", &[("/lib64", b"x")]).is_err());
+    }
+
+    #[test]
+    fn a_damaged_vendor_image_is_refused() {
+        let mut disk = fixture("vendor.img");
+        let partition = gpt_partition(&disk).unwrap();
+        disk[partition.start + SUPER + 36] ^= 1;
+        assert!(fixed_vendor(&disk, "t", TEST_PAYLOAD).is_err());
+        assert!(fixed_vendor(&[0u8; 4096], "t", TEST_PAYLOAD).is_err());
+    }
+
+    #[test]
+    fn a_supported_image_is_prepared_once_and_given_to_the_engine() {
+        let (dir, supported) = image();
+        let root = dir.path().join("profile");
+        let folder = root.join(FOLDER);
+        fs::create_dir_all(root.join("device")).unwrap();
+        let (command, note) = run(
+            Plan::Apply,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            supported,
+            Locale::EnUs,
+        );
+        let note = note.unwrap();
+        assert!(note.contains("corrected Vulkan and OpenGL ES"), "{note}");
+        assert!(note.contains("test image"), "{note}");
+        let ramdisk = folder.join("ramdisk.img");
+        let vendor = root.join("device").join(VENDOR_FILE);
+        assert_eq!(
+            args(&command),
+            ["-ramdisk".to_owned(), ramdisk.display().to_string()]
+        );
+        assert!(vendor.is_file());
+        assert!(folder.join("NOTICE.txt").is_file());
+        let written = fs::metadata(&vendor).unwrap().modified().unwrap();
+        // A second boot reuses the files.
+        let (again, _) = run(
+            Plan::Apply,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            supported,
+            Locale::EnUs,
+        );
+        assert_eq!(args(&again), args(&command));
+        assert_eq!(fs::metadata(&vendor).unwrap().modified().unwrap(), written);
+        // Other libraries: the files are written again.
+        let other: &[(&str, &[u8])] = &[("/lib64/hw/vulkan.ranchu.so", b"another build")];
+        let (third, _) = run(
+            Plan::Apply,
+            dir.path(),
+            &root,
+            other,
+            supported,
+            Locale::EnUs,
+        );
+        assert_eq!(args(&third), args(&command));
+        let disk = fs::read(&vendor).unwrap();
+        let fs = Erofs::open(disk[gpt_partition(&disk).unwrap()].to_vec()).unwrap();
+        let inode = fs
+            .inode(fs.lookup("/lib64/hw/vulkan.ranchu.so").unwrap())
+            .unwrap();
+        assert_eq!(fs.contents(&inode).unwrap(), b"another build");
+        // Switched off: the disk the client wrote goes, the device folder stays.
+        let (off, _) = run(
+            Plan::SettingOff,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            supported,
+            Locale::EnUs,
+        );
+        assert!(args(&off).is_empty());
+        assert!(!vendor.exists() && root.join("device").is_dir());
+        // A vendor image the client did not write is never replaced or removed.
+        fs::write(&vendor, b"the user's own").unwrap();
+        let (mine, note) = run(
+            Plan::Apply,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            supported,
+            Locale::EnUs,
+        );
+        assert!(args(&mine).is_empty());
+        assert!(note.unwrap().contains("could not be prepared"));
+        let _ = run(
+            Plan::SettingOff,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            supported,
+            Locale::EnUs,
+        );
+        assert_eq!(fs::read(&vendor).unwrap(), b"the user's own");
+    }
+
+    #[test]
+    fn another_image_and_the_switch_leave_the_command_alone_in_three_languages() {
+        let (dir, _) = image();
+        let root = dir.path().join("profile");
+        let folder = root.join(FOLDER);
+        let mut texts = Vec::new();
+        for locale in LOCALES {
+            let (command, note) = run(Plan::Apply, dir.path(), &root, TEST_PAYLOAD, &[], locale);
+            assert!(args(&command).is_empty());
+            texts.push(note.unwrap());
+            let (command, off) = run(
+                Plan::SwitchedOff,
+                dir.path(),
+                &root,
+                TEST_PAYLOAD,
+                &[],
+                locale,
+            );
+            assert!(off.unwrap().contains(SWITCH_VARIABLE));
+            assert!(args(&command).is_empty());
+            let (command, off) = run(
+                Plan::SettingOff,
+                dir.path(),
+                &root,
+                TEST_PAYLOAD,
+                &[],
+                locale,
+            );
+            assert!(off.is_some_and(|note| !note.contains(SWITCH_VARIABLE)));
+            assert!(args(&command).is_empty());
+        }
+        assert!(
+            texts[1].contains("no correction for this Android image"),
+            "{}",
+            texts[1]
+        );
+        assert!(texts[0] != texts[1] && texts[1] != texts[2] && texts[0] != texts[2]);
+        assert!(!folder.exists());
+        let (command, note) = run(
+            Plan::Skip,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            &[],
+            Locale::EnUs,
+        );
+        assert_eq!(note, None);
+        assert!(args(&command).is_empty());
+    }
+
+    #[test]
+    fn a_folder_that_cannot_be_written_does_not_stop_the_boot() {
+        let (dir, supported) = image();
+        let blocked = dir.path().join("blocked");
+        fs::create_dir_all(&blocked).unwrap();
+        fs::write(blocked.join(FOLDER), b"a file where the folder should be").unwrap();
+        let (command, note) = run(
+            Plan::Apply,
+            dir.path(),
+            &blocked,
+            TEST_PAYLOAD,
+            supported,
+            Locale::EnUs,
+        );
+        let note = note.unwrap();
+        assert!(note.contains("could not be prepared"), "{note}");
+        assert!(args(&command).is_empty());
+    }
+
+    #[test]
+    fn the_shipped_libraries_match_their_checksums() {
+        let sums = fs::read_to_string(concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/native/android/guest-drivers/SHA256SUMS"
+        ))
+        .unwrap();
+        for (path, bytes) in PAYLOAD {
+            let name = path.rsplit('/').next().unwrap();
+            let line = format!("{}  x86_64/{name}", sha256_hex(bytes));
+            assert!(sums.lines().any(|l| l == line), "{line}");
+        }
+    }
+
+    /// Writes the corrected files for a real image: set
+    /// `RUSTEMUDROID_TEST_GUEST_IMAGE` (the image folder) and
+    /// `RUSTEMUDROID_TEST_GUEST_OUTPUT` (an empty folder with a `device` folder inside).
+    #[test]
+    #[ignore]
+    fn prepare_a_real_image() {
+        let image = PathBuf::from(env::var_os("RUSTEMUDROID_TEST_GUEST_IMAGE").unwrap());
+        let output = PathBuf::from(env::var_os("RUSTEMUDROID_TEST_GUEST_OUTPUT").unwrap());
+        for round in ["first", "again"] {
+            let started = std::time::Instant::now();
+            let (command, note) = run(
+                Plan::Apply,
+                &image,
+                &output,
+                PAYLOAD,
+                SUPPORTED,
+                Locale::EnUs,
+            );
+            println!("{round}: {note:?} in {:?}", started.elapsed());
+            assert!(args(&command).contains(&"-ramdisk".to_owned()));
+        }
+    }
+}

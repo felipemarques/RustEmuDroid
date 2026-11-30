@@ -1,0 +1,5 @@
+Name: android-arect
+Description: android-arect (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/native/libs/arect/include
+Libs: 

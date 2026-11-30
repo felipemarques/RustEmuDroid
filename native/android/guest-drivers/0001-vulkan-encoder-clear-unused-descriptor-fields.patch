@@ -1,0 +1,60 @@
+diff --git a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+index 20b134b..6e800be 100644
+--- a/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
++++ b/src/gfxstream/guest/vulkan_enc/ResourceTracker.cpp
+@@ -5440,7 +5440,15 @@ void ResourceTracker::on_vkUpdateDescriptorSets(void* context, VkDevice device,
+             bool isImmutableSampler = descriptorBindingIsImmutableSampler(
+                 transformedWrites[i].dstSet, transformedWrites[i].dstBinding);
+ 
++            const VkDescriptorType descType = transformedWrites[i].descriptorType;
+             for (uint32_t j = 0; j < transformedWrites[i].descriptorCount; ++j) {
++                // Fields the descriptor type does not use may hold anything (Vulkan
++                // spec); the encoder would dereference them as handles.
++                if (descType == VK_DESCRIPTOR_TYPE_SAMPLER) {
++                    transformedImageInfos[imageInfoIndex].imageView = VK_NULL_HANDLE;
++                } else if (descType != VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER) {
++                    transformedImageInfos[imageInfoIndex].sampler = VK_NULL_HANDLE;
++                }
+                 if (isImmutableSampler) {
+                     transformedImageInfos[imageInfoIndex].sampler = 0;
+                 }
+@@ -6889,12 +6897,34 @@ void ResourceTracker::on_vkUpdateDescriptorSetWithTemplate(
+             const VkDescriptorImageInfo* currImageInfoBegin =
+                 (const VkDescriptorImageInfo*)((uint8_t*)imageInfos + currImageInfoOffset);
+ 
++            // Copy only the fields this descriptor type uses: the Vulkan spec lets an
++            // application leave the others undefined (or pack the data tighter), and the
++            // encoder dereferences every non-null handle it sends to the host.
++            const bool immutableSampler =
++                descType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
++                descriptorBindingIsImmutableSampler(descriptorSet, dstBinding);
+             for (uint32_t j = 0; j < descCount; ++j) {
+-                const VkDescriptorImageInfo* user =
+-                    (const VkDescriptorImageInfo*)(userBuffer + offset + j * stride);
+-
+-                memcpy(((uint8_t*)imageInfos) + currImageInfoOffset, user,
+-                       sizeof(VkDescriptorImageInfo));
++                const uint8_t* user = userBuffer + offset + j * stride;
++                VkDescriptorImageInfo* dst =
++                    (VkDescriptorImageInfo*)(((uint8_t*)imageInfos) + currImageInfoOffset);
++                *dst = {};
++                if (descType == VK_DESCRIPTOR_TYPE_SAMPLER) {
++                    memcpy(&dst->sampler, user + offsetof(VkDescriptorImageInfo, sampler),
++                           sizeof(VkSampler));
++                } else {
++                    memcpy(&dst->imageView, user + offsetof(VkDescriptorImageInfo, imageView),
++                           sizeof(VkImageView));
++                    memcpy(&dst->imageLayout, user + offsetof(VkDescriptorImageInfo, imageLayout),
++                           sizeof(VkImageLayout));
++                    if (descType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER && !immutableSampler) {
++                        memcpy(&dst->sampler, user + offsetof(VkDescriptorImageInfo, sampler),
++                               sizeof(VkSampler));
++                    }
++                }
++                if (dst->sampler) {
++                    std::lock_guard<std::recursive_mutex> samplerLock(mLock);
++                    *dst = filterNonexistentSampler(*dst);
++                }
+                 currImageInfoOffset += sizeof(VkDescriptorImageInfo);
+             }
+ 

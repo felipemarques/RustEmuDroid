@@ -314,6 +314,7 @@ impl Launcher {
         let gpu = self.config.gpu;
         let hardware = self.config.hardware.clone();
         let uma_vulkan = self.config.uma_vulkan();
+        let guest_drivers = self.config.guest_drivers();
         let vulkan_cache_runtime = if cfg!(windows) {
             self.config.vulkan_cache_runtime().map(PathBuf::from)
         } else {
@@ -389,6 +390,7 @@ impl Launcher {
                         gpu,
                         hardware,
                         uma_vulkan,
+                        guest_drivers,
                         vulkan_cache_runtime,
                         performance_engine,
                         performance_power,

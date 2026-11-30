@@ -48,6 +48,14 @@ pub(super) struct LaunchConfig {
         deserialize_with = "lenient_map"
     )]
     pub(super) performance_power_by_profile: BTreeMap<PathBuf, bool>,
+    /// Profiles that start Android with the image's own graphics drivers
+    /// instead of the corrected ones. Default on: only `false` entries are kept.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "lenient_map"
+    )]
+    pub(super) guest_drivers_by_profile: BTreeMap<PathBuf, bool>,
     pub show_fps: bool,
     #[serde(default)]
     pub android_fps: bool,
@@ -137,6 +145,7 @@ impl LaunchConfig {
             || self.vulkan_cache_runtime() != other.vulkan_cache_runtime()
             || self.performance_engine() != other.performance_engine()
             || self.performance_power() != other.performance_power()
+            || self.guest_drivers() != other.guest_drivers()
             || self.panel != other.panel
     }
 
@@ -166,6 +175,23 @@ impl LaunchConfig {
                 self.performance_power_by_profile.insert(key, true);
             } else {
                 self.performance_power_by_profile.remove(&key);
+            }
+        }
+    }
+
+    /// Android starts with the corrected graphics drivers (default on).
+    pub(super) fn guest_drivers(&self) -> bool {
+        self.profile_key()
+            .and_then(|key| self.guest_drivers_by_profile.get(&key).copied())
+            .unwrap_or(true)
+    }
+
+    fn set_guest_drivers(&mut self, enabled: bool) {
+        if let Some(key) = self.profile_key() {
+            if enabled {
+                self.guest_drivers_by_profile.remove(&key);
+            } else {
+                self.guest_drivers_by_profile.insert(key, false);
             }
         }
     }
@@ -248,6 +274,7 @@ impl LaunchConfig {
                 vulkan_cache_runtime_by_profile: BTreeMap::new(),
                 performance_engine_by_profile: BTreeMap::new(),
                 performance_power_by_profile: BTreeMap::new(),
+                guest_drivers_by_profile: BTreeMap::new(),
                 show_fps: true,
                 android_fps: false,
                 adaptive_video: false,
@@ -1908,6 +1935,18 @@ impl Launcher {
                         )).changed() {
                             draft.set_uma_vulkan(enabled);
                         }
+                    }
+                    let mut corrected = draft.guest_drivers();
+                    if ui.checkbox(&mut corrected, locale.pick(
+                        "Drivers gráficos do Android corrigidos",
+                        "Corrected Android graphics drivers",
+                        "Controladores gráficos de Android corregidos",
+                    )).on_hover_text(locale.pick(
+                        "O Android do perfil usa uma cópia corrigida dos drivers Vulkan e OpenGL ES da imagem, para jogos que fecham o motor ou mostram a cena preta. Vale para as imagens do Android que o cliente conhece; com as outras nada muda. Salve e reinicie o Android para aplicar.",
+                        "The profile's Android uses a corrected copy of the image's Vulkan and OpenGL ES drivers, for games that end the engine or show a black scene. Applies to the Android images the client knows; with others nothing changes. Save and restart Android to apply.",
+                        "El Android del perfil usa una copia corregida de los controladores Vulkan y OpenGL ES de la imagen, para juegos que cierran el motor o muestran la escena negra. Se aplica a las imágenes de Android que el cliente conoce; con las demás no cambia nada. Guarda y reinicia Android para aplicar el cambio.",
+                    )).changed() {
+                        draft.set_guest_drivers(corrected);
                     }
                     ui.checkbox(&mut draft.adaptive_video, locale.pick(
                         "Ajustar o vídeo ao tamanho da janela",

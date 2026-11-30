@@ -1,0 +1,5 @@
+Name: android-base
+Description: android-base (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/libbase/include
+Libs: @LIB@/libbase.so

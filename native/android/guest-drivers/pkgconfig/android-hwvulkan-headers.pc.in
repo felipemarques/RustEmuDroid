@@ -1,0 +1,5 @@
+Name: android-hwvulkan-headers
+Description: android-hwvulkan-headers (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/native/vulkan/include
+Libs: 

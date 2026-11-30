@@ -1,0 +1,5 @@
+Name: libzstd
+Description: libzstd (vendor image link input)
+Version: @ZSTDVER@
+Cflags: -I@GIT@/zstd/lib
+Libs: @LIB@/libzstd.so

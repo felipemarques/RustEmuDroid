@@ -1,0 +1,5 @@
+Name: android-utils
+Description: android-utils (vendor image link input; header-only, its users also include libbase headers)
+Version: 1.0
+Cflags: -I@GIT@/core/libutils/include -I@GIT@/libbase/include
+Libs:

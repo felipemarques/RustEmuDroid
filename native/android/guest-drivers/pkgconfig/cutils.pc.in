@@ -1,0 +1,5 @@
+Name: cutils
+Description: cutils (vendor image link input)
+Version: 1.0
+Cflags: -I@GIT@/core/libcutils/include -I@GIT@/core/libsystem/include
+Libs: @LIB@/libcutils.so
