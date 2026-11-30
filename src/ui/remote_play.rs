@@ -192,6 +192,9 @@ impl Launcher {
                         }
                     }
                     remote_panel::PanelAction::OpenConnect => self.open_remote_connect(),
+                    remote_panel::PanelAction::OpenHelp => {
+                        self.open_help(super::help::HelpTab::Remote)
+                    }
                 }
             }
         }

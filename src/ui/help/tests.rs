@@ -454,6 +454,7 @@ fn the_help_sources_name_no_third_party_software() {
     for (name, source) in [
         ("help.rs", include_str!("../help.rs")),
         ("help/games.rs", include_str!("games.rs")),
+        ("help/remote.rs", include_str!("remote.rs")),
         ("help/start.rs", include_str!("start.rs")),
         ("help/tests.rs", include_str!("tests.rs")),
     ] {

@@ -12,6 +12,8 @@ pub(super) enum PanelAction {
     StopSharing,
     Host(HostCommand),
     OpenConnect,
+    /// Help at the remote play topic.
+    OpenHelp,
 }
 
 /// The QR code of a link, drawn once per link.
@@ -91,6 +93,17 @@ pub(super) fn show(
                 .max_height((ctx.content_rect().height() - 140.).max(160.))
                 .show(ui, |ui| {
                     body(ui, status.as_ref(), can_share, qr, locale, &mut actions);
+                    ui.add_space(8.);
+                    if ui
+                        .link(locale.pick(
+                            "Como funciona e como instalar no celular",
+                            "How it works and how to install it on a phone",
+                            "Cómo funciona y cómo instalarlo en un móvil",
+                        ))
+                        .clicked()
+                    {
+                        actions.push(PanelAction::OpenHelp);
+                    }
                 });
         });
     if status
@@ -216,9 +229,9 @@ fn body(
             theme::label(
                 ui,
                 locale.pick(
-                    "Gera um link de uso único que vale por 5 minutos. Abra-o no outro aparelho com o RustEmuDroid.",
-                    "Makes a one-time link that works for 5 minutes. Open it on the other device with RustEmuDroid.",
-                    "Genera un enlace de un solo uso que vale 5 minutos. Ábrelo en el otro dispositivo con RustEmuDroid.",
+                    "Gera um link de uso único que vale por 5 minutos. Leia o código com o app RustEmuDroid Remote no celular, ou abra o link em outro PC com o RustEmuDroid.",
+                    "Makes a one-time link that works for 5 minutes. Scan its code with the RustEmuDroid Remote app on a phone, or open the link on another computer with RustEmuDroid.",
+                    "Genera un enlace de un solo uso que vale 5 minutos. Lee su código con la aplicación RustEmuDroid Remote en un móvil, o abre el enlace en otro equipo con RustEmuDroid.",
                 ),
             );
             if ui

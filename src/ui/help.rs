@@ -3,6 +3,7 @@ use crate::toolbar::{FULLSCREEN_KEY, PLAYER_SHORTCUTS, Tool, chord};
 use eframe::egui::{self, Color32, FontId, RichText, text::LayoutJob};
 
 mod games;
+mod remote;
 mod start;
 #[cfg(test)]
 mod tests;
@@ -15,17 +16,25 @@ pub(super) use games::Section as GamesSection;
 pub(super) enum HelpTab {
     Games,
     Start,
+    Remote,
     Shortcuts,
     About,
 }
 
 impl HelpTab {
-    pub(super) const ALL: [Self; 4] = [Self::Games, Self::Start, Self::Shortcuts, Self::About];
+    pub(super) const ALL: [Self; 5] = [
+        Self::Games,
+        Self::Start,
+        Self::Remote,
+        Self::Shortcuts,
+        Self::About,
+    ];
 
     pub(super) fn label(self, l: Locale) -> &'static str {
         match self {
             Self::Games => l.pick("Jogos e perfis", "Games and profiles", "Juegos y perfiles"),
             Self::Start => l.pick("Primeiros passos", "Getting started", "Primeros pasos"),
+            Self::Remote => l.pick("Jogar remoto", "Remote play", "Juego remoto"),
             Self::Shortcuts => l.pick("Atalhos", "Shortcuts", "Atajos"),
             Self::About => l.pick("Sobre", "About", "Acerca de"),
         }
@@ -34,7 +43,7 @@ impl HelpTab {
     /// Long reading pages get a wider window than the short ones.
     fn max_width(self) -> f32 {
         match self {
-            Self::Games | Self::Start => 780.,
+            Self::Games | Self::Start | Self::Remote => 780.,
             Self::Shortcuts | Self::About => 500.,
         }
     }
@@ -98,7 +107,7 @@ impl Launcher {
                             .auto_shrink([false, true])
                             .show(ui, |ui| self.help_page(ui, file));
                     }
-                    HelpTab::Games | HelpTab::Start => {
+                    HelpTab::Games | HelpTab::Start | HelpTab::Remote => {
                         egui::ScrollArea::vertical()
                             .id_salt(("help-page", tab))
                             .max_height((ctx.content_rect().height() - 170.).max(120.))
@@ -138,6 +147,7 @@ impl Launcher {
                     self.help_jump = None;
                 }
             }
+            HelpTab::Remote => remote::show(ui, l),
             HelpTab::Shortcuts => shortcuts(ui, l),
             HelpTab::About => {
                 ui.vertical_centered(|ui| {
