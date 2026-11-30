@@ -997,6 +997,9 @@ pub(crate) fn launch_command(component: &str, extras: &[(String, String)]) -> St
 }
 
 #[cfg(test)]
+mod schema_tests;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 

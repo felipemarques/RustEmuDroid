@@ -1,0 +1,98 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/felipemarques/RustEmuDroid/blob/main/src/game_profiles/schema.json",
+  "title": "RustEmuDroid game profiles",
+  "description": "The built-in table (src/game_profiles/table.json) and a user's game-profiles.json next to launcher.json. See docs/game-profiles.md.",
+  "type": "object",
+  "required": ["profiles"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "Format version. A file with a newer version is read for the keys this client knows.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "profiles": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/entry" }
+    }
+  },
+  "$defs": {
+    "entry": {
+      "type": "object",
+      "required": ["package"],
+      "minProperties": 2,
+      "additionalProperties": false,
+      "properties": {
+        "package": {
+          "description": "The game's Android package name.",
+          "type": "string",
+          "maxLength": 255,
+          "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+$"
+        },
+        "card": {
+          "description": "Which graphics cards the entry is for. An entry for a class of card comes before one for any card.",
+          "enum": ["any", "integrated", "dedicated", "discrete"],
+          "default": "any"
+        },
+        "why": {
+          "description": "Evidence for people: the symptom before, the result after (with FPS where it applies), the client version and the card class.",
+          "type": "string",
+          "minLength": 1
+        },
+        "gles_driver": {
+          "description": "Android's per-app OpenGL ES driver.",
+          "enum": ["angle", "native"]
+        },
+        "launch_extras": {
+          "description": "String extras of the launch intent, by name.",
+          "type": "object",
+          "propertyNames": { "pattern": "^[A-Za-z0-9_.]{1,64}$" },
+          "additionalProperties": {
+            "type": "string",
+            "maxLength": 256,
+            "pattern": "^[^'\"\\\\`$]*$"
+          }
+        },
+        "shared_vulkan_memory": {
+          "description": "Start Android with shared Vulkan memory (restart offered).",
+          "type": "boolean"
+        },
+        "vulkan_layer": {
+          "description": "Options of the Vulkan compatibility layer (restart offered).",
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[a-z0-9_-]{1,32}$" }
+        },
+        "refresh_rate": {
+          "description": "60 for a game that holds 60 frames per second; above 60 for a game that draws more.",
+          "type": "integer",
+          "minimum": 60,
+          "maximum": 240
+        },
+        "gpu_identity": {
+          "description": "The graphics card name Vulkan reports while the game's processes run.",
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[ -~]*[!-~][ -~]*$" },
+            "vendor_id": { "$ref": "#/$defs/id" },
+            "device_id": { "$ref": "#/$defs/id" }
+          }
+        },
+        "device": {
+          "description": "A device model preset by its id (src/game_profiles/devices.json; `rustemudroid profiles devices` lists them).",
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,32}$"
+        }
+      }
+    },
+    "id": {
+      "description": "A number, or a hexadecimal string such as \"0x5143\".",
+      "oneOf": [
+        { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        { "type": "string", "pattern": "^0[xX][0-9A-Fa-f]{1,8}$" }
+      ]
+    }
+  }
+}

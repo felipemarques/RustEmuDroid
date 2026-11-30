@@ -1,0 +1,82 @@
+name: Game profile request
+description: A game needs a setting the client should apply by itself (a profile entry).
+title: "Game profile: <package name>"
+labels: ["game profile"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read [Game profiles](https://github.com/felipemarques/RustEmuDroid/blob/main/docs/game-profiles.md) first, try the entry in your own `game-profiles.json` and check it with `rustemudroid profiles check`. Describe the game by its Android package name only.
+  - type: input
+    id: package
+    attributes:
+      label: Package name
+      description: What comes after `id=` in the store address, or `adb shell dumpsys window | grep mCurrentFocus`.
+      placeholder: org.example.game
+    validations:
+      required: true
+  - type: input
+    id: game-version
+    attributes:
+      label: Game version
+      placeholder: "1.2.3"
+    validations:
+      required: true
+  - type: input
+    id: client
+    attributes:
+      label: RustEmuDroid version
+      placeholder: v0.35.0
+    validations:
+      required: true
+  - type: dropdown
+    id: card
+    attributes:
+      label: Graphics card class
+      description: Shown in Settings → Game profiles while Android runs.
+      options:
+        - dedicated
+        - integrated
+        - both (checked on each)
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Android image, operating system and Android display rate
+      placeholder: Android 17 x86-64 Google Play, Windows 11, 60 Hz
+    validations:
+      required: true
+  - type: textarea
+    id: before
+    attributes:
+      label: Symptom before
+      description: The message, a screenshot, what is drawn wrongly, or FPS with the game's own counter or Android's presentations of its surface (three windows of 10–15 s in the same scene).
+    validations:
+      required: true
+  - type: textarea
+    id: entry
+    attributes:
+      label: The entry you tried
+      description: Your `game-profiles.json` entry, with a `why` that names the symptom, the result and the client version.
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: after
+    attributes:
+      label: Result after
+      description: The same measurement or check with the entry, in the same session (alternate with and without).
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: "`rustemudroid profiles check` reports no problem for the entry."
+          required: true
+        - label: The entry uses the smallest setting that fixes the problem.
+          required: true
+        - label: I used a guest or test account, and no purchase was made.
+          required: true
