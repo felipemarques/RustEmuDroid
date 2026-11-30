@@ -848,6 +848,51 @@ The image's drivers averaged 135.0 FPS and the corrected drivers 133.1 FPS. The 
 - The system partition and its verification data are unchanged. These properties read the same as with the image's own vendor partition: `ro.boot.vbmeta.digest`, `ro.boot.veritymode=enforcing`, the build fingerprints and the `release-keys` tags. We did not test the app store's device integrity verdict.
 - The libraries come from the closest public driver sources. The image's own Vulkan driver also has an optional socket transport used for testing. The corrected build leaves it out.
 
+## Corrected EGL driver and Play Store games
+
+On 2026-11-30 we tested the corrected EGL driver that v0.33.0 adds, with the store test profile. The setup was the same image, engine, card and display as above, with the Google test account and guest game accounts. The client was a build of v0.33.0's code before the version number changed. Android's own OpenGL ES driver was forced for the games below: a user `game-profiles.json` set `gles_driver: native`, and Android's ANGLE list named only an older game. In the guest, `/vendor/lib64/egl/libEGL_emulation.so` had the expected SHA-256. [Release notes](releases/v0.33.0.md)
+
+**Attribute lists.** A test program on the guest asked `eglCreateContext` for each attribute list in the release notes' table. With the image's EGL driver, every request carrying `EGL_CONTEXT_FLAGS_KHR = 0` failed with `EGL_BAD_ATTRIBUTE`. With the corrected driver, 3.2 requests failed with `EGL_BAD_CONFIG` and 3.1 requests got `OpenGL ES 3.1`.
+
+| Game (package) | Android's own driver, image's EGL (v0.32.0 round) | Android's own driver, corrected EGL |
+|---|---|---|
+| eFootball (`jp.konami.pesam`) | "Unable to run on this device! … only supports ES 3.1+" | Title, then the 3D tutorial (penalty). Three contexts: 3.2 got `EGL_BAD_CONFIG`, then 3.1 |
+| Farlight 84 (`com.miraclegames.farlight84`) | "… only supports ES 3.1+" | Patch notes, its 4.6 GB resource download and data update, then the title with guest and account login |
+
+### eFootball: Android's own driver against ANGLE
+
+We measured the tutorial's penalty scene ("Take a shot and score a goal"), which waits for input, on 2026-11-30 between 12:55 and 13:00 (UTC−3). FPS is Android presentations of the game's surface, over three windows of 15 s per arm. Engine processor time is the engine process's processor time over the same window, where 100% is one core. The graphics card figures come from `nvidia-smi` every 0.5 s. ANGLE was chosen by hand between arms (Android's `angle_gl_driver_selection_*` settings). The order was Android's driver, ANGLE, ANGLE. After the switch back, the game skipped the tutorial and went to its menu, so a fourth arm in the same scene was not possible.
+
+| Arm | FPS | 1% low | Engine processor time | Card busy, power, clock |
+|---|---|---|---|---|
+| Android's own driver | 29.73, 29.90, 28.94 | 11.98, 14.60, 6.29 | 266%, 250%, 302% | 25–28%, 13.3–13.5 W, 210–217 MHz |
+| ANGLE | 29.50, 28.88, 25.12 | 8.56, 6.44, 2.04 | 240%, 200%, 224% | 24–30%, 12.7–13.2 W, 210–223 MHz |
+| ANGLE, a minute later | 28.68, 29.86, 29.94 | 7.99, 16.52, 17.13 | 235%, 184%, 177% | 28–35%, 12.9–13.2 W, 210–242 MHz |
+
+The game holds 30 frames per second, and both drivers reached it. The card stayed at its idle clock in both arms. Android's own driver averaged 273% of a core and ANGLE 210%. The built-in table therefore keeps ANGLE for this engine's games.
+
+### Blood Strike: black ground with Android's own driver
+
+The game (`com.netease.newspike`) downloads its ASTC texture set (`spike_patchlist_android_astc_512_py3.txt`). Its PBR pixel shader declares `sampler2DArray` samplers. A test program uploaded solid-colour compressed textures, drew them and read the colour back:
+
+| Format | 2D (`glCompressedTexImage2D`, or `glTexStorage2D` with mipmaps) | 2D array, 3 layers (`glCompressedTexImage3D`, or `glTexStorage3D` with and without mipmaps) |
+|---|---|---|
+| ETC2 RGB8, ETC2 RGBA8 | Correct colour | Correct colour on every layer |
+| ASTC 4×4, 6×6, 8×8 | Correct colour | Black (0, 0, 0, 255) on every layer, no GL error |
+
+The engine's OpenGL ES translation decodes ASTC for 2D textures. It passes 3D and array uploads on to the computer's OpenGL driver unchanged, and that driver has no ASTC. With ANGLE the ground is drawn, so the game's built-in entry keeps ANGLE.
+
+### Mobile Legends: the 60 Hz offer at 90 Hz
+
+On 2026-11-30 between 13:50 and 14:12, v0.33.0's client was set to start Android at 90 Hz, with the monitors at 120 Hz. The game (`com.mobile.legends`, `refresh_rate: 60` in the built-in table) was opened. The client offered a restart at 60 Hz. Accepted with `RUSTEMUDROID_GAME_PROFILES=accept`, Android restarted at 60 Hz and the game reopened in its match against the computer. At 120 Hz nothing was offered. The figures are Android presentations over three 15 s windows in the same match scene, at the player's base:
+
+| Game's "High Frame Rate" | 90 Hz | 60 Hz after the offer |
+|---|---|---|
+| High (default) | 54.36, 55.03, 56.14 | 58.24, 56.59, 59.14 |
+| Super | 70.73, 84.17, 84.10 | 58.47, 56.75, 57.75 |
+
+With High, 60 Hz gains about 5%. With Super, the game draws more than 60 and 90 Hz is faster, so a player who chose Super should decline the offer. The v0.32.0 round measured 44.0 at 90 Hz in another match; this run did not reproduce it.
+
 ## Repeat the measurements
 
 1. Start one idle test profile and confirm the Android image, guest resolution and active renderer in the session diagnostics. Run `adb devices -l` and use the test guest’s serial for every command. Keep recording and screenshot capture idle during the sample.
