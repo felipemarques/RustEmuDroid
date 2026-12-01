@@ -13,7 +13,7 @@ Los juegos de la captura se instalaron en el perfil de prueba. Un perfil nuevo c
 ## Ejecutar una versión compilada
 
 1. Abre la [última versión en GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) y busca **Assets**.
-2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v0.36.0, los archivos son `RustEmuDroid-v0.36.0-windows-x86_64.zip` y `RustEmuDroid-v0.36.0-linux-x86_64.tar.gz`.
+2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v0.36.0, los archivos son `RustEmuDroid-v0.36.0-windows-x86_64.zip` y `RustEmuDroid-v0.36.0-linux-x86_64.tar.gz`. La versión también incluye la aplicación del móvil para el [juego remoto](#juego-remoto), `RustEmuDroid-Remote-…apk`.
 3. En Windows, abre `rustemudroid.exe`. En Linux, ejecuta `./rustemudroid` desde la carpeta extraída. En un equipo sin entorno Android, selecciona **Instalar entorno o imagen de Android**.
 
 | Tarea | Windows PowerShell | Linux |
@@ -138,9 +138,45 @@ Desde la v0.35.0 un **modelo de dispositivo** hace que Android se presente a las
 
 ## Ayuda
 
-Desde la v0.34.0 el botón **?** de la barra de título abre la Ayuda en **Juegos y perfiles**, una guía en lenguaje sencillo de cómo el cliente trata los juegos. Muestra los cuatro pasos entre abrir un juego y jugar (lo abres; el cliente busca un perfil en tu `game-profiles.json` y después en la tabla integrada; un juego sin perfil cuyo APK lleva `libUE4.so` recibe ANGLE y se vuelve a abrir una vez; un reinicio, como el de 60 Hz, solo se ofrece), dónde están los perfiles en los ajustes, los cuatro tipos de ajuste y cuándo rechazar la oferta de 60 Hz, los perfiles cargados ahora y cómo escribir tu propio perfil: la ruta real del archivo, junto a `launcher.json`, un ejemplo para copiar y un botón que abre la carpeta. Al final están los problemas de la tienda y de la cuenta que ningún ajuste del emulador resuelve y otros ajustes útiles. **Ajustes → Perfiles de juegos → ¿Cómo funciona esto?** abre la misma página. Las otras pestañas son **Primeros pasos**, **Atajos** y **Acerca de**, todas en el idioma elegido en los ajustes. [Notas de la v0.34.0, en inglés](docs/releases/v0.34.0.md)
+Desde la v0.34.0 el botón **?** de la barra de título abre la Ayuda en **Juegos y perfiles**, una guía en lenguaje sencillo de cómo el cliente trata los juegos. Muestra los cuatro pasos entre abrir un juego y jugar (lo abres; el cliente busca un perfil en tu `game-profiles.json` y después en la tabla integrada; un juego sin perfil cuyo APK lleva `libUE4.so` recibe ANGLE y se vuelve a abrir una vez; un reinicio, como el de 60 Hz, solo se ofrece), dónde están los perfiles en los ajustes, los cuatro tipos de ajuste y cuándo rechazar la oferta de 60 Hz, los perfiles cargados ahora y cómo escribir tu propio perfil: la ruta real del archivo, junto a `launcher.json`, un ejemplo para copiar y un botón que abre la carpeta. Al final están los problemas de la tienda y de la cuenta que ningún ajuste del emulador resuelve y otros ajustes útiles. **Ajustes → Perfiles de juegos → ¿Cómo funciona esto?** abre la misma página. Las otras pestañas son **Primeros pasos**, **Juego remoto** (v0.36.0), **Atajos** y **Acerca de**, todas en el idioma elegido en los ajustes. [Notas de la v0.34.0, en inglés](docs/releases/v0.34.0.md)
 
 ![Ayuda abierta en Juegos y perfiles, con los cuatro pasos entre abrir un juego y jugar](docs/screenshots/es-es/help.png)
+
+## Juego remoto
+
+Desde la v0.36.0, RustEmuDroid comparte el Android que se ejecuta en tu equipo con otros dispositivos de la red de casa, para que puedas jugarlo en el móvil. La aplicación del móvil es **RustEmuDroid Remote**, un APK publicado con cada versión. La imagen y el sonido van al móvil, los toques del móvil vuelven a Android, y quien está en el equipo puede seguir jugando a la vez. No hay cuenta ni servidor en medio: el móvil habla directamente con el equipo, cifrado. [Notas de la v0.36.0, en inglés](docs/releases/v0.36.0.md)
+
+### Instalar la aplicación en el móvil
+
+Necesitas un móvil de 64 bits con Android 8.0 o posterior, en la misma wifi que el equipo.
+
+1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v0.36.0-debug-signed.apk` para descargarlo.
+2. Abre el archivo descargado, desde la notificación del navegador o su lista de descargas. La primera vez, Android pide dejar que el navegador instale aplicaciones desconocidas: toca **Ajustes**, activa **Permitir de esta fuente**, vuelve y toca **Instalar**.
+3. Abre **RustEmuDroid Remote**. Después puedes volver a desactivar el permiso del navegador.
+
+El APK está firmado con una clave de prueba mientras el proyecto no tiene una clave de publicación. Android puede negarse a instalar una versión posterior encima; en ese caso, desinstala antes la aplicación y vuelve a emparejar. El archivo `.sha256` junto al APK contiene su suma de verificación.
+
+### Emparejar el móvil y jugar
+
+1. En el equipo, inicia Android, haz clic en el icono **Juego remoto** (una pantalla con ondas) de la barra derecha y marca **Compartir este Android en la red de casa**. La primera vez, el sistema puede preguntar si RustEmuDroid puede comunicarse por la red: permite solo **Redes privadas**.
+2. Haz clic en **Generar enlace de emparejamiento**. Aparece un código cuadrado. Funciona una vez, durante 5 minutos.
+3. En el móvil, toca **Leer el código del equipo** y apunta la cámara al código (permite la cámara la primera vez). Sin cámara, haz clic en **Copiar enlace** en el equipo, envía el enlace al móvil y toca **Pegar enlace**.
+4. Comprueba que el móvil y el equipo muestran el mismo número de seguridad de 6 dígitos.
+
+La imagen ocupa la pantalla del móvil y gira con él. Tócala para jugar; el botón atrás del móvil es el **Atrás** de Android. El pequeño tirador de arriba (•••) abre **Atrás**, **Inicio**, **Recientes**, **Cifras** (fotogramas por segundo, retardo, tamaño) y **Desconectar**. La próxima vez, toca el equipo en **Equipos emparejados** en la aplicación, con Compartir activado. Salir de la aplicación termina la sesión.
+
+![Juego remoto en la Ayuda: qué es, cómo emparejar un móvil, seguridad y el aviso de red](docs/screenshots/es-es/remote-help.png)
+
+### Seguridad y límites
+
+- Compartir está desactivado hasta que lo marcas. Activado, RustEmuDroid espera conexiones solo en las direcciones de red privada del equipo (10/8, 172.16/12, 192.168/16 y direcciones IPv6 locales únicas), y solo los dispositivos emparejados obtienen una sesión.
+- El emparejamiento usa el código de un solo uso. El móvil guarda el certificado del equipo y el equipo guarda el del móvil; ambos lo comprueban en cada conexión (TLS 1.3), y la imagen, el sonido y los toques viajan cifrados. El número de seguridad muestra que nadie está en medio.
+- En la ventana **Juego remoto**, **Dispositivos emparejados** → **Quitar** termina las sesiones del dispositivo y tendrá que emparejarse de nuevo; desmarca **Puede controlar** para que un dispositivo solo mire.
+- RustEmuDroid nunca crea ni cambia reglas del cortafuegos. Si la red de casa aparece como pública en el equipo, cámbiala a privada.
+- Esta versión funciona solo en la red de casa; no ofrece conexiones por internet.
+- El otro lado también puede ser otro equipo: **Conectar con otro equipo…** en la misma ventana, o `rustemudroid remote connect <link>`. `remote host`, `remote devices list` y `remote devices revoke <id>` hacen el resto desde la línea de comandos.
+
+**Medido** el 2026-11-30 en el PC de pruebas con Windows (tarjeta gráfica dedicada, Android 17 a 1600 × 900, la repetición de una carrera de karts como juego). Mientras un dispositivo recibía la transmisión, el juego dibujó 134,3 fotogramas por segundo frente a 138,3 sin ella, un 2,9 % menos (mediana de tres repeticiones de cada; un cliente en el mismo PC que recibe la transmisión sin decodificarla hace de móvil). Antes de esta versión, con la ventana copiada en cada composición, la misma prueba costaba un 6,0 %. Un cliente que además decodifica en el mismo PC le cuesta al juego un 14–17 %, así que valora el juego remoto desde otro dispositivo. La transmisión llegó al cliente a 53–58 fotogramas por segundo, 3 ms después de la imagen de la ventana. En un emulador de Android 16 en el mismo PC, la aplicación del móvil se emparejó con el enlace, mostró Android con el decodificador del propio Android (1600 × 900), reprodujo el sonido, y un toque en el móvil abrió una página de los Ajustes en el Android del equipo. Todavía no se ha medido un móvil real por wifi.
 
 ## Utilizar los controles de escritorio
 
