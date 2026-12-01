@@ -989,7 +989,7 @@ mod tests {
     }
 
     #[test]
-    fn copies_overlapping_the_writes_of_a_writer_that_never_pauses_keep_every_colour_and_are_not_taken_for_unwritten()
+    fn copies_overlapping_the_writes_of_a_busy_writer_keep_every_colour_and_are_not_taken_for_unwritten()
      {
         // Frames large enough for a copy to fall into a write: 256x128.
         const LARGE: usize = 256 * 128 * 4;
@@ -1001,7 +1001,10 @@ mod tests {
             // Twice the number of the last frame written, and one less while
             // that frame is being written.
             let progress = Arc::new(AtomicU32::new(0));
-            let (announce, announced) = mpsc::channel();
+            // The newest complete frame, and whether the writer waits in the
+            // middle of the next one for a copy (`copied`).
+            let (announce, announced) = mpsc::channel::<(u32, bool)>();
+            let (copied, wait_copy) = mpsc::channel::<()>();
             let writer = {
                 let (stop, progress) = (stop.clone(), progress.clone());
                 std::thread::spawn(move || {
@@ -1012,16 +1015,27 @@ mod tests {
                         frame += 1;
                         let pixels = picture(frame, LARGE);
                         progress.store(2 * frame - 1, Ordering::SeqCst);
-                        // In pieces, with a chance for the reader between
-                        // them, so that copies fall into the middle of a
-                        // write on a machine with one processor too.
                         for (piece, bytes) in pixels.chunks(LARGE / PIECES).enumerate() {
                             region.write_at(piece * (LARGE / PIECES), bytes);
-                            std::thread::yield_now();
+                            // Every other frame waits half written until the
+                            // reader has copied it, so copies fall into the
+                            // middle of a write whatever the scheduler does
+                            // (a busy machine with few processors ran these
+                            // threads one after the other). The other frames
+                            // run free, for copies that race a write.
+                            if frame % 2 == 0 && piece + 1 == PIECES / 2 {
+                                if announce.send((frame - 1, true)).is_err()
+                                    || wait_copy.recv().is_err()
+                                {
+                                    return;
+                                }
+                            } else {
+                                std::thread::yield_now();
+                            }
                         }
                         progress.store(2 * frame, Ordering::SeqCst);
                         // As the emulator: the message follows the write.
-                        if announce.send(frame).is_err() {
+                        if announce.send((frame, false)).is_err() {
                             break;
                         }
                     }
@@ -1031,9 +1045,10 @@ mod tests {
             let (mut copies, mut overlapping, mut torn) = (0, 0, 0);
             while overlapping < OVERLAPS && started.elapsed() < Duration::from_secs(60) {
                 // As the reader: wait for a message, jump to the newest.
-                let mut newest: u32 = announced.recv().unwrap();
-                while let Ok(newer) = announced.try_recv() {
-                    newest = newer;
+                let (mut newest, mut waiting) = announced.recv().unwrap();
+                while let Ok((newer, waits)) = announced.try_recv() {
+                    newest = newest.max(newer);
+                    waiting |= waits;
                 }
                 let before = progress.load(Ordering::SeqCst);
                 let pixels = frames.copy(LARGE).unwrap();
@@ -1067,6 +1082,9 @@ mod tests {
                     frames.unwritten()
                 );
                 copies += 1;
+                if waiting {
+                    let _ = copied.send(());
+                }
                 // A write was going on when the copy began, or one began or
                 // ended during it.
                 overlapping += u32::from(before % 2 == 1 || after != before);
@@ -1074,6 +1092,7 @@ mod tests {
             }
             stop.store(true, Ordering::Relaxed);
             drop(announced);
+            drop(copied);
             writer.join().unwrap();
             assert!(
                 overlapping >= OVERLAPS,
