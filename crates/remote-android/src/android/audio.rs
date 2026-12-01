@@ -70,7 +70,7 @@ impl PacketDecoder for SystemDecoder {
         }
         match self
             .codec
-            .dequeue_input_buffer(Duration::from_millis(5))
+            .dequeue_input_buffer(Duration::from_millis(2))
             .map_err(|e| format!("{e:?}"))?
         {
             DequeuedInputBufferResult::Buffer(mut buffer) => {
@@ -93,12 +93,13 @@ impl PacketDecoder for SystemDecoder {
             }
             DequeuedInputBufferResult::TryAgainLater => return Err("decoder busy".into()),
         }
+        // This runs on the network's thread: it takes what is decoded and
+        // never waits for the rest, which comes out with the next packet.
         let mut written = 0;
-        let mut wait = Duration::from_millis(5);
         loop {
             match self
                 .codec
-                .dequeue_output_buffer(wait)
+                .dequeue_output_buffer(Duration::ZERO)
                 .map_err(|e| format!("{e:?}"))?
             {
                 DequeuedOutputBufferInfoResult::Buffer(buffer) => {
@@ -114,7 +115,6 @@ impl PacketDecoder for SystemDecoder {
                         written += 1;
                     }
                     let _ = self.codec.release_output_buffer(buffer, false);
-                    wait = Duration::ZERO;
                 }
                 DequeuedOutputBufferInfoResult::OutputFormatChanged
                 | DequeuedOutputBufferInfoResult::OutputBuffersChanged => {}
