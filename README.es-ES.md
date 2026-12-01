@@ -13,7 +13,7 @@ Los juegos de la captura se instalaron en el perfil de prueba. Un perfil nuevo c
 ## Ejecutar una versión compilada
 
 1. Abre la [última versión en GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) y busca **Assets**.
-2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v0.36.0, los archivos son `RustEmuDroid-v0.36.0-windows-x86_64.zip` y `RustEmuDroid-v0.36.0-linux-x86_64.tar.gz`. La versión también incluye la aplicación del móvil para el [juego remoto](#juego-remoto), `RustEmuDroid-Remote-…apk`.
+2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v0.37.0, los archivos son `RustEmuDroid-v0.37.0-windows-x86_64.zip` y `RustEmuDroid-v0.37.0-linux-x86_64.tar.gz`. La versión también incluye la aplicación del móvil para el [juego remoto](#juego-remoto), `RustEmuDroid-Remote-…apk`.
 3. En Windows, abre `rustemudroid.exe`. En Linux, ejecuta `./rustemudroid` desde la carpeta extraída. En un equipo sin entorno Android, selecciona **Instalar entorno o imagen de Android**.
 
 | Tarea | Windows PowerShell | Linux |
@@ -138,19 +138,19 @@ Desde la v0.35.0 un **modelo de dispositivo** hace que Android se presente a las
 
 ## Ayuda
 
-Desde la v0.34.0 el botón **?** de la barra de título abre la Ayuda en **Juegos y perfiles**, una guía en lenguaje sencillo de cómo el cliente trata los juegos. Muestra los cuatro pasos entre abrir un juego y jugar (lo abres; el cliente busca un perfil en tu `game-profiles.json` y después en la tabla integrada; un juego sin perfil cuyo APK lleva `libUE4.so` recibe ANGLE y se vuelve a abrir una vez; un reinicio, como el de 60 Hz, solo se ofrece), dónde están los perfiles en los ajustes, los cuatro tipos de ajuste y cuándo rechazar la oferta de 60 Hz, los perfiles cargados ahora y cómo escribir tu propio perfil: la ruta real del archivo, junto a `launcher.json`, un ejemplo para copiar y un botón que abre la carpeta. Al final están los problemas de la tienda y de la cuenta que ningún ajuste del emulador resuelve y otros ajustes útiles. **Ajustes → Perfiles de juegos → ¿Cómo funciona esto?** abre la misma página. Las otras pestañas son **Primeros pasos**, **Juego remoto** (v0.36.0), **Atajos** y **Acerca de**, todas en el idioma elegido en los ajustes. [Notas de la v0.34.0, en inglés](docs/releases/v0.34.0.md)
+Desde la v0.34.0 el botón **?** de la barra de título abre la Ayuda en **Juegos y perfiles**, una guía en lenguaje sencillo de cómo el cliente trata los juegos. Muestra los cuatro pasos entre abrir un juego y jugar (lo abres; el cliente busca un perfil en tu `game-profiles.json` y después en la tabla integrada; un juego sin perfil cuyo APK lleva `libUE4.so` recibe ANGLE y se vuelve a abrir una vez; un reinicio, como el de 60 Hz, solo se ofrece), dónde están los perfiles en los ajustes, los cuatro tipos de ajuste y cuándo rechazar la oferta de 60 Hz, los perfiles cargados ahora y cómo escribir tu propio perfil: la ruta real del archivo, junto a `launcher.json`, un ejemplo para copiar y un botón que abre la carpeta. Al final están los problemas de la tienda y de la cuenta que ningún ajuste del emulador resuelve y otros ajustes útiles. **Ajustes → Perfiles de juegos → ¿Cómo funciona esto?** abre la misma página. Las otras pestañas son **Primeros pasos**, **Juego remoto** (v0.37.0), **Atajos** y **Acerca de**, todas en el idioma elegido en los ajustes. [Notas de la v0.34.0, en inglés](docs/releases/v0.34.0.md)
 
 ![Ayuda abierta en Juegos y perfiles, con los cuatro pasos entre abrir un juego y jugar](docs/screenshots/es-es/help.png)
 
 ## Juego remoto
 
-Desde la v0.36.0, RustEmuDroid comparte el Android que se ejecuta en tu equipo con otros dispositivos de la red de casa, para que puedas jugarlo en el móvil. La aplicación del móvil es **RustEmuDroid Remote**, un APK publicado con cada versión. La imagen y el sonido van al móvil, los toques del móvil vuelven a Android, y quien está en el equipo puede seguir jugando a la vez. No hay cuenta ni servidor en medio: el móvil habla directamente con el equipo, cifrado. [Notas de la v0.36.0, en inglés](docs/releases/v0.36.0.md)
+Desde la v0.37.0, RustEmuDroid comparte el Android que se ejecuta en tu equipo con otros dispositivos de la red de casa, para que puedas jugarlo en el móvil. La aplicación del móvil es **RustEmuDroid Remote**, un APK publicado con cada versión. La imagen y el sonido van al móvil, los toques del móvil vuelven a Android, y quien está en el equipo puede seguir jugando a la vez. No hay cuenta ni servidor en medio: el móvil habla directamente con el equipo, cifrado. [Notas de la v0.37.0, en inglés](docs/releases/v0.37.0.md)
 
 ### Instalar la aplicación en el móvil
 
 Necesitas un móvil de 64 bits con Android 8.0 o posterior, en la misma wifi que el equipo.
 
-1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v0.36.0-debug-signed.apk` para descargarlo.
+1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v0.37.0-debug-signed.apk` para descargarlo.
 2. Abre el archivo descargado, desde la notificación del navegador o su lista de descargas. La primera vez, Android pide dejar que el navegador instale aplicaciones desconocidas: toca **Ajustes**, activa **Permitir de esta fuente**, vuelve y toca **Instalar**. Si Android avisa de una aplicación desconocida, toca **Más detalles** → **Instalar de todos modos**: la aplicación no viene de una tienda, y su código está en este repositorio.
 3. Abre **RustEmuDroid Remote**. Después puedes volver a desactivar el permiso del navegador.
 

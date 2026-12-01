@@ -11,7 +11,7 @@ RustEmuDroid runs Android games and apps in one desktop window on x86-64 Windows
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v0.36.0, the files are `RustEmuDroid-v0.36.0-windows-x86_64.zip` and `RustEmuDroid-v0.36.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v0.37.0, the files are `RustEmuDroid-v0.37.0-windows-x86_64.zip` and `RustEmuDroid-v0.37.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -136,19 +136,19 @@ From v0.35.0 a **device model** makes Android present itself to apps as a known 
 
 ## Help
 
-From v0.34.0 the **?** button in the title bar opens Help at **Games and profiles**, a plain-language guide to how the client handles games. It shows the four steps between opening a game and playing it (you open it; the client looks for a profile in your `game-profiles.json`, then in the built-in table; a game without one whose APK carries `libUE4.so` gets ANGLE and is reopened once; a restart, such as 60 Hz, is only offered), where the profiles are in Settings, the four kinds of adjustment and when to decline the 60 Hz offer, the profiles loaded right now, and how to write your own profile: the actual path of the file next to `launcher.json`, an example to copy and a button that opens the folder. It ends with the store and account problems that no setting of the emulator solves and other useful settings. **Settings → Game profiles → How does this work?** opens the same page. The other tabs are **Getting started**, **Remote play** (v0.36.0), **Shortcuts** and **About**, all in the language chosen in Settings. [v0.34.0 notes](docs/releases/v0.34.0.md)
+From v0.34.0 the **?** button in the title bar opens Help at **Games and profiles**, a plain-language guide to how the client handles games. It shows the four steps between opening a game and playing it (you open it; the client looks for a profile in your `game-profiles.json`, then in the built-in table; a game without one whose APK carries `libUE4.so` gets ANGLE and is reopened once; a restart, such as 60 Hz, is only offered), where the profiles are in Settings, the four kinds of adjustment and when to decline the 60 Hz offer, the profiles loaded right now, and how to write your own profile: the actual path of the file next to `launcher.json`, an example to copy and a button that opens the folder. It ends with the store and account problems that no setting of the emulator solves and other useful settings. **Settings → Game profiles → How does this work?** opens the same page. The other tabs are **Getting started**, **Remote play** (v0.37.0), **Shortcuts** and **About**, all in the language chosen in Settings. [v0.34.0 notes](docs/releases/v0.34.0.md)
 
 ![Help open at Games and profiles, with the four steps between opening a game and playing it](docs/screenshots/en-us/help.png)
 
 ## Remote play
 
-From v0.36.0, RustEmuDroid shares the Android running on your computer with other devices on your home network, so you can play it on your phone. The phone app is **RustEmuDroid Remote**, an APK published with each release. The picture and the sound go to the phone, the phone's touches come back to Android, and the person at the computer can keep playing at the same time. There is no account and no server in between: the phone talks straight to the computer, encrypted. [v0.36.0 notes](docs/releases/v0.36.0.md)
+From v0.37.0, RustEmuDroid shares the Android running on your computer with other devices on your home network, so you can play it on your phone. The phone app is **RustEmuDroid Remote**, an APK published with each release. The picture and the sound go to the phone, the phone's touches come back to Android, and the person at the computer can keep playing at the same time. There is no account and no server in between: the phone talks straight to the computer, encrypted. [v0.37.0 notes](docs/releases/v0.37.0.md)
 
 ### Install the app on your phone
 
 You need a 64-bit phone with Android 8.0 or later on the same Wi-Fi as the computer.
 
-1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v0.36.0-debug-signed.apk` to download it.
+1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v0.37.0-debug-signed.apk` to download it.
 2. Open the downloaded file, from the browser's notification or its downloads list. The first time, Android asks to let the browser install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. If Android then warns about an unknown app, tap **More details** → **Install anyway**: the app is not from a store, and its source is this repository.
 3. Open **RustEmuDroid Remote**. You can turn the browser's permission off again afterwards.
 

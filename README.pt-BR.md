@@ -11,7 +11,7 @@ O RustEmuDroid executa jogos e aplicativos Android em uma única janela no Windo
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v0.36.0, os arquivos são `RustEmuDroid-v0.36.0-windows-x86_64.zip` e `RustEmuDroid-v0.36.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v0.37.0, os arquivos são `RustEmuDroid-v0.37.0-windows-x86_64.zip` e `RustEmuDroid-v0.37.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -136,19 +136,19 @@ A partir da v0.35.0 um **modelo do aparelho** faz o Android se apresentar aos ap
 
 ## Ajuda
 
-A partir da v0.34.0 o botão **?** da barra de título abre a Ajuda em **Jogos e perfis**, um guia em linguagem simples de como o cliente cuida dos jogos. Ele mostra os quatro passos entre abrir um jogo e jogar (você abre; o cliente procura um perfil no seu `game-profiles.json` e depois na tabela embutida; um jogo sem perfil cujo APK traz `libUE4.so` recebe o ANGLE e é reaberto uma vez; um reinício, como o de 60 Hz, só é oferecido), onde ficam os perfis nas configurações, os quatro tipos de ajuste e quando recusar a oferta de 60 Hz, os perfis carregados agora e como escrever o seu próprio perfil: o caminho real do arquivo, ao lado do `launcher.json`, um exemplo para copiar e um botão que abre a pasta. No fim estão os problemas da loja e da conta que nenhuma configuração do emulador resolve e outros ajustes úteis. **Configurações → Perfis de jogos → Como isso funciona?** abre a mesma página. As outras abas são **Primeiros passos**, **Jogar remoto** (v0.36.0), **Atalhos** e **Sobre**, todas no idioma escolhido nas configurações. [Notas da v0.34.0, em inglês](docs/releases/v0.34.0.md)
+A partir da v0.34.0 o botão **?** da barra de título abre a Ajuda em **Jogos e perfis**, um guia em linguagem simples de como o cliente cuida dos jogos. Ele mostra os quatro passos entre abrir um jogo e jogar (você abre; o cliente procura um perfil no seu `game-profiles.json` e depois na tabela embutida; um jogo sem perfil cujo APK traz `libUE4.so` recebe o ANGLE e é reaberto uma vez; um reinício, como o de 60 Hz, só é oferecido), onde ficam os perfis nas configurações, os quatro tipos de ajuste e quando recusar a oferta de 60 Hz, os perfis carregados agora e como escrever o seu próprio perfil: o caminho real do arquivo, ao lado do `launcher.json`, um exemplo para copiar e um botão que abre a pasta. No fim estão os problemas da loja e da conta que nenhuma configuração do emulador resolve e outros ajustes úteis. **Configurações → Perfis de jogos → Como isso funciona?** abre a mesma página. As outras abas são **Primeiros passos**, **Jogar remoto** (v0.37.0), **Atalhos** e **Sobre**, todas no idioma escolhido nas configurações. [Notas da v0.34.0, em inglês](docs/releases/v0.34.0.md)
 
 ![Ajuda aberta em Jogos e perfis, com os quatro passos entre abrir um jogo e jogar](docs/screenshots/pt-br/help.png)
 
 ## Jogar à distância
 
-A partir da v0.36.0, o RustEmuDroid compartilha o Android que roda no seu PC com outros aparelhos da rede de casa, e você pode jogá-lo no celular. O app do celular é o **RustEmuDroid Remote**, um APK publicado com cada versão. A imagem e o som vão para o celular, os toques do celular voltam para o Android, e quem está no PC pode continuar jogando ao mesmo tempo. Não há conta nem servidor no meio: o celular fala direto com o PC, com criptografia. [Notas da v0.36.0, em inglês](docs/releases/v0.36.0.md)
+A partir da v0.37.0, o RustEmuDroid compartilha o Android que roda no seu PC com outros aparelhos da rede de casa, e você pode jogá-lo no celular. O app do celular é o **RustEmuDroid Remote**, um APK publicado com cada versão. A imagem e o som vão para o celular, os toques do celular voltam para o Android, e quem está no PC pode continuar jogando ao mesmo tempo. Não há conta nem servidor no meio: o celular fala direto com o PC, com criptografia. [Notas da v0.37.0, em inglês](docs/releases/v0.37.0.md)
 
 ### Instalar o app no celular
 
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
-1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v0.36.0-debug-signed.apk` para baixar.
+1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v0.37.0-debug-signed.apk` para baixar.
 2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 
