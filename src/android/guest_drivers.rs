@@ -37,7 +37,9 @@
 //!   first-stage ramdisk, uncompressed, whose mount table mounts `/vendor`
 //!   from that disk first and keeps the original entries as the fallback. The
 //!   engine gets it through `-ramdisk`; without it Android mounts the image's
-//!   own vendor partition and the disk goes unused.
+//!   own vendor partition and the disk goes unused. The engine reads the
+//!   image's modem files from the folder of that ramdisk, so the image's
+//!   `data/misc/modem_simulator` is copied next to it.
 //!
 //! A device model ([`crate::game_profiles::devices`]) uses the same two
 //! files: the ramdisk also carries `system/etc/ramdisk/build.prop`, which
@@ -122,6 +124,11 @@ const VENDOR_PROPS: &str = "/build.prop";
 const VENDOR_DEVICE: &str = "/dev/block/pci/pci0000:00/0000:00:07.0/by-name/vendor";
 
 const FOLDER: &str = "guest-drivers";
+/// The engine copies the modem's SIM profiles into the virtual device folder
+/// from this folder next to the ramdisk it starts with, not from the image's
+/// folder. Without them it starts without a modem: Android's radio service
+/// then ends every few seconds and the phone process stops responding.
+const MODEM_DATA: &str = "data/misc/modem_simulator";
 const STATE_FILE: &str = "state.json";
 /// Read by the engine from the virtual device folder in place of the image's `vendor.img`.
 const VENDOR_FILE: &str = "vendor-qemu.img";
@@ -328,6 +335,9 @@ fn apply_with(
             vendor,
             image,
         }) => {
+            // Without the modem's files the boot still goes on, as with an
+            // older client.
+            let _ = copy_modem_data(system_dir, places.folder);
             command.arg("-ramdisk").arg(&ramdisk);
             Outcome {
                 note: off_note.or_else(|| {
@@ -550,6 +560,33 @@ fn prepare(
         vendor: out_vendor,
         image,
     })
+}
+
+/// Copies the image's [`MODEM_DATA`] folder next to the profile's ramdisk
+/// (`folder`), where the engine looks for it. Files already equal are left
+/// alone; an image without the folder needs nothing.
+fn copy_modem_data(system_dir: &Path, folder: &Path) -> io::Result<()> {
+    fn copy_tree(from: &Path, to: &Path) -> io::Result<()> {
+        fs::create_dir_all(to)?;
+        for item in fs::read_dir(from)? {
+            let item = item?;
+            let (source, target) = (item.path(), to.join(item.file_name()));
+            if item.file_type()?.is_dir() {
+                copy_tree(&source, &target)?;
+            } else {
+                let bytes = fs::read(&source)?;
+                if fs::read(&target).ok().as_deref() != Some(bytes.as_slice()) {
+                    write_atomically(&target, &bytes)?;
+                }
+            }
+        }
+        Ok(())
+    }
+    let source = system_dir.join(MODEM_DATA);
+    if !source.is_dir() {
+        return Ok(());
+    }
+    copy_tree(&source, &folder.join(MODEM_DATA))
 }
 
 fn write_atomically(path: &Path, bytes: &[u8]) -> io::Result<()> {
@@ -1407,6 +1444,72 @@ mod tests {
             Locale::EnUs,
         );
         assert_eq!(fs::read(&vendor).unwrap(), b"the user's own");
+    }
+
+    #[test]
+    fn the_modem_files_of_the_image_go_next_to_the_ramdisk() {
+        let (dir, supported) = image();
+        let modem = dir.path().join(MODEM_DATA);
+        fs::create_dir_all(modem.join("etc/modem_simulator/files")).unwrap();
+        fs::write(modem.join("iccprofile_for_sim0.xml"), b"<IccProfile/>").unwrap();
+        fs::write(
+            modem.join("etc/modem_simulator/files/numeric_operator.xml"),
+            b"<operators/>",
+        )
+        .unwrap();
+        let root = dir.path().join("profile");
+        fs::create_dir_all(root.join("device")).unwrap();
+        for (plan, payload) in [(Plan::Apply, TEST_PAYLOAD), (Plan::SwitchedOff, &[][..])] {
+            // Switched off, a device model still starts from the profile's ramdisk.
+            let model = devices::find("phone-a").filter(|_| plan == Plan::SwitchedOff);
+            let (command, _) = run_model(
+                plan,
+                dir.path(),
+                &root,
+                payload,
+                model,
+                supported,
+                Locale::EnUs,
+            );
+            let arguments = args(&command);
+            assert_eq!(arguments[0], "-ramdisk", "{plan:?}");
+            // The engine takes the modem's files from the ramdisk's folder.
+            let next_to = Path::new(&arguments[1]).parent().unwrap().join(MODEM_DATA);
+            assert_eq!(
+                fs::read(next_to.join("iccprofile_for_sim0.xml")).unwrap(),
+                b"<IccProfile/>"
+            );
+            assert_eq!(
+                fs::read(next_to.join("etc/modem_simulator/files/numeric_operator.xml")).unwrap(),
+                b"<operators/>"
+            );
+        }
+        // A changed file of the image is copied again.
+        fs::write(
+            modem.join("iccprofile_for_sim0.xml"),
+            b"<IccProfile v=\"2\"/>",
+        )
+        .unwrap();
+        let _ = run(
+            Plan::Apply,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            supported,
+            Locale::EnUs,
+        );
+        assert_eq!(
+            fs::read(
+                root.join(FOLDER)
+                    .join(MODEM_DATA)
+                    .join("iccprofile_for_sim0.xml")
+            )
+            .unwrap(),
+            b"<IccProfile v=\"2\"/>"
+        );
+        // An image without the folder: nothing to copy, the boot goes on.
+        assert!(copy_modem_data(&dir.path().join("none"), &root.join("x")).is_ok());
+        assert!(!root.join("x").exists());
     }
 
     #[test]
