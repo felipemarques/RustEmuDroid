@@ -4,8 +4,10 @@
     {
       "package": "com.tencent.ig",
       "card": "any",
-      "why": "Android's own OpenGL ES driver ended this game on its first frames; ANGLE over Vulkan does not (since v0.2.1).",
-      "gles_driver": "angle"
+      "why": "Through ANGLE the game ended in Android's Vulkan driver when its graphics level was changed (2 of 2 tries, once more after its data download); with Android's own OpenGL ES driver, which no longer ends it on its first frames, the change applies and the training map is drawn. On the image's own model its frame-rate list stops at 30 FPS; with this device model it offers four higher options: 29.0 to 29.2 FPS stock at 60 Hz, 72.9 FPS with the model and its highest option at 120 Hz on the training map (v0.35.0).",
+      "gles_driver": "native",
+      "refresh_rate": 120,
+      "device": "phone-a"
     },
     {
       "package": "com.ALIyerEdon.FPSWW2URP",
@@ -42,6 +44,12 @@
       "package": "com.netease.newspike",
       "card": "any",
       "why": "With Android's own OpenGL ES driver the ground of the training map is drawn black (walls, sky and objects are fine); through ANGLE it is drawn at about the same frame rate: 55.0 FPS native, 54.1 FPS through ANGLE (v0.32.0).",
+      "gles_driver": "angle"
+    },
+    {
+      "package": "com.HoYoverse.hkrpgoversea",
+      "card": "any",
+      "why": "With Android's own OpenGL ES driver the game ended during its start logo, on a null pointer in its engine's graphics thread right after the OpenGL ES encoder refused a vertex attribute outside its buffer (v0.31.0, and again with the client of this entry); through ANGLE it ran for three minutes, drew its 3D background and reached its account login screen (v0.35.0, again with the client of this entry).",
       "gles_driver": "angle"
     },
     {

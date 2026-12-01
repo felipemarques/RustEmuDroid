@@ -1053,15 +1053,15 @@ mod tests {
             [("unity".to_owned(), "-force-gles30".to_owned())]
         );
         assert_eq!(catalog.resolve(crash, CardClass::Dedicated), None);
-        // The ANGLE choice of v0.2.1 stays on every card.
+        // Games choosing ANGLE on every card get it on every card.
         for card in [
             CardClass::Unknown,
             CardClass::Integrated,
             CardClass::Dedicated,
         ] {
             let (angle, back) = catalog.guest_drivers(card, &BTreeSet::new());
-            assert!(angle.contains(&"com.tencent.ig".to_owned()));
-            assert!(back.is_empty());
+            assert!(angle.contains(&"jp.konami.pesam".to_owned()));
+            assert!(!back.iter().any(|package| angle.contains(package)));
             assert_eq!(
                 angle.contains(&crash.to_owned()),
                 card == CardClass::Integrated
@@ -1131,19 +1131,19 @@ mod tests {
 
     #[test]
     fn a_game_switched_off_gets_nothing_and_its_angle_choice_is_taken_back() {
-        let catalog = Catalog::from_entries(built_in(), &["com.tencent.ig"]);
+        let catalog = Catalog::from_entries(built_in(), &["jp.konami.pesam"]);
         assert_eq!(
-            catalog.resolve("com.tencent.ig", CardClass::Dedicated),
+            catalog.resolve("jp.konami.pesam", CardClass::Dedicated),
             None
         );
         assert!(
             catalog
-                .entry_for("com.tencent.ig", CardClass::Dedicated)
+                .entry_for("jp.konami.pesam", CardClass::Dedicated)
                 .is_some()
         );
         let (angle, back) = catalog.guest_drivers(CardClass::Dedicated, &BTreeSet::new());
-        assert!(!angle.contains(&"com.tencent.ig".to_owned()));
-        assert_eq!(back, ["com.tencent.ig"]);
+        assert!(!angle.contains(&"jp.konami.pesam".to_owned()));
+        assert!(back.contains(&"jp.konami.pesam".to_owned()));
     }
 
     #[test]
@@ -1367,6 +1367,7 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             "com.proximabeta.mf.uamo",
             "com.miraclegames.farlight84",
             "com.netease.newspike",
+            "com.HoYoverse.hkrpgoversea",
         ] {
             for card in [
                 CardClass::Unknown,
@@ -1408,6 +1409,7 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             "org.example.big",
             "org.example.off",
             "com.tencent.ig",
+            "jp.konami.pesam",
         ]
         .into_iter()
         .map(str::to_owned)
@@ -1424,7 +1426,11 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
         assert!(!angle.contains(&"org.example.off".to_owned()));
         assert!(!catalog.engine_rule_applies("org.example.off", card));
         // Once each.
-        assert_eq!(angle.iter().filter(|p| *p == "com.tencent.ig").count(), 1);
+        assert_eq!(angle.iter().filter(|p| *p == "jp.konami.pesam").count(), 1);
+        // A built-in entry choosing Android's own driver wins over the rule.
+        assert!(!angle.contains(&"com.tencent.ig".to_owned()));
+        assert!(back.contains(&"com.tencent.ig".to_owned()));
+        assert!(!catalog.engine_rule_applies("com.tencent.ig", card));
         // RUSTEMUDROID_GAME_PROFILES=0: an empty catalog, no rule.
         let off = Catalog::default();
         assert!(!off.enabled());
@@ -1458,13 +1464,24 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             assert!(needs.missing_from(&at(120)).is_empty());
             assert!(needs.missing_from(&BootNeeds::default()).is_empty());
         }
-        // No built-in entry asks for more than 60 Hz: none was measured
-        // above 60 frames per second.
-        assert!(
-            built_in()
-                .iter()
-                .all(|entry| entry.settings.refresh_rate.is_none_or(|rate| rate <= 60))
-        );
+        // The only built-in entry above 60 Hz is the game measured above 60
+        // frames per second (73 FPS at 120 Hz with its device model).
+        let faster: Vec<&str> = catalog
+            .entries()
+            .iter()
+            .filter(|entry| entry.settings.refresh_rate.is_some_and(|rate| rate > 60))
+            .map(|entry| entry.package.as_str())
+            .collect();
+        assert_eq!(faster, ["com.tencent.ig"]);
+        let shooter = &catalog
+            .resolve("com.tencent.ig", CardClass::Dedicated)
+            .unwrap()
+            .settings;
+        assert_eq!(shooter.gles_driver, Some(GlesDriver::Native));
+        assert_eq!(shooter.device.as_deref(), Some("phone-a"));
+        let needs = shooter.boot_needs(Some(144));
+        assert_eq!(needs.refresh_rate, Some(120));
+        assert_eq!(needs.device.as_deref(), Some("phone-a"));
         // A faster game still gets the faster rate, never 60.
         assert_eq!(restart_rate(Some(120), Some(90)), Some(120));
         assert_eq!(restart_rate(Some(90), Some(120)), None);
