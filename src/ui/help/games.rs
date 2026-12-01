@@ -372,9 +372,9 @@ fn kinds(ui: &mut egui::Ui, l: Locale) {
         "**Cuándo rechazar la oferta de 60 Hz:** si en las opciones del propio juego elegiste una tasa de fotogramas superior a 60 y, a 90 Hz, el juego de verdad supera los 60, responde **Ahora no**. A 60 Hz quedaría limitado a 60.",
     ));
     note(ui, l.pick(
-        "Um perfil também pode pedir mais de 60 Hz para um jogo que desenha mais de 60 quadros. Isso vale só enquanto o jogo está na frente, até a taxa do seu monitor.",
-        "A profile can also ask for more than 60 Hz for a game that draws more than 60 frames. That applies only while the game is in front, up to your monitor's rate.",
-        "Un perfil también puede pedir más de 60 Hz para un juego que dibuja más de 60 fotogramas. Solo se aplica mientras el juego está en primer plano, hasta la frecuencia de tu monitor.",
+        "Um perfil também pode pedir mais de 60 Hz para um jogo que desenha mais de 60 quadros. Isso vale só enquanto o jogo está na frente, até a taxa do seu monitor. O Android só deixa o jogo passar de 60 se isso já valia quando ele abriu; se não, o emulador abre o jogo de novo, uma vez.",
+        "A profile can also ask for more than 60 Hz for a game that draws more than 60 frames. That applies only while the game is in front, up to your monitor's rate. Android lets the game go above 60 only if this was already in place when it opened; if not, the emulator opens the game again, once.",
+        "Un perfil también puede pedir más de 60 Hz para un juego que dibuja más de 60 fotogramas. Solo se aplica mientras el juego está en primer plano, hasta la frecuencia de tu monitor. Android solo deja que el juego pase de 60 si esto ya estaba activo cuando se abrió; si no, el emulador vuelve a abrir el juego, una vez.",
     ));
     subtitle(
         ui,

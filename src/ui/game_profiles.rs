@@ -62,7 +62,14 @@ pub(super) struct Offer {
 }
 
 enum Job {
-    Floor(u16),
+    /// Android's refresh floor at `rate` for `package`, which is opened again
+    /// (with `extras`) when its process started before games were allowed
+    /// above 60 frames per second.
+    Floor {
+        rate: u16,
+        package: String,
+        extras: Vec<(String, String)>,
+    },
     Unfloor,
     /// Opens `package` with `extras` unless its process is `known`.
     Relaunch {
@@ -140,6 +147,8 @@ pub(super) struct GameRuntime {
     /// The profiled game in front, as last seen.
     front: Option<String>,
     floor_on: bool,
+    /// The monitor's rate at the last observation.
+    monitor: Option<u16>,
     /// Game processes opened with their launch extras.
     launched: BTreeMap<String, u32>,
     /// A game to open once Android is ready (after its restart).
@@ -199,6 +208,7 @@ impl GameRuntime {
             replies,
             front: None,
             floor_on: false,
+            monitor: None,
             launched: BTreeMap::new(),
             open_when_ready,
             identity,
@@ -295,11 +305,26 @@ impl GameRuntime {
             return;
         };
         let card = self.facts.as_ref().map_or(CardClass::Unknown, |f| f.card);
-        let extras = self
+        let settings = self
             .catalog
             .resolve(&package, card)
-            .map(|entry| entry.settings.launch_extras.clone())
+            .map(|entry| entry.settings.clone())
             .unwrap_or_default();
+        let extras = settings.launch_extras.clone();
+        // Android fixes a game's default frame rate when its process starts:
+        // the floor goes first, so the game opens free to go above 60.
+        if let Some(rate) = self
+            .facts
+            .as_ref()
+            .and_then(|facts| floor_rate(&settings, facts, self.monitor))
+        {
+            self.floor_on = true;
+            let _ = self.jobs.send(Job::Floor {
+                rate,
+                package: package.clone(),
+                extras: extras.clone(),
+            });
+        }
         let _ = self.jobs.send(Job::Relaunch {
             package,
             extras,
@@ -339,6 +364,7 @@ impl GameRuntime {
         offered: &mut std::collections::BTreeSet<String>,
     ) -> Option<Offer> {
         self.poll();
+        self.monitor = monitor.or(self.monitor);
         let facts = self.facts.clone()?;
         let foreground = foreground?;
         if self.seen.as_deref() != Some(foreground) {
@@ -411,13 +437,13 @@ impl GameRuntime {
         facts: &SessionFacts,
         monitor: Option<u16>,
     ) {
-        if let (Some(wanted), Some(running)) = (settings.refresh_rate, facts.boot.refresh_rate)
-            && running > 60
-            && facts.high_refresh_ready
-            && crate::game_profiles::effective_refresh(wanted, monitor).is_some()
-        {
+        if let Some(rate) = floor_rate(settings, facts, monitor) {
             self.floor_on = true;
-            let _ = self.jobs.send(Job::Floor(running));
+            let _ = self.jobs.send(Job::Floor {
+                rate,
+                package: package.to_owned(),
+                extras: settings.launch_extras.clone(),
+            });
         }
         if !settings.launch_extras.is_empty() {
             let _ = self.jobs.send(Job::Relaunch {
@@ -448,6 +474,25 @@ impl Drop for GameRuntime {
     }
 }
 
+/// The rate Android started with, when `settings` want the game above 60
+/// frames per second and that Android can let it.
+fn floor_rate(settings: &Settings, facts: &SessionFacts, monitor: Option<u16>) -> Option<u16> {
+    let (wanted, running) = (settings.refresh_rate?, facts.boot.refresh_rate?);
+    (running > 60
+        && facts.high_refresh_ready
+        && crate::game_profiles::effective_refresh(wanted, monitor).is_some())
+    .then_some(running)
+}
+
+/// Whether the game's process `running` has to be opened again once the
+/// floor is on. Android gives a game its default frame rate, 60, when the
+/// process starts while games are held at 60, and keeps it for the life of
+/// the process. `turned_on`: the floor allowed games above 60 just now;
+/// `free`: the processes started while they were allowed.
+fn reopen_for_floor(turned_on: bool, running: Option<u32>, free: &BTreeSet<u32>) -> bool {
+    turned_on && running.is_some_and(|pid| !free.contains(&pid))
+}
+
 fn title(locale: Locale) -> &'static str {
     locale.pick("Perfis de jogos", "Game profiles", "Perfiles de juegos")
 }
@@ -462,14 +507,23 @@ fn locale_in_use(locale: Locale) -> &'static str {
 
 fn work(guest: &Guest, inbox: &Receiver<Job>, outbox: &Sender<Reply>, locale: Locale) {
     let mut floor: Option<GameFloor> = None;
+    // Game processes started while games were allowed above 60, and those
+    // this worker opened with their launch extras.
+    let mut free: BTreeSet<u32> = BTreeSet::new();
+    let mut opened: BTreeSet<u32> = BTreeSet::new();
     for job in inbox {
         match job {
-            Job::Floor(rate) => {
+            Job::Floor {
+                rate,
+                package,
+                extras,
+            } => {
                 if floor.is_some() {
                     continue;
                 }
                 match GameFloor::apply(&guest.adb, &guest.serial, &guest.avd, rate, locale) {
                     Ok(applied) => {
+                        let turned_on = applied.turned_on();
                         floor = Some(applied);
                         let _ = outbox.send(Reply::Note(format!(
                             "{}: {rate} Hz",
@@ -479,6 +533,21 @@ fn work(guest: &Guest, inbox: &Receiver<Job>, outbox: &Sender<Reply>, locale: Lo
                                 "Perfiles de juegos: frecuencia mínima de Android con el juego en primer plano",
                             )
                         )));
+                        if reopen_for_floor(turned_on, guest.pid(&package), &free)
+                            && let Some(pid) = relaunch(guest, &package, &extras, None, true)
+                        {
+                            free.insert(pid);
+                            opened.insert(pid);
+                            let _ = outbox.send(Reply::Launched(package.clone(), pid));
+                            let _ = outbox.send(Reply::Note(format!(
+                                "{}: {package}",
+                                locale.pick(
+                                    "Perfis de jogos: jogo aberto de novo para passar de 60 quadros por segundo",
+                                    "Game profiles: game opened again so that it can go above 60 frames per second",
+                                    "Perfiles de juegos: juego abierto de nuevo para que pueda pasar de 60 fotogramas por segundo",
+                                )
+                            )));
+                        }
                     }
                     Err(error) => {
                         let _ = outbox.send(Reply::Note(format!("{}: {error}", title(locale))));
@@ -506,7 +575,13 @@ fn work(guest: &Guest, inbox: &Receiver<Job>, outbox: &Sender<Reply>, locale: Lo
                 known,
                 stop_first,
             } => {
+                let known =
+                    known.or_else(|| guest.pid(&package).filter(|pid| opened.contains(pid)));
                 if let Some(pid) = relaunch(guest, &package, &extras, known, stop_first) {
+                    if floor.is_some() {
+                        free.insert(pid);
+                    }
+                    opened.insert(pid);
                     let _ = outbox.send(Reply::Launched(package.clone(), pid));
                     let _ = outbox.send(Reply::Note(format!(
                         "{}: {package}",
@@ -1201,6 +1276,54 @@ mod tests {
             .observe(Some("org.example.steady"), Some(144), &mut offered)
             .unwrap();
         assert_eq!(offer.missing.refresh_rate, Some(60));
+    }
+
+    #[test]
+    fn the_floor_comes_before_the_game_opens_after_its_restart() {
+        let fast = Settings {
+            refresh_rate: Some(120),
+            ..Settings::default()
+        };
+        let steady = Settings {
+            refresh_rate: Some(60),
+            ..Settings::default()
+        };
+        let entries = vec![
+            entry("org.example.fast", CardCondition::Any, fast),
+            entry("org.example.steady", CardCondition::Any, steady),
+        ];
+        let at_120 = BootNeeds {
+            refresh_rate: Some(120),
+            ..BootNeeds::default()
+        };
+        for (package, floor) in [("org.example.fast", true), ("org.example.steady", false)] {
+            let mut runtime = runtime(entries.clone(), CardClass::Dedicated, at_120.clone());
+            runtime.open_when_ready = Some(package.into());
+            let mut offered = Default::default();
+            // Android's Home in front, on a 144 Hz monitor.
+            assert_eq!(
+                runtime.observe(Some("org.example.home"), Some(144), &mut offered),
+                None
+            );
+            runtime.home_ready();
+            // Android gives a game its default frame rate when its process
+            // starts: the floor is on before the game opens.
+            assert_eq!(runtime.floor_on, floor, "{package}");
+            assert_eq!(runtime.open_when_ready, None);
+        }
+    }
+
+    #[test]
+    fn a_game_started_while_held_at_60_is_opened_again_once() {
+        let mut free = BTreeSet::new();
+        // Opened before the floor allowed games above 60: once more.
+        assert!(reopen_for_floor(true, Some(41), &free));
+        free.insert(42);
+        // The process opened again, coming back to the front later.
+        assert!(!reopen_for_floor(true, Some(42), &free));
+        // Games were already allowed above 60, or the game is not running.
+        assert!(!reopen_for_floor(false, Some(41), &free));
+        assert!(!reopen_for_floor(true, None, &free));
     }
 
     #[test]
