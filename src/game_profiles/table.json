@@ -4,7 +4,7 @@
     {
       "package": "com.tencent.ig",
       "card": "any",
-      "why": "Through ANGLE the game ended in Android's Vulkan driver when its graphics level was changed (2 of 2 tries, once more after its data download); with Android's own OpenGL ES driver, which no longer ends it on its first frames, the change applies and the training map is drawn. On the image's own model its frame-rate list stops at 30 FPS; with this device model it offers four higher options: 29.0 to 29.2 FPS stock at 60 Hz, 72.9 FPS with the model and its highest option at 120 Hz on the training map (v0.35.0).",
+      "why": "Through ANGLE the game ended in Android's Vulkan driver when its graphics level was changed (2 of 2 tries, once more after its data download); with Android's own OpenGL ES driver, which no longer ends it on its first frames, the change applies and the training map is drawn. On the image's own model its frame-rate list stops at 30 FPS; with this device model it offers four higher options: 29.0 to 29.2 FPS stock at 60 Hz, 72.9 FPS with the model and its highest option at 120 Hz on the training map (v0.35.0); after the restart this entry asks for, 75.6 FPS there, and the graphics level changed twice without ending the game (client of this entry, after v0.36.0).",
       "gles_driver": "native",
       "refresh_rate": 120,
       "device": "phone-a"
@@ -43,8 +43,9 @@
     {
       "package": "com.netease.newspike",
       "card": "any",
-      "why": "With Android's own OpenGL ES driver the ground of the training map is drawn black (walls, sky and objects are fine); through ANGLE it is drawn at about the same frame rate: 55.0 FPS native, 54.1 FPS through ANGLE (v0.32.0).",
-      "gles_driver": "angle"
+      "why": "With Android's own OpenGL ES driver the ground of the training map is drawn black (walls, sky and objects are fine); through ANGLE it is drawn at about the same frame rate: 55.0 FPS native, 54.1 FPS through ANGLE (v0.32.0). With its highest frame-rate option the shooting range ran at 59.9 FPS with Android at 60 Hz and 117.2 FPS at 120 Hz; a device model changed nothing there (115.1 and 116.6 FPS at 120 Hz) (measured with the client of this entry, after v0.36.0).",
+      "gles_driver": "angle",
+      "refresh_rate": 120
     },
     {
       "package": "com.HoYoverse.hkrpgoversea",
