@@ -149,7 +149,7 @@ A partir da v0.36.0, o RustEmuDroid compartilha o Android que roda no seu PC com
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
 1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v0.36.0-debug-signed.apk` para baixar.
-2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**.
+2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 
 O APK é assinado com uma chave de teste enquanto o projeto não tem uma chave de publicação. O Android pode recusar instalar uma versão mais nova por cima; nesse caso, desinstale o app antes e pareie de novo. O arquivo `.sha256` ao lado do APK traz a soma de verificação.

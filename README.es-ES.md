@@ -151,7 +151,7 @@ Desde la v0.36.0, RustEmuDroid comparte el Android que se ejecuta en tu equipo c
 Necesitas un móvil de 64 bits con Android 8.0 o posterior, en la misma wifi que el equipo.
 
 1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v0.36.0-debug-signed.apk` para descargarlo.
-2. Abre el archivo descargado, desde la notificación del navegador o su lista de descargas. La primera vez, Android pide dejar que el navegador instale aplicaciones desconocidas: toca **Ajustes**, activa **Permitir de esta fuente**, vuelve y toca **Instalar**.
+2. Abre el archivo descargado, desde la notificación del navegador o su lista de descargas. La primera vez, Android pide dejar que el navegador instale aplicaciones desconocidas: toca **Ajustes**, activa **Permitir de esta fuente**, vuelve y toca **Instalar**. Si Android avisa de una aplicación desconocida, toca **Más detalles** → **Instalar de todos modos**: la aplicación no viene de una tienda, y su código está en este repositorio.
 3. Abre **RustEmuDroid Remote**. Después puedes volver a desactivar el permiso del navegador.
 
 El APK está firmado con una clave de prueba mientras el proyecto no tiene una clave de publicación. Android puede negarse a instalar una versión posterior encima; en ese caso, desinstala antes la aplicación y vuelve a emparejar. El archivo `.sha256` junto al APK contiene su suma de verificación.
