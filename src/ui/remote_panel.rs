@@ -27,8 +27,20 @@ impl QrCache {
     fn texture(&mut self, ctx: &egui::Context, link: &str) -> Option<&TextureHandle> {
         if self.link != link || self.texture.is_none() {
             self.link = link.to_owned();
-            self.texture = qr_image(link)
-                .map(|image| ctx.load_texture("remote-pairing-qr", image, TextureOptions::NEAREST));
+            // Windows: the previous code is no longer drawn over the engine's picture.
+            #[cfg(windows)]
+            if let Some(old) = &self.texture {
+                crate::display::forget_texture(old.id());
+            }
+            self.texture = qr_image(link).map(|image| {
+                let texture =
+                    ctx.load_texture("remote-pairing-qr", image.clone(), TextureOptions::NEAREST);
+                // Windows: while the engine draws in the panel, this window is painted by the
+                // overlay, which shows only the textures it was given.
+                #[cfg(windows)]
+                crate::display::remember_texture(texture.id(), &image);
+                texture
+            });
         }
         self.texture.as_ref()
     }

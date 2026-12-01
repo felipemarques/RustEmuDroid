@@ -59,6 +59,11 @@ pub(crate) fn remember_texture(id: TextureId, image: &ColorImage) {
         .insert(id, Arc::new(image.clone()));
 }
 
+/// Drops the pixels kept for a texture the client no longer draws.
+pub(crate) fn forget_texture(id: TextureId) {
+    textures().lock().unwrap().remove(&id);
+}
+
 /// The font atlas as the overlay last copied it. egui adds glyphs to its
 /// atlas in place and has no version to compare, so a copy is used again
 /// only while every glyph the overlay draws was already used when it was
@@ -682,6 +687,15 @@ fn sample(image: &ColorImage, u: f32, v: f32) -> [f32; 4] {
 mod tests {
     use super::*;
     use eframe::egui::{self, Color32, Pos2, Rect, epaint::Mesh, pos2, vec2};
+
+    #[test]
+    fn a_forgotten_texture_is_no_longer_drawn() {
+        let id = TextureId::User(0x51_c0de);
+        remember_texture(id, &ColorImage::filled([2, 2], Color32::BLACK));
+        assert!(textures().lock().unwrap().contains_key(&id));
+        forget_texture(id);
+        assert!(!textures().lock().unwrap().contains_key(&id));
+    }
 
     fn white() -> ColorImage {
         ColorImage::new([1, 1], vec![Color32::WHITE])

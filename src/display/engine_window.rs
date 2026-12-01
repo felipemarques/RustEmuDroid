@@ -29,7 +29,7 @@ mod overlay;
 mod taskbar;
 
 pub(crate) use liveness::SAMPLE;
-pub(crate) use overlay::{FontCopy, remember_texture};
+pub(crate) use overlay::{FontCopy, forget_texture, remember_texture};
 
 use crate::display::window_host::PreviewRect;
 use crate::display::window_host::process_creation_time;
