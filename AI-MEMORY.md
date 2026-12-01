@@ -4,6 +4,12 @@
 
 Last updated 2026-11-30. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
+### Handoff · 2026-12-01, game profiles from the second store round (after v0.36.0, not released)
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| Built-in profiles from the second Play Store round, the game-rate floor set before a game opens, and Android's modem with the profile's ramdisk ([notes](docs/releases/next-compat.md), to be renamed at release) | Branch `feature/compat-0360` on `feature/android11-image` (`d229ac6`), not merged, version unchanged. `src/game_profiles/table.json`: `com.tencent.ig` angle -> `native` + `device: phone-a` + `refresh_rate: 120` (ANGLE ended it in `vkBeginCommandBuffer` after a graphics-level change; 29 -> 72.9 FPS with the model at 120 Hz, 75.6 after the restart with this branch); `com.netease.newspike` + `refresh_rate: 120` (59.9 -> 117.2 FPS on its shooting range; a device model changed nothing); `com.HoYoverse.hkrpgoversea` `angle` (native ends it in its engine's graphics thread). `src/ui/game_profiles.rs`: `home_ready` sends `Job::Floor` before `Job::Relaunch`; `Job::Floor` reopens a game process that started while games were held at 60 (`reopen_for_floor`, `GameFloor::turned_on`). `src/android/guest_drivers.rs`: `copy_modem_data` puts the image's `data/misc/modem_simulator` next to the profile's ramdisk (the engine reads it from the ramdisk's folder). Live on the store lab VM (`C:/radev/claude-lab/compat0360/`, `runs/`, `shots/`, `changes.txt`). | The action RPG (`com.kurogame.wutheringwaves.global`) fails with both drivers (native: incomplete framebuffers in the guest GLES encoder, then the engine stops itself); the battle arena game's device-model gain still needs a scene without other players; the first shooter ended once in the ARM translation (undefined instruction) after 3.5 min on its training map. Not checked: an integrated card, a monitor below 120 Hz. |
+
 ### Handoff · 2026-11-30, remote play and the phone app, v0.37.0
 
 | Work item | State | Where to continue |
