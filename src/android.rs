@@ -1971,10 +1971,9 @@ pub fn boot(
                 && should_configure_guest_angle(&log_path, cfg!(target_os = "linux"));
             if angle_ready {
                 // Game profiles: Android's per-app OpenGL ES driver for each
-                // game, set before any of them opens. Among them, a large
-                // online shooter whose frames ended in the guest's own driver,
-                // and the games of an engine that refuses that driver, found
-                // by its library in their APKs.
+                // game, set before any of them opens, and the games of an
+                // engine that refuses Android's own driver, found by its
+                // library in their APKs.
                 let engine_games = if game_profiles.enabled() {
                     angle_choices::scan(
                         &mut |script| {
