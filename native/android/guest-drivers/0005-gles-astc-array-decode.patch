@@ -1,0 +1,478 @@
+diff --git a/guest/GLESv2/Android.bp b/guest/GLESv2/Android.bp
+index 2ac78ff..d5c9c8e 100644
+--- a/guest/GLESv2/Android.bp
++++ b/guest/GLESv2/Android.bp
+@@ -27,18 +27,21 @@ cc_library_shared {
+     static_libs: [
+         "libgfxstream_androidemu_static",
+         "libgfxstream_common_logging",
++        "libgfxstream_guest_astcenc_decompress",
+     ],
+     shared_libs: [
+         "liblog",
+         "libOpenglSystemCommon",
+         "lib_renderControl_enc",
+         "libGLESv2_enc",
++        "libOpenglCodecCommon",
+     ],
+     cflags: [
+         "-DGL_GLEXT_PROTOTYPES",
+         "-DLOG_TAG=\"GLESv2_emulation\"",
+     ],
+     srcs: [
++        "AstcArrayUploads.cpp",
+         "gl2.cpp",
+     ],
+     target: {
+diff --git a/guest/GLESv2/AstcArrayUploads.cpp b/guest/GLESv2/AstcArrayUploads.cpp
+new file mode 100755
+index 0000000..eb64672
+--- /dev/null
++++ b/guest/GLESv2/AstcArrayUploads.cpp
+@@ -0,0 +1,348 @@
++// Copyright 2026 The Android Open Source Project
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++// http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#include "AstcArrayUploads.h"
++
++#include <GLES3/gl31.h>
++#include <stddef.h>
++#include <stdint.h>
++
++#include <algorithm>
++#include <mutex>
++#include <vector>
++
++#include "GL2Encoder.h"
++#include "astcenc.h"
++#include "gfxstream/common/logging.h"
++
++namespace gfxstream {
++namespace guest {
++namespace {
++
++constexpr GLenum kRgba8 = 0x8058;                    // GL_RGBA8
++constexpr GLenum kSrgb8Alpha8 = 0x8C43;              // GL_SRGB8_ALPHA8
++constexpr GLenum kFirstLinear = 0x93B0;              // GL_COMPRESSED_RGBA_ASTC_4x4_KHR
++constexpr GLenum kFirstSrgb = 0x93D0;                // GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR
++
++constexpr uint64_t kBlockBytes = 16;
++// Largest piece of decoded texels sent in one upload.
++constexpr size_t kChunkBytes = 4u << 20;
++
++struct Footprint {
++    unsigned x;
++    unsigned y;
++};
++
++// Block footprints in the order of the format enums.
++constexpr Footprint kFootprints[] = {{4, 4},  {5, 4},  {5, 5},   {6, 5},   {6, 6},
++                                     {8, 5},  {8, 6},  {8, 8},   {10, 5},  {10, 6},
++                                     {10, 8}, {10, 10}, {12, 10}, {12, 12}};
++constexpr unsigned kFootprintCount = sizeof(kFootprints) / sizeof(kFootprints[0]);
++
++struct Format {
++    unsigned index;  // into sDecoders
++    Footprint block;
++    bool srgb;
++};
++
++bool astcFormat(GLenum format, Format* out) {
++    if (format >= kFirstLinear && format < kFirstLinear + kFootprintCount) {
++        const unsigned i = format - kFirstLinear;
++        *out = {i, kFootprints[i], false};
++        return true;
++    }
++    if (format >= kFirstSrgb && format < kFirstSrgb + kFootprintCount) {
++        const unsigned i = format - kFirstSrgb;
++        *out = {kFootprintCount + i, kFootprints[i], true};
++        return true;
++    }
++    return false;
++}
++
++// The encoder tracks no cube map array textures; those keep its own path.
++bool arrayTarget(GLenum target) { return target == GL_TEXTURE_2D_ARRAY; }
++
++GLenum decodedFormat(const Format& f) { return f.srgb ? kSrgb8Alpha8 : kRgba8; }
++
++uint64_t blocksAcross(GLsizei texels, unsigned block) {
++    return (static_cast<uint64_t>(texels) + block - 1) / block;
++}
++
++uint64_t compressedSize(const Format& f, GLsizei width, GLsizei height, GLsizei depth) {
++    return blocksAcross(width, f.block.x) * blocksAcross(height, f.block.y) *
++           static_cast<uint64_t>(depth) * kBlockBytes;
++}
++
++// One decoder per format, made on first use (decompress-only contexts are small).
++struct Decoder {
++    std::mutex mutex;
++    astcenc_context* context = nullptr;
++    bool failed = false;
++};
++Decoder sDecoders[2 * kFootprintCount];
++
++// Decodes `depth` layers of `width` x `height` texels into tightly packed RGBA8.
++bool decode(const Format& f, const uint8_t* blocks, size_t size, unsigned width, unsigned height,
++            unsigned depth, uint8_t* out) {
++    Decoder& decoder = sDecoders[f.index];
++    std::lock_guard<std::mutex> lock(decoder.mutex);
++    if (!decoder.context && !decoder.failed) {
++        astcenc_config config;
++        astcenc_error error = astcenc_config_init(
++            f.srgb ? ASTCENC_PRF_LDR_SRGB : ASTCENC_PRF_LDR, f.block.x, f.block.y, 1,
++            ASTCENC_PRE_FASTEST, ASTCENC_FLG_DECOMPRESS_ONLY, &config);
++        if (error == ASTCENC_SUCCESS) {
++            error = astcenc_context_alloc(&config, 1, &decoder.context);
++        }
++        if (error != ASTCENC_SUCCESS) {
++            GFXSTREAM_ERROR("No ASTC decoder for %ux%u blocks: %s", f.block.x, f.block.y,
++                            astcenc_get_error_string(error));
++            decoder.context = nullptr;
++            decoder.failed = true;
++        }
++    }
++    if (!decoder.context) {
++        return false;
++    }
++    std::vector<void*> slices(depth);
++    for (unsigned z = 0; z < depth; z++) {
++        slices[z] = out + static_cast<size_t>(z) * width * height * 4;
++    }
++    astcenc_image image = {width, height, depth, ASTCENC_TYPE_U8, slices.data()};
++    static const astcenc_swizzle kSwizzle = {ASTCENC_SWZ_R, ASTCENC_SWZ_G, ASTCENC_SWZ_B,
++                                             ASTCENC_SWZ_A};
++    const astcenc_error error =
++        astcenc_decompress_image(decoder.context, blocks, size, &image, &kSwizzle, 0);
++    astcenc_decompress_reset(decoder.context);
++    if (error != ASTCENC_SUCCESS) {
++        GFXSTREAM_ERROR("ASTC decoding failed: %s", astcenc_get_error_string(error));
++        return false;
++    }
++    return true;
++}
++
++// While alive: no pixel unpack buffer bound and the unpack parameters of
++// tightly packed RGBA8 rows in client memory. Restores both afterwards.
++class PackedClientUnpack {
++   public:
++    explicit PackedClientUnpack(GL2Encoder* ctx)
++        : mCtx(ctx),
++          mBuffer(ctx->boundBuffer(GL_PIXEL_UNPACK_BUFFER)),
++          mSaved(*const_cast<GLClientState*>(ctx->state())->pixelStoreState()) {
++        if (mBuffer) {
++            mCtx->glBindBuffer(mCtx, GL_PIXEL_UNPACK_BUFFER, 0);
++        }
++        // Rows of RGBA8 texels are a multiple of 4 bytes long.
++        set(GL_UNPACK_ALIGNMENT, mSaved.unpack_alignment, std::min(mSaved.unpack_alignment, 4));
++        set(GL_UNPACK_ROW_LENGTH, mSaved.unpack_row_length, 0);
++        set(GL_UNPACK_IMAGE_HEIGHT, mSaved.unpack_image_height, 0);
++        set(GL_UNPACK_SKIP_PIXELS, mSaved.unpack_skip_pixels, 0);
++        set(GL_UNPACK_SKIP_ROWS, mSaved.unpack_skip_rows, 0);
++        set(GL_UNPACK_SKIP_IMAGES, mSaved.unpack_skip_images, 0);
++    }
++    ~PackedClientUnpack() {
++        set(GL_UNPACK_ALIGNMENT, std::min(mSaved.unpack_alignment, 4), mSaved.unpack_alignment);
++        set(GL_UNPACK_ROW_LENGTH, 0, mSaved.unpack_row_length);
++        set(GL_UNPACK_IMAGE_HEIGHT, 0, mSaved.unpack_image_height);
++        set(GL_UNPACK_SKIP_PIXELS, 0, mSaved.unpack_skip_pixels);
++        set(GL_UNPACK_SKIP_ROWS, 0, mSaved.unpack_skip_rows);
++        set(GL_UNPACK_SKIP_IMAGES, 0, mSaved.unpack_skip_images);
++        if (mBuffer) {
++            mCtx->glBindBuffer(mCtx, GL_PIXEL_UNPACK_BUFFER, mBuffer);
++        }
++    }
++
++   private:
++    void set(GLenum name, GLint from, GLint to) {
++        if (from != to) {
++            mCtx->glPixelStorei(mCtx, name, to);
++        }
++    }
++
++    GL2Encoder* mCtx;
++    GLuint mBuffer;
++    GLClientState::PixelStoreState mSaved;
++};
++
++// The compressed data of an upload: client memory, or `data` bytes into the
++// bound pixel unpack buffer. False if it cannot be read; the encoder's own
++// path then reports the error.
++bool readBlocks(GL2Encoder* ctx, const GLvoid* data, uint64_t size, std::vector<uint8_t>* copy,
++                const uint8_t** blocks) {
++    if (!ctx->boundBuffer(GL_PIXEL_UNPACK_BUFFER)) {
++        *blocks = static_cast<const uint8_t*>(data);
++        return data != nullptr;
++    }
++    const BufferData* buffer = ctx->getBufferData(GL_PIXEL_UNPACK_BUFFER);
++    const uint64_t offset = reinterpret_cast<uintptr_t>(data);
++    if (!buffer || ctx->isBufferTargetMapped(GL_PIXEL_UNPACK_BUFFER) ||
++        offset + size > static_cast<uint64_t>(buffer->m_size)) {
++        return false;
++    }
++    const void* mapped = ctx->glMapBufferRange(ctx, GL_PIXEL_UNPACK_BUFFER, offset, size,
++                                               GL_MAP_READ_BIT);
++    if (!mapped) {
++        return false;
++    }
++    const uint8_t* bytes = static_cast<const uint8_t*>(mapped);
++    copy->assign(bytes, bytes + size);
++    ctx->glUnmapBuffer(ctx, GL_PIXEL_UNPACK_BUFFER);
++    *blocks = copy->data();
++    return true;
++}
++
++// Decodes whole layers of blocks and sends them, a piece at a time, to the
++// region of the bound texture at (x, y, z).
++void uploadDecoded(GL2Encoder* ctx, GLenum target, GLint level, GLint x, GLint y, GLint z,
++                   GLsizei width, GLsizei height, GLsizei depth, const Format& f,
++                   const uint8_t* blocks) {
++    const size_t across = blocksAcross(width, f.block.x);
++    const size_t down = blocksAcross(height, f.block.y);
++    const size_t rowBlockBytes = across * kBlockBytes;
++    const size_t layerBlockBytes = rowBlockBytes * down;
++    const size_t rowBytes = static_cast<size_t>(width) * 4;
++    const size_t layerBytes = rowBytes * height;
++    std::vector<uint8_t> texels;
++    if (layerBytes <= kChunkBytes) {
++        const size_t perUpload = std::min<size_t>(kChunkBytes / layerBytes, depth);
++        texels.resize(perUpload * layerBytes);
++        for (GLsizei layer = 0; layer < depth;) {
++            const GLsizei count = static_cast<GLsizei>(std::min<size_t>(perUpload, depth - layer));
++            if (!decode(f, blocks + layer * layerBlockBytes, count * layerBlockBytes, width, height,
++                        count, texels.data())) {
++                ctx->setError(GL_OUT_OF_MEMORY);
++                return;
++            }
++            ctx->glTexSubImage3D(ctx, target, level, x, y, z + layer, width, height, count,
++                                 GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
++            layer += count;
++        }
++        return;
++    }
++    // Layers larger than a piece go in bands of whole block rows.
++    const size_t bandRows = std::max<size_t>(1, kChunkBytes / (rowBytes * f.block.y));
++    texels.resize(std::min<size_t>(bandRows * f.block.y, height) * rowBytes);
++    for (GLsizei layer = 0; layer < depth; layer++) {
++        for (size_t row = 0; row < down;) {
++            const size_t count = std::min(bandRows, down - row);
++            const GLsizei top = static_cast<GLsizei>(row * f.block.y);
++            const GLsizei rows = std::min<GLsizei>(count * f.block.y, height - top);
++            if (!decode(f, blocks + layer * layerBlockBytes + row * rowBlockBytes,
++                        count * rowBlockBytes, width, rows, 1, texels.data())) {
++                ctx->setError(GL_OUT_OF_MEMORY);
++                return;
++            }
++            ctx->glTexSubImage3D(ctx, target, level, x, y + top, z + layer, width, rows, 1,
++                                 GL_RGBA, GL_UNSIGNED_BYTE, texels.data());
++            row += count;
++        }
++    }
++}
++
++void announce() {
++    static std::once_flag once;
++    std::call_once(once, [] { GFXSTREAM_INFO("Decoding ASTC uploads into texture arrays"); });
++}
++
++glCompressedTexImage3D_client_proc_t sCompressedTexImage3D;
++glCompressedTexSubImage3D_client_proc_t sCompressedTexSubImage3D;
++glTexStorage3D_client_proc_t sTexStorage3D;
++
++void compressedTexImage3D(void* self, GLenum target, GLint level, GLenum internalformat,
++                          GLsizei width, GLsizei height, GLsizei depth, GLint border,
++                          GLsizei imageSize, const GLvoid* data) {
++    GL2Encoder* ctx = static_cast<GL2Encoder*>(self);
++    Format f;
++    if (!arrayTarget(target) || !astcFormat(internalformat, &f) || !ctx->state() || level < 0 ||
++        width < 0 || height < 0 || depth < 0 || border != 0 || imageSize < 0 ||
++        static_cast<uint64_t>(imageSize) != compressedSize(f, width, height, depth)) {
++        sCompressedTexImage3D(self, target, level, internalformat, width, height, depth, border,
++                              imageSize, data);
++        return;
++    }
++    std::vector<uint8_t> copy;
++    const uint8_t* blocks = nullptr;
++    const bool hasData = data || ctx->boundBuffer(GL_PIXEL_UNPACK_BUFFER);
++    if (hasData && imageSize > 0 && !readBlocks(ctx, data, imageSize, &copy, &blocks)) {
++        sCompressedTexImage3D(self, target, level, internalformat, width, height, depth, border,
++                              imageSize, data);
++        return;
++    }
++    announce();
++    PackedClientUnpack unpack(ctx);
++    const bool clean = ctx->getError() == GL_NO_ERROR;
++    ctx->glTexImage3D(ctx, target, level, decodedFormat(f), width, height, depth, 0, GL_RGBA,
++                      GL_UNSIGNED_BYTE, nullptr);
++    if (!blocks || (clean && ctx->getError() != GL_NO_ERROR)) {
++        return;
++    }
++    uploadDecoded(ctx, target, level, 0, 0, 0, width, height, depth, f, blocks);
++}
++
++void compressedTexSubImage3D(void* self, GLenum target, GLint level, GLint xoffset,
++                             GLint yoffset, GLint zoffset, GLsizei width, GLsizei height,
++                             GLsizei depth, GLenum format, GLsizei imageSize, const GLvoid* data) {
++    GL2Encoder* ctx = static_cast<GL2Encoder*>(self);
++    const GLClientState* state = ctx->state();
++    Format f;
++    // Only into textures that got a decoded format above.
++    if (!arrayTarget(target) || !astcFormat(format, &f) || !state || level < 0 || xoffset < 0 ||
++        yoffset < 0 || zoffset < 0 || width < 0 || height < 0 || depth < 0 || imageSize < 0 ||
++        static_cast<uint64_t>(imageSize) != compressedSize(f, width, height, depth) ||
++        state->queryTexInternalFormat(state->getBoundTexture(target)) !=
++            static_cast<GLint>(decodedFormat(f))) {
++        sCompressedTexSubImage3D(self, target, level, xoffset, yoffset, zoffset, width, height,
++                                 depth, format, imageSize, data);
++        return;
++    }
++    if (width == 0 || height == 0 || depth == 0) {
++        return;
++    }
++    std::vector<uint8_t> copy;
++    const uint8_t* blocks = nullptr;
++    if (!readBlocks(ctx, data, imageSize, &copy, &blocks)) {
++        sCompressedTexSubImage3D(self, target, level, xoffset, yoffset, zoffset, width, height,
++                                 depth, format, imageSize, data);
++        return;
++    }
++    announce();
++    PackedClientUnpack unpack(ctx);
++    uploadDecoded(ctx, target, level, xoffset, yoffset, zoffset, width, height, depth, f, blocks);
++}
++
++void texStorage3D(void* self, GLenum target, GLsizei levels, GLenum internalformat,
++                  GLsizei width, GLsizei height, GLsizei depth) {
++    Format f;
++    if (arrayTarget(target) && astcFormat(internalformat, &f)) {
++        internalformat = decodedFormat(f);
++    }
++    sTexStorage3D(self, target, levels, internalformat, width, height, depth);
++}
++
++}  // namespace
++
++void installAstcArrayUploads(GL2Encoder* ctx) {
++    static std::once_flag once;
++    std::call_once(once, [ctx] {
++        sCompressedTexImage3D = ctx->glCompressedTexImage3D;
++        sCompressedTexSubImage3D = ctx->glCompressedTexSubImage3D;
++        sTexStorage3D = ctx->glTexStorage3D;
++    });
++    ctx->glCompressedTexImage3D = &compressedTexImage3D;
++    ctx->glCompressedTexSubImage3D = &compressedTexSubImage3D;
++    ctx->glTexStorage3D = &texStorage3D;
++}
++
++}  // namespace guest
++}  // namespace gfxstream
+diff --git a/guest/GLESv2/AstcArrayUploads.h b/guest/GLESv2/AstcArrayUploads.h
+new file mode 100755
+index 0000000..5aa55f8
+--- /dev/null
++++ b/guest/GLESv2/AstcArrayUploads.h
+@@ -0,0 +1,34 @@
++// Copyright 2026 The Android Open Source Project
++//
++// Licensed under the Apache License, Version 2.0 (the "License");
++// you may not use this file except in compliance with the License.
++// You may obtain a copy of the License at
++//
++// http://www.apache.org/licenses/LICENSE-2.0
++//
++// Unless required by applicable law or agreed to in writing, software
++// distributed under the License is distributed on an "AS IS" BASIS,
++// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++// See the License for the specific language governing permissions and
++// limitations under the License.
++
++#pragma once
++
++class GL2Encoder;
++
++namespace gfxstream {
++namespace guest {
++
++// ASTC texture arrays decoded in the guest.
++//
++// The host's GLES translator decodes ASTC data to RGBA8 for 2D textures only:
++// compressed uploads into 2D array textures reach the host driver unchanged,
++// and a driver without ASTC samples them as black. These replacements give
++// such textures an RGBA8 (or SRGB8_ALPHA8) format and decode every ASTC
++// upload into them before it is sent. Other targets keep the encoder's own
++// paths (3D textures do not take ASTC data in OpenGL ES 3.x without an
++// extension the host does not offer).
++void installAstcArrayUploads(GL2Encoder* ctx);
++
++}  // namespace guest
++}  // namespace gfxstream
+diff --git a/guest/GLESv2/gl2.cpp b/guest/GLESv2/gl2.cpp
+index f73e542..6532413 100644
+--- a/guest/GLESv2/gl2.cpp
++++ b/guest/GLESv2/gl2.cpp
+@@ -14,6 +14,7 @@
+ * limitations under the License.
+ */
+ 
++#include "AstcArrayUploads.h"
+ #include "EGLClientIface.h"
+ #include "EGLImage.h"
+ #include "GL2Encoder.h"
+@@ -171,6 +172,7 @@ void init()
+     ctx->glEGLImageTargetTexture2DOES = &glEGLImageTargetTexture2DOES;
+     ctx->glEGLImageTargetRenderbufferStorageOES = &glEGLImageTargetRenderbufferStorageOES;
+     ctx->glGetString = &my_glGetString;
++    gfxstream::guest::installAstcArrayUploads(ctx);
+ }
+ extern "C" {
+ EGLClient_glesInterface * init_emul_gles(EGLClient_eglInterface *eglIface)
+diff --git a/third_party/astc-encoder/Android.bp b/third_party/astc-encoder/Android.bp
+index 29d6b51..cbf4e9b 100644
+--- a/third_party/astc-encoder/Android.bp
++++ b/third_party/astc-encoder/Android.bp
+@@ -30,3 +30,33 @@ license {
+         "LICENSE",
+     ],
+ }
++
++// The decoder alone, for guest libraries that decode ASTC data.
++cc_library_static {
++    name: "libgfxstream_guest_astcenc_decompress",
++    defaults: [
++        "gfxstream_guest_cc_defaults",
++    ],
++    srcs: [
++        "Source/astcenc_block_sizes.cpp",
++        "Source/astcenc_color_unquantize.cpp",
++        "Source/astcenc_decompress_symbolic.cpp",
++        "Source/astcenc_entry.cpp",
++        "Source/astcenc_image.cpp",
++        "Source/astcenc_integer_sequence.cpp",
++        "Source/astcenc_mathlib.cpp",
++        "Source/astcenc_mathlib_softfloat.cpp",
++        "Source/astcenc_partition_tables.cpp",
++        "Source/astcenc_percentile_tables.cpp",
++        "Source/astcenc_platform_isa_detection.cpp",
++        "Source/astcenc_quantization.cpp",
++        "Source/astcenc_symbolic_physical.cpp",
++        "Source/astcenc_weight_quant_xfer_tables.cpp",
++    ],
++    cflags: [
++        "-DASTCENC_DECOMPRESS_ONLY",
++    ],
++    export_include_dirs: [
++        "Source",
++    ],
++}

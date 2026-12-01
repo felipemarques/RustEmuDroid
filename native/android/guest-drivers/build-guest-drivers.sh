@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Reproducible build of the three guest graphics libraries of an x86_64 guest
+# Reproducible build of the four guest graphics libraries of an x86_64 guest
 # system image (platform release 17, vendor partition): the Vulkan hardware
-# module in lib64/hw, the GLES codec helper library in lib64 and the EGL
-# driver in lib64/egl.
+# module in lib64/hw, the GLES codec helper library in lib64, and the EGL
+# driver and the OpenGL ES 2/3 entry library in lib64/egl.
 #
 # Two variants are produced from the same pinned sources:
 #   stock/    unmodified sources (a rebuild of what the image ships)
-#   patched/  the same plus the fix patches kept next to this script (0001-0004)
+#   patched/  the same plus the fix patches kept next to this script (0001-0005)
 #
 # usage: build-guest-drivers.sh <extracted-vendor-dir> <output-dir> [work-dir]
 #   <extracted-vendor-dir>  the image's vendor partition, extracted. Only its
@@ -51,11 +51,12 @@ MESON_SHA256=854f70286df0fa259e9e6c2c18cdfeb41276dc3afa4356f2a2605439baf31d5f
 #    from a public dev branch
 #  - GLES/Vulkan guest tree: the public dev-branch snapshot whose build-number
 #    range contains the image's (codec library sources equal the 17.0.0_r1 tag's)
-#  - EGL driver: the GLES/Vulkan guest tree at the platform release tag
-#    17.0.0_r1. The image's EGL driver predates later changes of the dev branch
-#    (its log strings are the tag's), and the libraries it calls into without
-#    a stable interface (system and render-control encoders) are laid out as
-#    at the tag: the later tree adds two render-control entries.
+#  - EGL driver and OpenGL ES 2/3 entry library: the GLES/Vulkan guest tree at
+#    the platform release tag 17.0.0_r1. The image's EGL driver predates later
+#    changes of the dev branch (its log strings are the tag's), and the
+#    libraries both call into without a stable interface (system, GLES2 and
+#    render-control encoders) are laid out as at the tag: the later tree adds
+#    two render-control entries.
 MESA_REV=8d9c583ad959c0e5d9f254e7b4090bc34d142b79      # external/mesa3d
 GFX_REV=04d0287b04f72d908c621a919fa2ea5c563b1a66       # hardware/google/gfxstream
 GFXEGL_REV=b46f0d4b4545def09bdf30651d4bf848b2ba0c34    # hardware/google/gfxstream (17.0.0_r1)
@@ -255,7 +256,8 @@ make_sysroot() {
   gen_stub "$L/libnativewindow.so" libnativewindow.so \
     "$W/git/native/libs/nativewindow/libnativewindow.map.txt" 0
   # vendor libraries of the image (link inputs only)
-  for l in libc++ libbase libcutils libutils libhardware libdrm libzstd libOpenglSystemCommon; do
+  for l in libc++ libbase libcutils libutils libhardware libdrm libzstd libOpenglSystemCommon \
+           lib_renderControl_enc libGLESv2_enc; do
     [ -f "$VENDOR/lib64/$l.so" ] || die "missing $VENDOR/lib64/$l.so"
     cp "$VENDOR/lib64/$l.so" "$L/"
   done
@@ -350,6 +352,7 @@ export_sources() { # variant
     patch -d "$D/mesa3d" -p1 -s < "$HERE/0003-vulkan-encoder-drop-destroyed-image-views.patch"
     patch -d "$D/gfxstream" -p1 -s < "$HERE/0002-gles-half-float-color-renderable.patch"
     patch -d "$D/gfxstream-egl" -p1 -s < "$HERE/0004-egl-context-flags-zero.patch"
+    patch -d "$D/gfxstream-egl" -p1 -s < "$HERE/0005-gles-astc-array-decode.patch"
   fi
 }
 
@@ -475,7 +478,9 @@ gen_aux_ninja() { # variant
 # The EGL driver (mirrors the upstream build file of the EGL library at the
 # release tag: its sources, the static helpers it links, and the virtual GPU
 # platform code of the driver tree, which the Vulkan HAL's build compiles and
-# this link takes from there). Run after build_mesa.
+# this link takes from there) and the OpenGL ES 2/3 entry library (its one
+# source; in the patched variant also the ASTC array uploads and the ASTC
+# decoder of the same tree). Run after build_mesa.
 # ---------------------------------------------------------------------------
 gen_egl_ninja() { # variant
   local v=$1 G=$W/src/$1/gfxstream-egl M=$W/src/$1/mesa3d B=$W/build/$1/egl MB=$W/build/$1/mesa
@@ -562,6 +567,51 @@ gen_egl_ninja() { # variant
       "$L/libdrm.so" "$W/build/$v/aux/libOpenglCodecCommon.so.unstripped" "$L/libOpenglSystemCommon.so" \
       "$L/libcutils.so" "$L/libhardware.so" "$L/liblog.so" "$L/libnativewindow.so" "$L/libsync.so" \
       "$L/libc++.so" "$L/libc.so" "$L/libm.so" "$L/libdl.so")"
+  } >> "$NJ"
+
+  # ASTC decoder of the tree (static, decompression only). Built in both
+  # variants; only the patched entry library links it.
+  local -a ASTC_SRC=(astcenc_block_sizes.cpp astcenc_color_unquantize.cpp
+    astcenc_decompress_symbolic.cpp astcenc_entry.cpp astcenc_image.cpp
+    astcenc_integer_sequence.cpp astcenc_mathlib.cpp astcenc_mathlib_softfloat.cpp
+    astcenc_partition_tables.cpp astcenc_percentile_tables.cpp
+    astcenc_platform_isa_detection.cpp astcenc_quantization.cpp astcenc_symbolic_physical.cpp
+    astcenc_weight_quant_xfer_tables.cpp)
+  nj_lib "$B/libgfxstream_astcenc_decompress.a" "$B/astcenc" "$G/third_party/astc-encoder/Source" \
+    "${C[@]}" "${CXXF[@]}" -DASTCENC_DECOMPRESS_ONLY -DASTCENC_SSE=42 -DASTCENC_AVX=0 \
+    -DASTCENC_POPCNT=1 -DASTCENC_F16C=0 -DASTCENC_NEON=0 -- "${ASTC_SRC[@]}"
+
+  # libGLESv2_emulation.so
+  local -a GL2_SRC=(gl2.cpp)
+  [ -f "$G/guest/GLESv2/AstcArrayUploads.cpp" ] && GL2_SRC+=(AstcArrayUploads.cpp)
+  nj_lib gl2 "$B/gl2" "$G/guest/GLESv2" \
+    "${C[@]}" "${GUESTDEF[@]}" "${CXXF[@]}" -DGL_GLEXT_PROTOTYPES -DLOG_TAG=\"GLESv2_emulation\" \
+    -I"$G/guest/GLESv2" -I"$B/gen" -I"$G/guest/egl" -I"$G/guest/OpenglSystemCommon" \
+    -I"$G/guest/GLESv2_enc" -I"$G/guest/renderControl_enc" -I"$G/guest/include" \
+    -I"$G/guest/qemupipe/include" -I"$G/guest/qemupipe/include-types" \
+    -I"$G/third_party/astc-encoder/Source" "${OCC_INC[@]}" "${EMU_INC[@]}" "${LOGGING_INC[@]}" \
+    "${BASE_INC[@]}" "${GFXHDR[@]}" \
+    -I"$M/src/gfxstream/guest/android/include" \
+    -I"$M/src/gfxstream/guest/platform/include" -I"$M/src/gfxstream/guest/iostream/include" \
+    -I"$M/src/gfxstream/guest/connection-manager" -I"$M/src/gfxstream/guest/GoldfishAddressSpace/include" \
+    -I"$M/src/gfxstream/aemu/include" -I"$M/src" -I"$M/include" \
+    "${INC_CUTILS[@]}" "${INC_UTILS[@]}" "${INC_LOG[@]}" "${INC_BASE[@]}" "${INC_NW[@]}" \
+    "${INC_HW[@]}" "${INC_SYNC[@]}" "${INC_DRM[@]}" -- "${GL2_SRC[@]}"
+  local -a GL2_STATIC=("$B/libgfxstream_androidemu_static.a" "$B/libgfxstream_common_logging.a")
+  # the patched library also reads the encoder's texture state (codec helper library)
+  local -a GL2_OCC=()
+  if [ ${#GL2_SRC[@]} -gt 1 ]; then
+    GL2_STATIC+=("$B/libgfxstream_astcenc_decompress.a")
+    GL2_OCC=("$W/build/$v/aux/libOpenglCodecCommon.so.unstripped")
+  fi
+  {
+    echo "build $B/libGLESv2_emulation.so.unstripped: link$NJ_OBJS | ${GL2_STATIC[*]}"
+    echo "  ldflags =$(q "${LINK_FLAGS[@]}" -shared -Wl,-soname,libGLESv2_emulation.so \
+      -Wl,--exclude-libs,libgfxstream_astcenc_decompress.a)"
+    # shared libraries in the order the image's library lists them (DT_NEEDED)
+    echo "  libs =$(q "${GL2_STATIC[@]}" "$CXXDEMANGLE" "$L/libOpenglSystemCommon.so" \
+      "$L/lib_renderControl_enc.so" "$L/libGLESv2_enc.so" "${GL2_OCC[@]}" "$L/liblog.so" \
+      "$L/libnativewindow.so" "$L/libc++.so" "$L/libc.so" "$L/libm.so" "$L/libdl.so")"
   } >> "$NJ"
 }
 
@@ -650,6 +700,7 @@ collect_licenses() {
   # licence header of the bundled floating-point emulation code
   awk 'NR>1 && /\*\//{print; exit} {print}' "$S/mesa3d/src/util/softfloat.c" > "$L/softfloat.LICENSE.txt"
   cp "$S/gfxstream/LICENSE"              "$L/gles-vulkan-guest-tree.LICENSE.txt"
+  cp "$S/gfxstream-egl/third_party/astc-encoder/LICENSE" "$L/astc-decoder.LICENSE.txt"
   cp "$G/clangpb/$CLANG_PLAT/NOTICE"     "$L/cxx-library-and-compiler-runtime.NOTICE.txt"
   cp "$G/bionic/libc/NOTICE"             "$L/c-library-start-files.NOTICE.txt"
   cp "$G/libdrm/LICENSE"                "$L/drm-library.LICENSE.txt"
@@ -708,6 +759,7 @@ main() {
     strip_minidebug "$W/build/$v/aux/libOpenglCodecCommon.so.unstripped" "$OUT/$v/lib64/libOpenglCodecCommon.so"
     strip_minidebug "$W/build/$v/mesa/src/gfxstream/guest/vulkan/vulkan.ranchu.so" "$OUT/$v/lib64/hw/vulkan.ranchu.so"
     strip_minidebug "$W/build/$v/egl/libEGL_emulation.so.unstripped" "$OUT/$v/lib64/egl/libEGL_emulation.so"
+    strip_minidebug "$W/build/$v/egl/libGLESv2_emulation.so.unstripped" "$OUT/$v/lib64/egl/libGLESv2_emulation.so"
     echo "$stamp" > "$W/build/$v/.inputs"
   done
   collect_licenses

@@ -41,7 +41,7 @@
     {
       "package": "com.netease.newspike",
       "card": "any",
-      "why": "With Android's own OpenGL ES driver the ground of the training map is drawn black (walls, sky and objects are fine); through ANGLE it is drawn at about the same frame rate: 55.0 FPS native, 54.1 FPS through ANGLE (v0.32.0).",
+      "why": "Through ANGLE the training map is drawn at about the same frame rate as with Android's own OpenGL ES driver (55.0 FPS native, 54.1 FPS through ANGLE, v0.32.0). Android's own driver drew its ground black until the corrected OpenGL ES entry library decoded ASTC textures in 2D arrays; with it that driver draws the ground too (59.9 FPS in the training ground at 60 Hz).",
       "gles_driver": "angle"
     },
     {
