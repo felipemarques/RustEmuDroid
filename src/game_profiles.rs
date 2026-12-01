@@ -1376,7 +1376,9 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             ] {
                 let entry = catalog.resolve(package, card).unwrap();
                 assert_eq!(entry.settings.gles_driver, Some(GlesDriver::Angle));
-                assert_eq!(entry.settings.refresh_rate, None, "{package}");
+                // The shooter with the training map also draws above 60.
+                let rate = (package == "com.netease.newspike").then_some(120);
+                assert_eq!(entry.settings.refresh_rate, rate, "{package}");
                 let (angle, _) = catalog.guest_drivers(card, &BTreeSet::new());
                 assert!(angle.contains(&package.to_owned()));
             }
@@ -1464,15 +1466,15 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             assert!(needs.missing_from(&at(120)).is_empty());
             assert!(needs.missing_from(&BootNeeds::default()).is_empty());
         }
-        // The only built-in entry above 60 Hz is the game measured above 60
-        // frames per second (73 FPS at 120 Hz with its device model).
+        // The built-in entries above 60 Hz are the games measured above 60
+        // frames per second: 73 FPS at 120 Hz with a device model, 117 FPS.
         let faster: Vec<&str> = catalog
             .entries()
             .iter()
             .filter(|entry| entry.settings.refresh_rate.is_some_and(|rate| rate > 60))
             .map(|entry| entry.package.as_str())
             .collect();
-        assert_eq!(faster, ["com.tencent.ig"]);
+        assert_eq!(faster, ["com.tencent.ig", "com.netease.newspike"]);
         let shooter = &catalog
             .resolve("com.tencent.ig", CardClass::Dedicated)
             .unwrap()
