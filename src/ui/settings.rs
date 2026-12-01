@@ -7,15 +7,19 @@ use std::{
     time::{Duration, Instant},
 };
 
-use super::{
-    Action, BootStage, Gpu, Launcher, Locale, Profile, Sdk, default_standalone_image, gpu_label,
-    path_input, theme,
-};
+use super::{Gpu, Locale, Profile, Sdk, default_standalone_image, theme};
 use crate::android::{
     Camera, Hardware, PerformanceEngine, uma_vulkan_adapter, uma_vulkan_sdk_image,
 };
 use eframe::egui::{self, RichText};
 use serde::{Deserialize, Serialize};
+
+mod category;
+mod dialog;
+#[cfg(test)]
+mod tests_pages;
+
+pub(super) use category::{Category, Setting};
 
 #[derive(Clone, PartialEq, Serialize, Deserialize)]
 pub(super) struct LaunchConfig {
@@ -1013,92 +1017,93 @@ mod tests {
 }
 
 fn remote_settings(ui: &mut egui::Ui, remote: &mut RemoteConfig, locale: Locale) {
-    ui.checkbox(
-        &mut remote.share_on_start,
-        locale.pick(
-            "Compartilhar quando o Android iniciar",
-            "Share when Android starts",
-            "Compartir cuando Android se inicie",
-        ),
+    theme::setting_row(
+        ui,
+        locale.pick("Compartilhar", "Sharing", "Compartir"),
+        |ui| {
+            theme::toggle_row(
+                ui,
+                &mut remote.share_on_start,
+                Setting::RemotePlay.title(locale),
+                Some(locale.pick(
+                    "Vem desligado. Com o compartilhamento desligado, nada fica esperando conexões.",
+                    "Off unless you turn it on. While sharing is off, nothing waits for connections.",
+                    "Viene desactivado. Mientras Compartir está desactivado, nada espera conexiones.",
+                )),
+            );
+        },
     );
-    ui.columns(2, |col| {
-        let label = theme::label(
-            &mut col[0],
-            locale.pick(
-                "Resolução máxima",
-                "Highest resolution",
-                "Resolución máxima",
-            ),
-        );
-        theme::select(
-            &mut col[0],
-            "remote-height",
-            &format!("{}p", remote.max_height),
-            |ui| {
-                for height in [720, 1080, 1440] {
-                    ui.selectable_value(&mut remote.max_height, height, format!("{height}p"));
-                }
-            },
-        )
-        .labelled_by(label.id);
-        let label = theme::label(
-            &mut col[1],
-            locale.pick(
-                "Quadros por segundo",
-                "Frames per second",
-                "Fotogramas por segundo",
-            ),
-        );
-        theme::select(
-            &mut col[1],
-            "remote-fps",
-            &format!("{} FPS", remote.max_fps),
-            |ui| {
+    theme::setting_row(
+        ui,
+        locale.pick(
+            "Resolução máxima",
+            "Highest resolution",
+            "Resolución máxima",
+        ),
+        |ui| {
+            theme::select(
+                ui,
+                "remote-height",
+                &format!("{}p", remote.max_height),
+                |ui| {
+                    for height in [720, 1080, 1440] {
+                        ui.selectable_value(&mut remote.max_height, height, format!("{height}p"));
+                    }
+                },
+            );
+        },
+    );
+    theme::setting_row(
+        ui,
+        locale.pick(
+            "Quadros por segundo",
+            "Frames per second",
+            "Fotogramas por segundo",
+        ),
+        |ui| {
+            theme::select(ui, "remote-fps", &format!("{} FPS", remote.max_fps), |ui| {
                 for fps in [30, 60] {
                     ui.selectable_value(&mut remote.max_fps, fps, format!("{fps} FPS"));
                 }
-            },
-        )
-        .labelled_by(label.id);
+            });
+        },
+    );
+    theme::setting_row(
+        ui,
+        locale.pick(
+            "Taxa máxima (Mbit/s)",
+            "Highest bitrate (Mbit/s)",
+            "Tasa máxima (Mbit/s)",
+        ),
+        |ui| {
+            let mut mbps = remote.max_bitrate_kbps / 1000;
+            ui.add(egui::DragValue::new(&mut mbps).range(1..=50));
+            remote.max_bitrate_kbps = mbps * 1000;
+        },
+    );
+    theme::setting_row(ui, locale.pick("Porta", "Port", "Puerto"), |ui| {
+        ui.add(egui::DragValue::new(&mut remote.port).range(1024..=65535));
     });
-    ui.columns(2, |col| {
-        let label = theme::label(
-            &mut col[0],
-            locale.pick(
-                "Taxa máxima (Mbit/s)",
-                "Highest bitrate (Mbit/s)",
-                "Tasa máxima (Mbit/s)",
-            ),
-        );
-        let mut mbps = remote.max_bitrate_kbps / 1000;
-        col[0]
-            .add(egui::DragValue::new(&mut mbps).range(1..=50))
-            .labelled_by(label.id);
-        remote.max_bitrate_kbps = mbps * 1000;
-        let label = theme::label(&mut col[1], locale.pick("Porta", "Port", "Puerto"));
-        col[1]
-            .add(egui::DragValue::new(&mut remote.port).range(1024..=65535))
-            .labelled_by(label.id);
-    });
-    let label = theme::label(
+    theme::setting_row(
         ui,
         locale.pick(
             "Compressão do vídeo",
             "Video compression",
             "Compresión del vídeo",
         ),
+        |ui| {
+            theme::select(ui, "remote-encoder", remote.encoder.label(locale), |ui| {
+                for encoder in [
+                    RemoteEncoder::Auto,
+                    RemoteEncoder::Hardware,
+                    RemoteEncoder::Software,
+                ] {
+                    ui.selectable_value(&mut remote.encoder, encoder, encoder.label(locale));
+                }
+            });
+        },
     );
-    theme::select(ui, "remote-encoder", remote.encoder.label(locale), |ui| {
-        for encoder in [
-            RemoteEncoder::Auto,
-            RemoteEncoder::Hardware,
-            RemoteEncoder::Software,
-        ] {
-            ui.selectable_value(&mut remote.encoder, encoder, encoder.label(locale));
-        }
-    })
-    .labelled_by(label.id);
-    theme::label(
+    theme::note_box(
         ui,
         locale.pick(
             "Só a rede de casa: o PC aceita conexões apenas em endereços de rede privada, de aparelhos pareados, e só enquanto o compartilhamento estiver ligado.",
@@ -1368,13 +1373,8 @@ fn audio_output_section(
     session: Option<&str>,
     locale: Locale,
 ) {
-    ui.label(RichText::new(locale.pick("Som", "Sound", "Sonido")).strong());
     let inventory = outputs.inventory.as_ref();
     let (selected, missing) = audio_output_label(&draft.hardware, inventory, locale);
-    let label = theme::label(
-        ui,
-        locale.pick("Saída de áudio", "Audio output", "Salida de audio"),
-    );
     theme::select(ui, "audio-output", &selected, |ui| {
         if ui
             .selectable_label(
@@ -1401,8 +1401,7 @@ fn audio_output_section(
                 draft.hardware.audio_output_name = device.name.clone();
             }
         }
-    })
-    .labelled_by(label.id);
+    });
     if outputs.pending.is_some() {
         ui.weak(locale.pick(
             "Consultando saídas de áudio…",
@@ -1517,6 +1516,24 @@ pub(super) struct ProfileImages {
 }
 
 impl ProfileImages {
+    /// The name of the profile in `state`, as its card in Settings shows it.
+    pub(super) fn profile_title(&self, state: &str, locale: Locale) -> String {
+        let state = Path::new(state.trim());
+        let name = if state == self.google_state {
+            "Android 17".to_owned()
+        } else if state == self.android11_state {
+            "Android 11".to_owned()
+        } else if state == self.original_state {
+            "Original".to_owned()
+        } else {
+            state
+                .file_name()
+                .map(|name| name.to_string_lossy().into_owned())
+                .unwrap_or_default()
+        };
+        format!("{}: {name}", locale.pick("Perfil", "Profile", "Perfil"))
+    }
+
     /// The profile folder and image that choosing the Android 11 card saves,
     /// when its image is installed.
     pub(super) fn android11_profile(&self) -> Option<(String, String)> {
@@ -1662,15 +1679,6 @@ fn vulkan_cache_runtime_picker(
     draft: &mut LaunchConfig,
     locale: Locale,
 ) {
-    ui.add_space(7.);
-    ui.label(
-        RichText::new(locale.pick(
-            "Cache de memória Vulkan (experimental)",
-            "Vulkan memory cache (experimental)",
-            "Caché de memoria Vulkan (experimental)",
-        ))
-        .strong(),
-    );
     theme::label(
         ui,
         locale.pick(
@@ -1722,7 +1730,7 @@ fn vulkan_cache_runtime_picker(
     });
 }
 
-/// Settings → Game profiles: the card, the game in front, and a switch per
+/// Settings → Games → Game profiles: the card, the game in front, and a switch per
 /// game of the table. True when its link to Help was clicked.
 fn game_profiles_section(
     ui: &mut egui::Ui,
@@ -1798,7 +1806,14 @@ fn game_profiles_section(
         } else {
             RichText::new(package).monospace()
         };
-        if ui.checkbox(&mut on, label).changed() {
+        let switched = ui
+            .horizontal(|ui| {
+                let switched = theme::switch(ui, &mut on, package).changed();
+                ui.label(label);
+                switched
+            })
+            .inner;
+        if switched {
             if on {
                 draft.game_profiles_off.remove(package);
             } else {
@@ -1934,19 +1949,24 @@ fn tuning_text(tuning: crate::android::Tuning, locale: Locale) -> (&'static str,
 #[cfg(windows)]
 fn performance_power_toggle(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Locale) {
     let mut enabled = draft.performance_power();
-    ui.add_space(4.);
     let changed = ui
-        .add_enabled(
-            draft.profile_key().is_some(),
-            egui::Checkbox::new(
+        .add_enabled_ui(draft.profile_key().is_some(), |ui| {
+            theme::toggle_row(
+                ui,
                 &mut enabled,
                 locale.pick(
                     "Modo de energia de melhor desempenho do Windows enquanto o Android estiver aberto",
                     "Windows best performance power mode while Android runs",
                     "Modo de energía de máximo rendimiento de Windows mientras Android esté abierto",
                 ),
-            ),
-        )
+                Some(locale.pick(
+                    "Restaura o modo anterior ao fechar e não é usado na bateria. Aumenta o consumo de energia e o ruído dos ventiladores enquanto o Android estiver aberto.",
+                    "Restores the previous mode when Android closes and is not used on battery power. Raises power use and fan noise while Android runs.",
+                    "Restaura el modo anterior al cerrar y no se usa con batería. Aumenta el consumo de energía y el ruido de los ventiladores mientras Android esté abierto.",
+                )),
+            )
+        })
+        .inner
         .on_hover_text(locale.pick(
             "Ativa o modo de energia \"Melhor desempenho\" do Windows ao iniciar o Android e restaura o anterior ao fechar. O plano de energia não muda. Não é usado na bateria.",
             "Turns on the Windows \"Best performance\" power mode when Android starts and restores the previous mode when it closes. The power plan is not changed. Not used on battery power.",
@@ -1956,14 +1976,6 @@ fn performance_power_toggle(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale:
     if changed {
         draft.set_performance_power(enabled);
     }
-    theme::label(
-        ui,
-        locale.pick(
-            "Aumenta o consumo de energia e o ruído dos ventiladores enquanto o Android estiver aberto.",
-            "Raises power use and fan noise while Android runs.",
-            "Aumenta el consumo de energía y el ruido de los ventiladores mientras Android esté abierto.",
-        ),
-    );
 }
 
 #[cfg(windows)]
@@ -1977,15 +1989,6 @@ fn performance_engine_picker(
         Capability, Tuning, avd_vcpus, manifest_capabilities, manifest_modified, physical_cores,
         placement_fits,
     };
-    ui.add_space(7.);
-    ui.label(
-        RichText::new(locale.pick(
-            "Motor de desempenho (experimental)",
-            "Performance engine (experimental)",
-            "Motor de rendimiento (experimental)",
-        ))
-        .strong(),
-    );
     theme::label(
         ui,
         locale.pick(
@@ -2110,8 +2113,7 @@ fn performance_engine_picker(
             offered = true;
             let (label, help) = tuning_text(tuning, locale);
             let mut enabled = group.iter().all(|tuning| tuning.enabled(options));
-            if ui
-                .checkbox(&mut enabled, label)
+            if theme::toggle_row(ui, &mut enabled, label, None)
                 .on_hover_text(help)
                 .changed()
             {
@@ -2127,7 +2129,8 @@ fn performance_engine_picker(
         offered = true;
         let (label, help) = tuning_text(tuning, locale);
         if tuning == Tuning::DedicatedVcpuCores && !fits {
-            ui.add_enabled(false, egui::Checkbox::new(&mut false, label))
+            ui.add_enabled_ui(false, |ui| theme::toggle_row(ui, &mut false, label, None))
+                .inner
                 .on_disabled_hover_text(help);
             ui.weak(format!(
                 "{} {} · {}",
@@ -2143,8 +2146,7 @@ fn performance_engine_picker(
             ));
             continue;
         }
-        ui.checkbox(tuning.enabled_mut(options), label)
-            .on_hover_text(help);
+        theme::toggle_row(ui, tuning.enabled_mut(options), label, None).on_hover_text(help);
         if tuning == Tuning::GuestKernelParameters {
             ui.colored_label(
                 warning,
@@ -2171,351 +2173,5 @@ fn performance_engine_picker(
             "This engine offers no performance settings.",
             "Este motor no ofrece ajustes de rendimiento.",
         ));
-    }
-}
-
-impl Launcher {
-    pub(super) fn open_settings(&mut self) {
-        self.game_catalog = self.load_game_catalog();
-        self.adapters.request();
-        self.audio_outputs.request(self.config.locale);
-        self.images.sdk = None;
-        self.settings = Some(self.config.clone());
-    }
-
-    pub(super) fn show_settings(&mut self, ctx: &egui::Context, frame: Option<&eframe::Frame>) {
-        let Some(draft) = &mut self.settings else {
-            return;
-        };
-        let locale = self.config.locale;
-        let running = self.playing;
-        // Where the sound of the running Android is, when this window plays it.
-        let audio_session = self
-            .display
-            .as_ref()
-            .and_then(|display| display.audio_status(locale));
-        let mut apply = false;
-        let mut android_settings = false;
-        let mut check_boot = false;
-        let mut setup = false;
-        let mut help = false;
-        let base_state = self.prefs_file.parent().unwrap_or(Path::new("."));
-        if self.images.sdk.as_deref() != Some(&draft.sdk) {
-            self.images.refresh(&draft.sdk, base_state);
-        }
-        // An older Android (the optional Android 11 image): what stays off in it.
-        let older = self
-            .images
-            .api_level(&draft.state, &draft.image)
-            .filter(|&api| api <= crate::android::OLDER_ANDROID_API)
-            .map(crate::android::android_name);
-        let modal_frame = egui::Frame::window(&ctx.style()).inner_margin(20);
-        let dialog = egui::Modal::new("launcher-settings".into()).frame(modal_frame).show(ctx, |ui| {
-            let width = (ctx.content_rect().width() - 72.).clamp(240., 580.);
-            ui.set_width(width);
-            theme::form(ui);
-            ui.heading(RichText::new(locale.pick("Configurações do emulador", "Emulator settings", "Ajustes del emulador")).strong().size(22.));
-            ui.add_space(6.);
-            ui.separator();
-            egui::ScrollArea::vertical()
-                .max_height((ctx.content_rect().height() - 158.).max(120.))
-                .auto_shrink([false, true])
-                .show(ui, |ui| {
-                    ui.add_space(4.);
-                    ui.label(RichText::new(locale.pick("Perfil do Android", "Android profile", "Perfil de Android")).strong());
-                    let base_state = self.images.original_state.as_path();
-                    let google = self.images.google_state.as_path();
-                    ui.columns(3, |col| {
-                        let original_desc = if self.images.missing_original { locale.pick("Imagem não instalada", "Image not installed", "Imagen sin instalar") } else { self.images.original.as_deref().unwrap_or_else(|| locale.pick("Imagem padrão", "Default image", "Imagen predeterminada")) };
-                        if col[0].add_enabled_ui(!self.images.missing_original, |ui| theme::profile_card(ui, "Original", original_desc, Path::new(&draft.state) == base_state)).inner.clicked() {
-                            draft.state = base_state.display().to_string();
-                            draft.image = if base_state.join("avd/RustEmuDroid.ini").is_file() {
-                                String::new()
-                            } else {
-                                self.images.portable_original.as_ref().map(|p| p.display().to_string()).unwrap_or_default()
-                            };
-                        }
-                        let desc = if self.images.play_ready {"Google Play Store"} else {locale.pick("Imagem não instalada", "Image not installed", "Imagen sin instalar")};
-                        let pick = col[1].add_enabled_ui(self.images.play_ready, |ui|
-                            theme::profile_card(ui, "Android 17", desc, Path::new(&draft.state) == google)).inner;
-                        if pick.clicked() {
-                            draft.state = google.display().to_string();
-                            draft.image = if google.join("avd/RustEmuDroid.ini").is_file() {String::new()} else {self.images.google.display().to_string()};
-                        }
-                        // The optional Android 11 image, for apps with 32-bit code only.
-                        let desc = if self.images.android11_ready {
-                            locale.pick("Apps de 32 bits", "32-bit apps", "Apps de 32 bits")
-                        } else {
-                            locale.pick("Imagem não instalada", "Image not installed", "Imagen sin instalar")
-                        };
-                        let android11 = self.images.android11_state.as_path();
-                        let pick = col[2].add_enabled_ui(self.images.android11_ready, |ui|
-                            theme::profile_card(ui, "Android 11", desc, Path::new(&draft.state) == android11)).inner;
-                        let tradeoff = super::runtime_setup::android11_tradeoff(locale);
-                        if pick.on_hover_text(tradeoff).on_disabled_hover_text(tradeoff).clicked()
-                            && let Some((state, image)) = self.images.android11_profile()
-                        {
-                            draft.state = state;
-                            draft.image = image;
-                        }
-                    });
-                    theme::label(ui, locale.pick("Cada perfil tem seus próprios aplicativos e dados.", "Each profile has its own apps and data.", "Cada perfil tiene sus propias aplicaciones y datos."));
-                    setup = ui.add(theme::button(super::runtime_setup::install_label(locale))).clicked();
-                    ui.add_space(7.);
-                    let language = theme::label(ui, locale.pick("Idioma", "Language", "Idioma"));
-                    theme::select(ui, "launcher-language", draft.locale.name(), |ui| {
-                        for language in Locale::ALL {
-                            ui.selectable_value(&mut draft.locale, language, language.name());
-                        }
-                    }).labelled_by(language.id);
-                    ui.add_space(7.);
-                    ui.label(RichText::new(locale.pick("Gráficos", "Graphics", "Gráficos")).strong());
-                    ui.columns(2, |col| {
-                        let label = theme::label(&mut col[0], locale.pick("Renderização", "Rendering", "Renderizado"));
-                        theme::select(&mut col[0], "render-mode", gpu_label(draft.gpu, locale), |ui| {
-                            for gpu in [Gpu::Auto, Gpu::Host, Gpu::Software, Gpu::SwiftShader] {
-                                ui.selectable_value(&mut draft.gpu, gpu, gpu_label(gpu, locale));
-                            }
-                        }).labelled_by(label.id);
-                        let label = theme::label(&mut col[1], locale.pick("Placa de vídeo Vulkan", "Vulkan graphics card", "Tarjeta gráfica Vulkan"));
-                        col[1].add_enabled_ui(matches!(draft.gpu, Gpu::Host | Gpu::Auto), |ui| {
-                            let name = if draft.hardware.adapter.is_empty() {locale.pick("Seleção automática", "Automatic selection", "Selección automática").into()} else {draft.hardware.adapter.clone()};
-                            theme::select(ui, "adapter", &name, |ui| {
-                                ui.selectable_value(&mut draft.hardware.adapter, String::new(), locale.pick("Seleção automática", "Automatic selection", "Selección automática"));
-                                for name in &self.adapters.names {
-                                    ui.selectable_value(&mut draft.hardware.adapter, name.clone(), name);
-                                }
-                            }).labelled_by(label.id);
-                        });
-                    });
-                    if self.adapters.pending.is_some() { ui.weak(locale.pick("Consultando placas de vídeo…", "Searching for graphics cards…", "Buscando tarjetas gráficas…")); }
-                    else if self.adapters.error { ui.weak(locale.pick("Consulta às placas indisponível. A seleção automática continua disponível.", "Graphics card detection failed. Automatic selection is still available.", "No se han detectado las tarjetas gráficas. La selección automática sigue disponible.")); }
-                    if self.images.supports_uma_vulkan(draft, base_state, google) {
-                        let mut enabled = draft.uma_vulkan();
-                        if ui.checkbox(&mut enabled, locale.pick(
-                            "Memória Vulkan compartilhada (gráficos integrados)",
-                            "Shared Vulkan memory (integrated graphics)",
-                            "Memoria Vulkan compartida (gráficos integrados)",
-                        )).on_hover_text(locale.pick(
-                            "Opção experimental que pode corrigir falhas na alocação de memória Vulkan em jogos. Salve e reinicie o Android para aplicar.",
-                            "Experimental option that may fix Vulkan memory allocation crashes in games. Save and restart Android to apply.",
-                            "Opción experimental que puede corregir fallos de asignación de memoria Vulkan en juegos. Guarda y reinicia Android para aplicar el cambio.",
-                        )).changed() {
-                            draft.set_uma_vulkan(enabled);
-                        }
-                    }
-                    let mut corrected = draft.guest_drivers();
-                    if ui.checkbox(&mut corrected, locale.pick(
-                        "Drivers gráficos do Android corrigidos",
-                        "Corrected Android graphics drivers",
-                        "Controladores gráficos de Android corregidos",
-                    )).on_hover_text(locale.pick(
-                        "O Android do perfil usa uma cópia corrigida dos drivers Vulkan e OpenGL ES da imagem, para jogos que fecham o motor ou mostram a cena preta. Vale para as imagens do Android que o cliente conhece; com as outras nada muda. Salve e reinicie o Android para aplicar.",
-                        "The profile's Android uses a corrected copy of the image's Vulkan and OpenGL ES drivers, for games that end the engine or show a black scene. Applies to the Android images the client knows; with others nothing changes. Save and restart Android to apply.",
-                        "El Android del perfil usa una copia corregida de los controladores Vulkan y OpenGL ES de la imagen, para juegos que cierran el motor o muestran la escena negra. Se aplica a las imágenes de Android que el cliente conoce; con las demás no cambia nada. Guarda y reinicia Android para aplicar el cambio.",
-                    )).changed() {
-                        draft.set_guest_drivers(corrected);
-                    }
-                    if let Some(android) = &older {
-                        theme::label(ui, &format!("{android}: {}", locale.pick(
-                            "ficam desligados neste perfil, porque as correções são feitas para o Android 17.",
-                            "they stay off in this profile, because the corrections are made for Android 17.",
-                            "quedan desactivados en este perfil, porque las correcciones están hechas para Android 17.",
-                        )));
-                    }
-                    ui.checkbox(&mut draft.adaptive_video, locale.pick(
-                        "Ajustar o vídeo ao tamanho da janela",
-                        "Fit video frames to the window",
-                        "Ajustar el vídeo al tamaño de la ventana",
-                    )).on_hover_text(locale.pick(
-                        "Reduz a transferência de pixels em janelas menores. O jogo, as capturas e o replay usam a resolução do Android.",
-                        "Transfers fewer pixels in smaller windows. Games, captures, and replay use the Android resolution.",
-                        "Transfiere menos píxeles en ventanas pequeñas. Los juegos, las capturas y la repetición usan la resolución de Android.",
-                    ));
-                    let label = theme::label(ui, locale.pick("Taxa de atualização do Android", "Android refresh rate", "Frecuencia de actualización de Android"));
-                    let default_rate = locale.pick("Usar a taxa do perfil", "Use profile refresh rate", "Usar la frecuencia del perfil");
-                    let selected_rate = draft.hardware.refresh_rate.map(|hz| format!("{hz} Hz")).unwrap_or_else(|| default_rate.to_owned());
-                    theme::select(ui, "android-refresh-rate", &selected_rate, |ui| {
-                        let monitor = current_monitor_rate(frame);
-                        if let Some(hz) = monitor {
-                            ui.weak(format!("{} · {hz} Hz", locale.pick("Monitor atual", "Current monitor", "Monitor actual")));
-                        }
-                        ui.selectable_value(&mut draft.hardware.refresh_rate, None, default_rate);
-                        let mut rates = vec![30, 60, 75, 90, 100, 120, 144, 165, 240];
-                        rates.extend(monitor);
-                        rates.sort_unstable();
-                        rates.dedup();
-                        for hz in rates.into_iter().take_while(|&hz| monitor.is_none_or(|limit| hz <= limit)) {
-                            ui.selectable_value(&mut draft.hardware.refresh_rate, std::num::NonZeroU16::new(hz), format!("{hz} Hz"));
-                        }
-                    }).labelled_by(label.id);
-                    if draft.hardware.refresh_rate.is_some_and(|hz| hz.get() > 60) {
-                        theme::label(ui, locale.pick(
-                            "Use até a taxa atual do monitor. Durante a sessão, o emulador solicita essa taxa ao Android e tenta liberar jogos acima de 60 Hz. Cada jogo define seu próprio limite.",
-                            "Choose a rate your monitor currently supports. For this session the emulator asks Android to use it and allow games above 60 Hz. Each game sets its own limit.",
-                            "Elige una frecuencia que el monitor admita actualmente. Durante la sesión, el emulador solicita esa frecuencia a Android e intenta habilitar más de 60 Hz para los juegos. Cada juego fija su propio límite.",
-                        ));
-                        if let Some(android) = &older {
-                            theme::label(ui, &format!("{android}: {}", locale.pick(
-                                "a tela do Android usa essa taxa, mas o emulador só consegue liberar jogos acima de 60 Hz a partir do Android 15.",
-                                "Android's display uses this rate, but the emulator can only allow games above 60 Hz from Android 15 on.",
-                                "la pantalla de Android usa esa frecuencia, pero el emulador solo puede habilitar más de 60 Hz para los juegos a partir de Android 15.",
-                            )));
-                        }
-                    }
-                    let sources = [
-                        locale.pick("Desligado", "Off", "Desactivado"),
-                        locale.pick("Painel Rust", "Rust panel", "Panel Rust"),
-                        locale.pick("Superfície do jogo no Android", "Android game surface", "Superficie del juego en Android"),
-                    ];
-                    let mut source = if !draft.show_fps { 0 } else if draft.android_fps { 2 } else { 1 };
-                    ui.horizontal(|ui| {
-                        let label = theme::label(ui, locale.pick("Contador de FPS", "FPS counter", "Contador de FPS"));
-                        theme::select(ui, "fps-source", sources[source], |ui| {
-                            for (index, label) in sources.into_iter().enumerate() {
-                                ui.selectable_value(&mut source, index, label);
-                            }
-                        }).labelled_by(label.id);
-                    });
-                    draft.show_fps = source != 0;
-                    draft.android_fps = source == 2;
-                    ui.checkbox(&mut draft.animate_mascot, locale.pick(
-                        "Animar o mascote",
-                        "Animate the mascot",
-                        "Animar la mascota",
-                    )).on_hover_text(locale.pick(
-                        "Respeita a preferência de movimento reduzido do sistema.",
-                        "Respects your system’s reduced-motion setting.",
-                        "Respeta la preferencia de movimiento reducido del sistema.",
-                    ));
-                    if cfg!(windows) {
-                        let label = theme::label(ui, locale.pick("Imagem do Android no painel", "Android picture in the panel", "Imagen de Android en el panel"));
-                        theme::select(ui, "panel-path", draft.panel.label(locale), |ui| {
-                            for choice in [PanelChoice::Automatic, PanelChoice::CopyFrames] {
-                                ui.selectable_value(&mut draft.panel, choice, choice.label(locale));
-                            }
-                        }).labelled_by(label.id).on_hover_text(locale.pick(
-                            "A automática é a mais rápida. Se ela não funcionar, o painel volta sozinho a copiar os quadros. Vale na próxima vez que o Android iniciar.",
-                            "Automatic is the fastest. If it does not work, the panel goes back to copying frames by itself. Applies the next time Android starts.",
-                            "La automática es la más rápida. Si no funciona, el panel vuelve solo a copiar los fotogramas. Se aplica la próxima vez que se inicie Android.",
-                        ));
-                    }
-                    ui.add_space(6.);
-                    audio_output_section(ui, draft, &self.audio_outputs, audio_session.as_deref(), locale);
-                    ui.add_space(6.);
-                    ui.label(RichText::new(locale.pick("Câmera", "Camera", "Cámara")).strong());
-                    ui.columns(2, |col| {
-                        let label = theme::label(&mut col[0], locale.pick("Origem da imagem", "Camera source", "Fuente de la cámara"));
-                        theme::select(&mut col[0], "camera", camera_label(draft.hardware.camera, locale), |ui| {
-                            for camera in [Camera::Profile, Camera::EmulatedFront, Camera::WebcamFront, Camera::WebcamBack] {
-                                ui.selectable_value(&mut draft.hardware.camera, camera, camera_label(camera, locale));
-                            }
-                        }).labelled_by(label.id);
-                        if matches!(draft.hardware.camera, Camera::WebcamFront | Camera::WebcamBack) {
-                            let label = theme::label(&mut col[1], locale.pick("Índice da webcam (0 = primeira)", "Webcam index (0 = first)", "Índice de la cámara web (0 = primera)"));
-                            col[1].add(egui::DragValue::new(&mut draft.hardware.webcam_index).range(0..=255)).labelled_by(label.id);
-                        }
-                    });
-                    ui.add_space(6.);
-                    ui.separator();
-                    super::device_model::section(ui, draft, locale, older.as_deref());
-                    if self.images.has_berberis_image && Path::new(&draft.state) == base_state {
-                        egui::CollapsingHeader::new(locale.pick("Compatibilidade de jogos", "Game compatibility", "Compatibilidad de juegos")).id_salt("game-compatibility").show(ui, |ui| {
-                            ui.checkbox(&mut draft.hardware.arm_lite, locale.pick("Tradução ARM leve para jogos ARM", "Lightweight ARM translation for ARM games", "Traducción ARM ligera para juegos ARM"));
-                            theme::label(ui, locale.pick("Na imagem Android 16 de uma instalação avulsa, vale para todos os apps ARM deste perfil e pode alterar o FPS.", "On the Android 16 image of a standalone installation, this applies to all ARM apps in this profile and can affect FPS.", "En la imagen Android 16 de una instalación independiente se aplica a todas las aplicaciones ARM de este perfil y puede afectar a los FPS."));
-                        });
-                    }
-                    egui::CollapsingHeader::new(locale.pick("Perfis de jogos", "Game profiles", "Perfiles de juegos")).id_salt("game-profiles").show(ui, |ui| {
-                        help = game_profiles_section(ui, draft, &self.game_catalog, self.game_runtime.as_ref(), locale);
-                    });
-                    egui::CollapsingHeader::new(locale.pick("Runtime, imagem e perfil", "Runtime, image, and profile", "Entorno, imagen y perfil")).id_salt("advanced-paths").show(ui, |ui| {
-                        path_input(ui, locale.pick("Pasta do runtime (vazio = automático)", "Runtime folder (empty = automatic)", "Carpeta del entorno (vacía = automático)"), &mut draft.sdk);
-                        path_input(ui, locale.pick("Imagem de sistema", "System image", "Imagen del sistema"), &mut draft.image);
-                        path_input(ui, locale.pick("Diretório do perfil", "Profile folder", "Carpeta del perfil"), &mut draft.state);
-                        #[cfg(windows)]
-                        vulkan_cache_runtime_picker(ui, frame, draft, locale);
-                        #[cfg(windows)]
-                        performance_engine_picker(ui, frame, draft, locale);
-                        #[cfg(windows)]
-                        performance_power_toggle(ui, draft, locale);
-                    });
-                    egui::CollapsingHeader::new(locale.pick("Jogar remoto", "Remote play", "Juego remoto")).id_salt("remote-play").show(ui, |ui| {
-                        remote_settings(ui, &mut draft.remote, locale);
-                    });
-                    if !self.output.is_empty() {
-                        egui::CollapsingHeader::new(locale.pick("Saída do launcher", "Launcher output", "Salida del iniciador")).id_salt("launcher-output").show(ui, |ui| {
-                            for line in &self.output {
-                                ui.monospace(line);
-                            }
-                        });
-                    }
-                    if running {
-                        android_settings = ui
-                            .add_enabled(
-                                self.stage == BootStage::Booted
-                                    && self.controls.as_ref().is_some_and(|c| !c.busy()),
-                                theme::button(locale.pick("Abrir configurações do Android", "Open Android settings", "Abrir ajustes de Android")),
-                            )
-                            .clicked();
-                    } else if !draft.boot_changed(&self.config) {
-                        check_boot = ui
-                            .add_enabled(self.task.is_none(), theme::button(locale.pick("Verificar boot", "Verify startup", "Comprobar el inicio")))
-                            .clicked();
-                    }
-                });
-            ui.separator();
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let label = if running && draft.boot_changed(&self.config) {locale.pick("Salvar e reiniciar Android", "Save and restart Android", "Guardar y reiniciar Android")} else {locale.pick("Salvar", "Save", "Guardar")};
-                apply = theme::primary(ui, !draft.state.trim().is_empty() && (self.task.is_none() || running), label).clicked();
-                if ui.add(theme::button(locale.pick("Cancelar", "Cancel", "Cancelar"))).clicked() { ui.close(); }
-            });
-        });
-        if apply {
-            let changed = draft.boot_changed(&self.config);
-            if let Err(error) = write_json(&self.prefs_file, draft) {
-                self.status = error.to_string();
-                self.failed = true;
-                self.settings = None;
-                return;
-            }
-            let language_changed = self.config.locale != draft.locale;
-            let games_changed = self.config.game_profiles_off != draft.game_profiles_off;
-            self.config = draft.clone();
-            if games_changed {
-                self.game_catalog = self.load_game_catalog();
-                if let Some(runtime) = &mut self.game_runtime {
-                    runtime.set_catalog(self.game_catalog.clone());
-                }
-            }
-            if language_changed && let Some(runtime) = &mut self.game_runtime {
-                runtime.set_locale(self.config.locale);
-            }
-            if language_changed && let Some(controls) = &mut self.controls {
-                controls.set_locale(self.config.locale);
-                if !changed && self.stage == BootStage::Booted {
-                    controls.send(Action::SetHomeLocale(self.config.locale), ctx);
-                }
-            }
-            if changed && running {
-                self.restart = true;
-                self.request_stop();
-            }
-        }
-        if apply || dialog.should_close() || android_settings || check_boot {
-            self.settings = None;
-        }
-        if android_settings && let Some(c) = &mut self.controls {
-            c.send(Action::AndroidSettings, ctx);
-        }
-        if check_boot {
-            self.start(true);
-        }
-        if setup {
-            self.open_runtime_setup();
-        }
-        // Over Settings, which stays open with its changes.
-        if help {
-            self.open_help(super::help::HelpTab::Games);
-        }
     }
 }

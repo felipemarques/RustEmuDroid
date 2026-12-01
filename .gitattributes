@@ -17,3 +17,6 @@ native/android/guest-drivers/*.patch text eol=lf whitespace=-blank-at-eol,-blank
 native/android/guest-drivers/pkgconfig/* text eol=lf
 native/android/guest-drivers/x86_64/*.so binary
 native/android/guest-drivers/test/*.img binary
+
+# Built-in fonts of the desktop client (OFL 1.1 notices next to them).
+assets/fonts/*.ttf binary

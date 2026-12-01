@@ -332,6 +332,7 @@ fn settings_combo_and_footer_at_minimum_window_size() {
     );
     let mut app = Launcher::new(brand, config.clone(), prefs, false);
     app.settings = Some(config);
+    app.settings_page = settings::Category::Graphics;
     let screen = Rect::from_min_size(Pos2::ZERO, vec2(610., 510.));
     let mut tick = |events| {
         ctx.run(
@@ -395,12 +396,7 @@ fn settings_save_android_surface_fps_without_restarting_play() {
         for _ in 0..3 {
             tick(vec![]);
         }
-        let default = locale.pick("Painel Rust", "Rust panel", "Panel Rust");
-        let android = locale.pick(
-            "Superfície do jogo no Android",
-            "Android game surface",
-            "Superficie del juego en Android",
-        );
+        let android = locale.pick("Superfície do jogo", "Game surface", "Superficie del juego");
         let save = locale.pick("Salvar", "Save", "Guardar");
         let seek = |out: &FullOutput, text: &str| {
             let targets = labels(out, text);
@@ -422,9 +418,6 @@ fn settings_save_android_surface_fps_without_restarting_play() {
         );
         tick(vec![Event::PointerMoved(adapt), button(adapt, true)]);
         tick(vec![button(adapt, false)]);
-        let combo = seek(&tick(vec![]), default);
-        tick(vec![Event::PointerMoved(combo), button(combo, true)]);
-        tick(vec![button(combo, false)]);
         let option = seek(&tick(vec![]), android);
         tick(vec![Event::PointerMoved(option), button(option, true)]);
         tick(vec![button(option, false)]);
@@ -463,6 +456,7 @@ fn settings_restore_default_vulkan_runtime_for_the_running_profile() {
         app.playing = true;
         app.stage = BootStage::Booted;
         app.settings = Some(config);
+        app.settings_page = settings::Category::Performance;
         let screen = Rect::from_min_size(Pos2::ZERO, vec2(1080., 1200.));
         let mut tick = |events| {
             ctx.run(
@@ -494,41 +488,6 @@ fn settings_restore_default_vulkan_runtime_for_the_running_profile() {
             point
         };
         for _ in 0..3 {
-            tick(vec![]);
-        }
-        let inside_scroll_area = locate(
-            &tick(vec![]),
-            locale.pick("Painel Rust", "Rust panel", "Panel Rust"),
-        );
-        let scroll_down = |point| {
-            vec![
-                Event::PointerMoved(point),
-                Event::MouseWheel {
-                    unit: egui::MouseWheelUnit::Point,
-                    delta: vec2(0., -650.),
-                    modifiers: Modifiers::NONE,
-                },
-            ]
-        };
-        tick(scroll_down(inside_scroll_area));
-        for _ in 0..15 {
-            tick(vec![]);
-        }
-        let section = locate(
-            &tick(vec![]),
-            locale.pick(
-                "Runtime, imagem e perfil",
-                "Runtime, image, and profile",
-                "Entorno, imagen y perfil",
-            ),
-        );
-        tick(vec![Event::PointerMoved(section), button(section, true)]);
-        tick(vec![button(section, false)]);
-        for _ in 0..15 {
-            tick(vec![]);
-        }
-        tick(scroll_down(inside_scroll_area));
-        for _ in 0..15 {
             tick(vec![]);
         }
         let opened = tick(vec![]);
@@ -615,6 +574,7 @@ fn settings_offer_performance_options_listed_by_the_engine_manifest() {
         );
         let mut app = Launcher::new(brand, config.clone(), prefs.clone(), false);
         app.settings = Some(config);
+        app.settings_page = settings::Category::Performance;
         let screen = Rect::from_min_size(Pos2::ZERO, vec2(1080., 1200.));
         let mut tick = |events| {
             ctx.run(
@@ -649,43 +609,6 @@ fn settings_offer_performance_options_listed_by_the_engine_manifest() {
             point
         };
         for _ in 0..3 {
-            tick(vec![]);
-        }
-        let inside_scroll_area = locate(
-            &tick(vec![]),
-            locale.pick("Painel Rust", "Rust panel", "Panel Rust"),
-        );
-        let scroll_down = |point| {
-            vec![
-                Event::PointerMoved(point),
-                Event::MouseWheel {
-                    unit: egui::MouseWheelUnit::Point,
-                    delta: vec2(0., -650.),
-                    modifiers: Modifiers::NONE,
-                },
-            ]
-        };
-        tick(scroll_down(inside_scroll_area));
-        for _ in 0..15 {
-            tick(vec![]);
-        }
-        let section = locate(
-            &tick(vec![]),
-            locale.pick(
-                "Runtime, imagem e perfil",
-                "Runtime, image, and profile",
-                "Entorno, imagen y perfil",
-            ),
-        );
-        tick(vec![Event::PointerMoved(section), button(section, true)]);
-        tick(vec![button(section, false)]);
-        for _ in 0..3 {
-            for _ in 0..15 {
-                tick(vec![]);
-            }
-            tick(scroll_down(inside_scroll_area));
-        }
-        for _ in 0..15 {
             tick(vec![]);
         }
         let opened = tick(vec![]);
@@ -748,21 +671,21 @@ fn idle_panel_localizes_session_controls_and_keeps_diagnostics_collapsed() {
     for (locale, start, settings, status, details) in [
         (
             Locale::PtBr,
-            "Iniciar Android",
+            "INICIAR ANDROID",
             "Configurações",
             "Sessão encerrada",
             "Detalhes técnicos",
         ),
         (
             Locale::EnUs,
-            "Start Android",
+            "START ANDROID",
             "Settings",
             "Session ended",
             "Technical details",
         ),
         (
             Locale::EsEs,
-            "Iniciar Android",
+            "INICIAR ANDROID",
             "Ajustes",
             "Sesión finalizada",
             "Detalles técnicos",

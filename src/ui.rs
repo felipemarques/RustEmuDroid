@@ -50,12 +50,13 @@ use crate::{
     toolbar::Tool,
 };
 
-const BACKGROUND: Color32 = Color32::from_rgb(16, 22, 30);
-const PANEL: Color32 = Color32::from_rgb(23, 33, 43);
-const BORDER: Color32 = Color32::from_rgb(52, 66, 80);
-const INK: Color32 = Color32::from_rgb(234, 241, 247);
-const MUTED: Color32 = Color32::from_rgb(164, 183, 199);
-const MINT: Color32 = Color32::from_rgb(138, 233, 192);
+// The names the client's windows use, on the palette of `theme`.
+const BACKGROUND: Color32 = theme::GRAPHITE;
+const PANEL: Color32 = theme::SURFACE;
+const BORDER: Color32 = theme::LINE_STRONG;
+const INK: Color32 = theme::TEXT;
+const MUTED: Color32 = theme::TEXT_MUTED;
+const MINT: Color32 = theme::STATUS_OK;
 const ERROR: Color32 = Color32::from_rgb(255, 157, 148);
 const APP_TITLE: &str = concat!("RustEmuDroid v", env!("CARGO_PKG_VERSION"));
 fn version_label(locale: Locale) -> String {
@@ -206,6 +207,15 @@ struct Launcher {
     /// `launcher.json` exists but cannot be read: shown until the user decides.
     prefs_problem: Option<prefs_problem::PrefsProblem>,
     settings: Option<LaunchConfig>,
+    /// The page of Settings on screen.
+    settings_page: settings::Category,
+    /// What the idle screen shows about the selected profile, and for which
+    /// profile and session state it was read.
+    idle_facts: Option<((String, String, BootStage), session_panel::ProfileFacts)>,
+    /// When the current session was started, and how long the last one of
+    /// this run took until Android was ready.
+    boot_started: Option<Instant>,
+    last_boot: Option<Duration>,
     installer: Option<runtime_setup::Wizard>,
     adapters: settings::AdapterList,
     audio_outputs: settings::AudioOutputList,
@@ -297,6 +307,10 @@ impl Launcher {
             prefs_problem: None,
             home_ready: false,
             settings: None,
+            settings_page: Default::default(),
+            idle_facts: None,
+            boot_started: None,
+            last_boot: None,
             installer: None,
             adapters: Default::default(),
             audio_outputs: Default::default(),
@@ -385,6 +399,7 @@ impl Launcher {
         let (events, receiver) = mpsc::channel();
         self.failed = false;
         self.home_ready = false;
+        self.boot_started = Some(Instant::now());
         self.stage = BootStage::Preparing;
         self.checking_boot = check;
         self.status.clear();
@@ -540,6 +555,7 @@ impl Launcher {
                         });
                     } else if matches!(event, BootEvent::Ready(_)) {
                         self.stage = BootStage::Booted;
+                        self.last_boot = self.boot_started.take().map(|start| start.elapsed());
                         self.status = line.clone();
                         self.remote.share_when_ready = self.config.remote.share_on_start;
                         if !self.stop.load(Ordering::Acquire)
@@ -996,7 +1012,12 @@ impl Launcher {
                 egui::SidePanel::right("android-tools")
                     .resizable(false)
                     .exact_width(46.)
-                    .frame(egui::Frame::new().fill(PANEL).inner_margin(5))
+                    .frame(
+                        egui::Frame::new()
+                            .fill(theme::RAIL)
+                            .stroke(egui::Stroke::new(1_f32, theme::LINE))
+                            .inner_margin(5),
+                    )
                     .show(ctx, |ui| {
                         ui.vertical_centered(|ui| {
                             if let Some(controls) = &mut self.controls {

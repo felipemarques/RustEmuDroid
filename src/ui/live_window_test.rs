@@ -233,6 +233,7 @@ fn capture_localized_device_model_setting() {
                     if let Some(locale) = Locale::ALL.get(self.language) {
                         self.app.config.locale = *locale;
                         self.app.open_settings();
+                        self.app.settings_page = settings::Category::Device;
                     }
                     self.pending = false;
                     self.next = Instant::now() + Duration::from_millis(850);
@@ -243,9 +244,6 @@ fn capture_localized_device_model_setting() {
             if self.language == Locale::ALL.len() {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
                 return;
-            }
-            if !self.pending {
-                ctx.data_mut(|d| d.insert_temp(egui::Id::new(device_model::SCROLL_HERE), true));
             }
             self.app.update(ctx, frame);
             assert!(self.app.task.is_none());
@@ -276,6 +274,7 @@ fn capture_localized_device_model_setting() {
         Box::new(move |cc| {
             let mut app = Launcher::new(install_window(cc, brand), config, prefs, false);
             app.open_settings();
+            app.settings_page = settings::Category::Device;
             Ok(Box::new(Shots {
                 app,
                 dir,
@@ -289,59 +288,15 @@ fn capture_localized_device_model_setting() {
 }
 
 #[test]
-#[ignore = "captures the real Windows Settings dialog in all three languages without starting Android"]
+#[ignore = "captures Settings at its Performance page in all three languages without starting Android"]
 fn capture_localized_vulkan_cache_settings() {
-    #[derive(Clone, Copy)]
-    enum Step {
-        Scroll,
-        Expand,
-        Release(egui::Pos2),
-        Reveal,
-        Capture,
-    }
-
     struct SettingsCapture {
         app: Launcher,
         output: PathBuf,
         captured: Rc<Cell<usize>>,
-        step: Step,
-        input: Vec<egui::Event>,
         next: Instant,
         deadline: Instant,
         pending: bool,
-    }
-
-    fn label_position(ctx: &egui::Context, label: &str) -> Option<egui::Pos2> {
-        let layer = egui::LayerId::new(egui::Order::Foreground, egui::Id::new("launcher-settings"));
-        ctx.graphics(|layers| {
-            layers.get(layer)?.all_entries().find_map(|entry| {
-                let egui::Shape::Text(text) = &entry.shape else {
-                    return None;
-                };
-                let center = text.visual_bounding_rect().center();
-                (text.galley.text() == label && entry.clip_rect.contains(center)).then_some(center)
-            })
-        })
-    }
-
-    fn scroll(point: egui::Pos2) -> [egui::Event; 2] {
-        [
-            egui::Event::PointerMoved(point),
-            egui::Event::MouseWheel {
-                unit: egui::MouseWheelUnit::Point,
-                delta: egui::vec2(0., -650.),
-                modifiers: egui::Modifiers::NONE,
-            },
-        ]
-    }
-
-    fn click(pos: egui::Pos2, pressed: bool) -> egui::Event {
-        egui::Event::PointerButton {
-            pos,
-            button: egui::PointerButton::Primary,
-            pressed,
-            modifiers: egui::Modifiers::NONE,
-        }
     }
 
     impl App for SettingsCapture {
@@ -359,11 +314,10 @@ fn capture_localized_vulkan_cache_settings() {
                     if let Some(&locale) = Locale::ALL.get(count) {
                         self.app.config.locale = locale;
                         self.app.settings.as_mut().unwrap().locale = locale;
-                        self.next = Instant::now() + Duration::from_millis(250);
+                        self.next = Instant::now() + Duration::from_millis(450);
                     }
                 }
             }
-            raw.events.append(&mut self.input);
         }
 
         fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
@@ -374,66 +328,12 @@ fn capture_localized_vulkan_cache_settings() {
             assert!(Instant::now() < self.deadline, "settings capture timed out");
             self.app.update(ctx, frame);
             assert!(self.app.settings.is_some() && self.app.task.is_none());
+            assert_eq!(self.app.settings_page, settings::Category::Performance);
             ctx.request_repaint_after(Duration::from_millis(25));
-            if self.pending || Instant::now() < self.next {
-                return;
+            if !self.pending && Instant::now() >= self.next {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+                self.pending = true;
             }
-            let locale = self.app.config.locale;
-            match self.step {
-                Step::Scroll => {
-                    let label = locale.pick("Painel Rust", "Rust panel", "Panel Rust");
-                    let Some(point) = label_position(ctx, label) else {
-                        return;
-                    };
-                    self.input.extend(scroll(point));
-                    self.step = Step::Expand;
-                }
-                Step::Expand => {
-                    let label = locale.pick(
-                        "Runtime, imagem e perfil",
-                        "Runtime, image, and profile",
-                        "Entorno, imagen y perfil",
-                    );
-                    let Some(point) = label_position(ctx, label) else {
-                        return;
-                    };
-                    self.input
-                        .extend([egui::Event::PointerMoved(point), click(point, true)]);
-                    self.step = Step::Release(point);
-                    return;
-                }
-                Step::Release(point) => {
-                    self.input.push(click(point, false));
-                    self.step = Step::Reveal;
-                }
-                Step::Reveal => {
-                    let label = locale.pick("Câmera", "Camera", "Cámara");
-                    let Some(point) = label_position(ctx, label) else {
-                        return;
-                    };
-                    self.input.extend(scroll(point));
-                    self.step = Step::Capture;
-                }
-                Step::Capture => {
-                    let title = locale.pick(
-                        "Cache de memória Vulkan (experimental)",
-                        "Vulkan memory cache (experimental)",
-                        "Caché de memoria Vulkan (experimental)",
-                    );
-                    let button = locale.pick(
-                        "Escolher pasta do motor…",
-                        "Choose runtime folder…",
-                        "Elegir carpeta del motor…",
-                    );
-                    if label_position(ctx, title).is_none() || label_position(ctx, button).is_none()
-                    {
-                        return;
-                    }
-                    ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
-                    self.pending = true;
-                }
-            }
-            self.next = Instant::now() + Duration::from_millis(300);
         }
     }
 
@@ -458,14 +358,13 @@ fn capture_localized_vulkan_cache_settings() {
         Box::new(move |cc| {
             let mut app = Launcher::new(install_window(cc, brand), config.clone(), prefs, false);
             app.settings = Some(config);
+            app.settings_page = settings::Category::Performance;
             let now = Instant::now();
             Ok(Box::new(SettingsCapture {
                 app,
                 output,
                 captured: counter,
-                step: Step::Scroll,
-                input: Vec::new(),
-                next: now + Duration::from_millis(250),
+                next: now + Duration::from_millis(600),
                 deadline: now + Duration::from_secs(18),
                 pending: false,
             }))
@@ -692,4 +591,84 @@ fn real_window_paints_until_android_exits() {
         done.get(),
         "the native window closed before the VM had stopped"
     );
+}
+
+#[test]
+#[ignore = "captures every Settings page in all three languages without starting Android"]
+fn capture_localized_settings_pages() {
+    struct Pages {
+        app: Launcher,
+        dir: PathBuf,
+        shot: usize,
+        pending: bool,
+        next: Instant,
+    }
+    impl Pages {
+        fn show(&mut self) {
+            let locale = Locale::ALL[self.shot / settings::Category::ALL.len()];
+            self.app.config.locale = locale;
+            self.app.open_settings();
+            self.app.settings_page =
+                settings::Category::ALL[self.shot % settings::Category::ALL.len()];
+        }
+    }
+    impl App for Pages {
+        fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+            for event in &raw.events {
+                if let egui::Event::Screenshot { image, .. } = event {
+                    let dir = self.dir.join(self.app.config.locale.tag());
+                    std::fs::create_dir_all(&dir).unwrap();
+                    let page = format!("{:?}", self.app.settings_page).to_lowercase();
+                    WindowTest::save(&dir, &format!("settings-{page}"), image);
+                    self.shot += 1;
+                    if self.shot < Locale::ALL.len() * settings::Category::ALL.len() {
+                        self.show();
+                    }
+                    self.pending = false;
+                    self.next = Instant::now() + Duration::from_millis(600);
+                }
+            }
+        }
+        fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+            if self.shot == Locale::ALL.len() * settings::Category::ALL.len() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            self.app.update(ctx, frame);
+            if !self.pending && Instant::now() >= self.next {
+                self.pending = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            }
+            ctx.request_repaint_after(Duration::from_millis(30));
+        }
+    }
+    let state = PathBuf::from(
+        std::env::var_os("RUSTEMUDROID_TEST_STATE").expect("select a launcher profile"),
+    );
+    let dir = PathBuf::from(
+        std::env::var_os("RUSTEMUDROID_TEST_CAPTURES").expect("choose a capture directory"),
+    );
+    let prefs = state.join("launcher.json");
+    let config = LaunchConfig::load(None, state, None, &prefs);
+    let (mut options, brand) = branded_window().unwrap();
+    options.event_loop_builder = Some(Box::new(|builder| {
+        builder.with_any_thread(true);
+    }));
+    eframe::run_native(
+        "RustEmuDroid",
+        options,
+        Box::new(move |cc| {
+            let app = Launcher::new(install_window(cc, brand), config, prefs, false);
+            let mut pages = Pages {
+                app,
+                dir,
+                shot: 0,
+                pending: false,
+                next: Instant::now() + Duration::from_millis(850),
+            };
+            pages.show();
+            Ok(Box::new(pages))
+        }),
+    )
+    .unwrap();
 }

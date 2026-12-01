@@ -159,8 +159,18 @@ impl Launcher {
                         self.home_ready,
                     );
                     ui.add_space(8.);
-                    ui.heading("RustEmuDroid");
+                    ui.label(theme::heading(ui, "RustEmuDroid", 26.));
                     ui.label(RichText::new(version_label(l)).color(MINT));
+                    ui.add_space(10.);
+                    ui.label(
+                        RichText::new(l.pick(
+                            "Fontes Inter e Space Grotesk, sob a SIL Open Font License 1.1.",
+                            "Inter and Space Grotesk fonts, under the SIL Open Font License 1.1.",
+                            "Fuentes Inter y Space Grotesk, bajo la SIL Open Font License 1.1.",
+                        ))
+                        .size(12.)
+                        .color(MUTED),
+                    );
                 });
             }
         }
@@ -169,7 +179,11 @@ impl Launcher {
 
 fn heading(ui: &mut egui::Ui, text: &str) {
     ui.add_space(6.);
-    ui.label(RichText::new(text).color(MINT).strong());
+    ui.label(
+        RichText::new(text)
+            .font(theme::strong(ui.ctx(), 14.))
+            .color(theme::SELECTED_INK),
+    );
     ui.add_space(2.);
 }
 
@@ -273,7 +287,7 @@ fn spans(text: &str) -> Vec<(&str, Span)> {
 /// contents can scroll to it.
 fn section_title(ui: &mut egui::Ui, text: &str) -> egui::Response {
     ui.add_space(14.);
-    let response = ui.label(RichText::new(text).size(18.).strong().color(MINT));
+    let response = ui.label(theme::heading(ui, text, 18.));
     ui.add_space(2.);
     response
 }
@@ -288,7 +302,7 @@ fn item(ui: &mut egui::Ui, mark: &str, text: &str) {
     ui.horizontal_top(|ui| {
         ui.add_sized(
             [22., 18.],
-            egui::Label::new(RichText::new(mark).color(MINT).strong()),
+            egui::Label::new(RichText::new(mark).color(theme::ACCENT_SOFT).strong()),
         );
         ui.vertical(|ui| {
             prose(ui, text);

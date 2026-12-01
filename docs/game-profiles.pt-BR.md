@@ -12,7 +12,7 @@ Um perfil de jogo é um pequeno conjunto de ajustes que o RustEmuDroid aplica so
 | Suas entradas | `game-profiles.json` ao lado do `launcher.json` na pasta de dados (`--state-dir`; por padrão `.rustemudroid/windows/` ou `.rustemudroid/linux/`) | Você |
 | Modelos de aparelho | [`src/game_profiles/devices.json`](../src/game_profiles/devices.json), compilado no cliente | Contribuidores |
 
-Os dois arquivos de perfis têm o mesmo formato, descrito pelo JSON Schema [`src/game_profiles/schema.json`](../src/game_profiles/schema.json). **Configurações → Perfis de jogos** lista cada entrada com sua origem, marca a que está em uso enquanto o jogo está em primeiro plano e tem uma chave por jogo: um jogo desligado não recebe nada de nenhum perfil. `RUSTEMUDROID_GAME_PROFILES=0` no ambiente do cliente desliga todos os perfis.
+Os dois arquivos de perfis têm o mesmo formato, descrito pelo JSON Schema [`src/game_profiles/schema.json`](../src/game_profiles/schema.json). **Configurações → Jogos → Perfis de jogos** lista cada entrada com sua origem, marca a que está em uso enquanto o jogo está em primeiro plano e tem uma chave por jogo: um jogo desligado não recebe nada de nenhum perfil. `RUSTEMUDROID_GAME_PROFILES=0` no ambiente do cliente desliga todos os perfis.
 
 ## O arquivo
 
@@ -61,7 +61,7 @@ Ajustes fixos no início do Android não mudam com ele rodando. Na primeira vez 
 
 1. As suas entradas vêm antes das embutidas: uma entrada sua para um pacote substitui todas as entradas embutidas desse pacote, qualquer que seja a placa.
 2. Dentro de cada arquivo, uma entrada para a classe de placa que o motor escolheu (`integrated` ou `dedicated`) vem antes de uma entrada para qualquer placa (`any`).
-3. Um jogo desligado em **Configurações → Perfis de jogos** não recebe ajuste de nenhuma entrada, e a escolha de driver OpenGL ES que o cliente fez para ele é desfeita.
+3. Um jogo desligado em **Configurações → Jogos → Perfis de jogos** não recebe ajuste de nenhuma entrada, e a escolha de driver OpenGL ES que o cliente fez para ele é desfeita.
 
 Para deixar um jogo nos padrões quando a tabela embutida tem uma entrada para ele, desligue-o nas Configurações, ou crie uma entrada sua com um ajuste inofensivo, como `"gles_driver": "native"` quando a entrada embutida escolhe o ANGLE.
 
@@ -79,7 +79,7 @@ Alguns jogos só oferecem as taxas de quadros ou as opções de qualidade mais a
 
 A impressão digital do sistema (build fingerprint) continua a da imagem, então a loja e a conta conectada veem o mesmo sistema. `ro.hardware` e `ro.board.platform` ficam como estão, porque o Android carrega os drivers de hardware por esses nomes. O motor não muda: os valores vão para dois arquivos do perfil que o cliente já prepara para os drivers gráficos corrigidos, um arquivo de propriedades no ramdisk de primeiro estágio do perfil (`system/etc/ramdisk/build.prop`, que o Android lê antes dos arquivos das partições) e o `build.prop` da cópia da partição vendor do perfil. Por isso um modelo de aparelho só funciona com as imagens do Android que o cliente conhece (hoje a imagem Android 17 x86-64 da build CE2A.260420.051.A2) e com o motor padrão; nos outros casos os detalhes do início dizem por que ele não foi aplicado, e nenhum reinício é oferecido por ele.
 
-Escolha um modelo para todos os apps de um perfil em **Configurações → Modelo do aparelho**, ou para um jogo com `device` no perfil dele. O modelo de um jogo pede um reinício quando o Android está com outro modelo; o reinício o mantém até o próximo início. Na linha de comando, `boot --device-model <id>` inicia o Android com um modelo.
+Escolha um modelo para todos os apps de um perfil em **Configurações → Aparelho → Modelo do aparelho**, ou para um jogo com `device` no perfil dele. O modelo de um jogo pede um reinício quando o Android está com outro modelo; o reinício o mantém até o próximo início. Na linha de comando, `boot --device-model <id>` inicia o Android com um modelo.
 
 | Id | Nome |
 |---|---|
@@ -116,7 +116,7 @@ Use o pacote do próprio jogo, não o de um app que o abre ou atualiza.
 
    A conferência lê o arquivo como o cliente leria e mostra, por entrada, o que ela faria e se substitui uma entrada embutida. Ela lista as entradas ignoradas e as chaves que o cliente não conhece (uma chave escrita errado é ignorada pelo cliente) e termina com código de saída 2 quando há algum problema. Editores que leem JSON Schema podem validar o arquivo com o [`schema.json`](../src/game_profiles/schema.json).
 
-4. Inicie o Android, abra o jogo e veja **Configurações → Perfis de jogos** e os detalhes do início: eles mostram o perfil em uso e cada ajuste aplicado.
+4. Inicie o Android, abra o jogo e veja **Configurações → Jogos → Perfis de jogos** e os detalhes do início: eles mostram o perfil em uso e cada ajuste aplicado.
 5. Para ajustes fixos no início, aceite a oferta de reinício. Em testes, `RUSTEMUDROID_GAME_PROFILES=accept` aceita sem perguntar.
 
 ```json
@@ -138,7 +138,7 @@ Use o pacote do próprio jogo, não o de um app que o abre ou atualiza.
 
 Uma entrada de perfil precisa de números do mesmo computador, da mesma imagem do Android e da mesma cena, com e sem ela.
 
-- **Taxa de quadros.** Use o contador de quadros do próprio jogo quando ele tiver um. Senão, conte as novas apresentações da superfície do jogo pelo Android: **Configurações → Gráficos → Contador de FPS → Superfície do jogo no Android** mostra na janela, ou num terminal:
+- **Taxa de quadros.** Use o contador de quadros do próprio jogo quando ele tiver um. Senão, conte as novas apresentações da superfície do jogo pelo Android: **Configurações → Exibição → Contador de FPS → Superfície do jogo** mostra na janela, ou num terminal:
 
   ```sh
   adb shell dumpsys SurfaceFlinger --list | grep <pacote>

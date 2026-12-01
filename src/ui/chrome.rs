@@ -4,7 +4,7 @@ use eframe::egui::{
 };
 
 const HEIGHT: f32 = 40.;
-const BAR: Color32 = Color32::from_rgb(30, 34, 51);
+const BAR: Color32 = super::theme::RAIL;
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 impl Launcher {
@@ -16,6 +16,7 @@ impl Launcher {
             .frame(
                 egui::Frame::NONE
                     .fill(BAR)
+                    .stroke(egui::Stroke::new(1_f32, super::theme::LINE))
                     .inner_margin(egui::Margin::symmetric(5, 0)),
             )
             .show(ctx, |ui| {
@@ -45,7 +46,7 @@ impl Launcher {
                         name,
                         Align2::LEFT_CENTER,
                         "RustEmuDroid",
-                        FontId::proportional(14.),
+                        super::theme::display(ctx, 15.),
                         INK,
                     );
                     p.text(

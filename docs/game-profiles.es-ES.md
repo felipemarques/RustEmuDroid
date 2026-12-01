@@ -12,7 +12,7 @@ Un perfil de juego es un pequeño conjunto de ajustes que RustEmuDroid aplica po
 | Tus entradas | `game-profiles.json` junto a `launcher.json` en la carpeta de datos (`--state-dir`; por defecto `.rustemudroid/windows/` o `.rustemudroid/linux/`) | Tú |
 | Modelos de dispositivo | [`src/game_profiles/devices.json`](../src/game_profiles/devices.json), compilado en el cliente | Colaboradores |
 
-Los dos archivos de perfiles tienen el mismo formato, descrito por el JSON Schema [`src/game_profiles/schema.json`](../src/game_profiles/schema.json). **Configuración → Perfiles de juegos** muestra cada entrada con su origen, marca la que está en uso mientras su juego está en primer plano y tiene un interruptor por juego: un juego desactivado no recibe nada de ningún perfil. `RUSTEMUDROID_GAME_PROFILES=0` en el entorno del cliente desactiva todos los perfiles.
+Los dos archivos de perfiles tienen el mismo formato, descrito por el JSON Schema [`src/game_profiles/schema.json`](../src/game_profiles/schema.json). **Ajustes → Juegos → Perfiles de juegos** muestra cada entrada con su origen, marca la que está en uso mientras su juego está en primer plano y tiene un interruptor por juego: un juego desactivado no recibe nada de ningún perfil. `RUSTEMUDROID_GAME_PROFILES=0` en el entorno del cliente desactiva todos los perfiles.
 
 ## El archivo
 
@@ -61,7 +61,7 @@ Los ajustes que se fijan al arrancar Android no cambian mientras se ejecuta. La 
 
 1. Tus entradas van antes que las integradas: una entrada tuya para un paquete sustituye todas las entradas integradas de ese paquete, sea cual sea la tarjeta.
 2. Dentro de cada archivo, una entrada para la clase de tarjeta que eligió el motor (`integrated` o `dedicated`) va antes que una entrada para cualquier tarjeta (`any`).
-3. Un juego desactivado en **Configuración → Perfiles de juegos** no recibe ajustes de ninguna entrada, y se deshace la elección de controlador OpenGL ES que el cliente hizo para él.
+3. Un juego desactivado en **Ajustes → Juegos → Perfiles de juegos** no recibe ajustes de ninguna entrada, y se deshace la elección de controlador OpenGL ES que el cliente hizo para él.
 
 Para dejar un juego con los valores predeterminados cuando la tabla integrada tiene una entrada para él, desactívalo en la Configuración o crea una entrada tuya con un ajuste inofensivo, como `"gles_driver": "native"` cuando la entrada integrada elige ANGLE.
 
@@ -79,7 +79,7 @@ Algunos juegos solo ofrecen sus frecuencias de fotogramas u opciones de calidad 
 
 La huella digital del sistema (build fingerprint) sigue siendo la de la imagen, así que la tienda y la cuenta conectada ven el mismo sistema. `ro.hardware` y `ro.board.platform` no cambian, porque Android carga sus controladores de hardware por esos nombres. El motor no cambia: los valores se escriben en dos archivos del perfil que el cliente ya prepara para los controladores gráficos corregidos, un archivo de propiedades en el ramdisk de primera etapa del perfil (`system/etc/ramdisk/build.prop`, que Android lee antes que los archivos de las particiones) y el `build.prop` de la copia de la partición vendor del perfil. Por eso un modelo de dispositivo solo funciona con las imágenes de Android que conoce el cliente (ahora la imagen Android 17 x86-64 de la compilación CE2A.260420.051.A2) y con el motor estándar; en los demás casos los detalles del arranque dicen por qué no se aplicó y no se ofrece reinicio por él.
 
-Elige un modelo para todas las aplicaciones de un perfil en **Configuración → Modelo del dispositivo**, o para un juego con `device` en su perfil. El modelo de un juego pide un reinicio cuando Android tiene otro modelo; el reinicio lo mantiene hasta el siguiente arranque. En la línea de comandos, `boot --device-model <id>` arranca Android con un modelo.
+Elige un modelo para todas las aplicaciones de un perfil en **Ajustes → Dispositivo → Modelo del dispositivo**, o para un juego con `device` en su perfil. El modelo de un juego pide un reinicio cuando Android tiene otro modelo; el reinicio lo mantiene hasta el siguiente arranque. En la línea de comandos, `boot --device-model <id>` arranca Android con un modelo.
 
 | Id | Nombre |
 |---|---|
@@ -116,7 +116,7 @@ Usa el paquete del propio juego, no el de una aplicación que lo abre o lo actua
 
    La comprobación lee el archivo como lo haría el cliente y muestra, por entrada, lo que haría y si sustituye una entrada integrada. Enumera las entradas descartadas y las claves que el cliente no conoce (una clave mal escrita la ignora el cliente) y termina con el código de salida 2 cuando hay algún problema. Los editores que leen JSON Schema pueden validar el archivo con [`schema.json`](../src/game_profiles/schema.json).
 
-4. Arranca Android, abre el juego y mira **Configuración → Perfiles de juegos** y los detalles del arranque: muestran el perfil en uso y cada ajuste aplicado.
+4. Arranca Android, abre el juego y mira **Ajustes → Juegos → Perfiles de juegos** y los detalles del arranque: muestran el perfil en uso y cada ajuste aplicado.
 5. Para los ajustes que se fijan al arrancar, acepta la oferta de reinicio. En pruebas, `RUSTEMUDROID_GAME_PROFILES=accept` la acepta sin preguntar.
 
 ```json
@@ -138,7 +138,7 @@ Usa el paquete del propio juego, no el de una aplicación que lo abre o lo actua
 
 Una entrada de perfil necesita cifras del mismo ordenador, la misma imagen de Android y la misma escena, con ella y sin ella.
 
-- **Frecuencia de fotogramas.** Usa el contador de fotogramas del propio juego si lo tiene. Si no, cuenta las nuevas presentaciones de la superficie del juego en Android: **Configuración → Gráficos → Contador de FPS → Superficie del juego en Android** lo muestra en la ventana, o desde un terminal:
+- **Frecuencia de fotogramas.** Usa el contador de fotogramas del propio juego si lo tiene. Si no, cuenta las nuevas presentaciones de la superficie del juego en Android: **Ajustes → Pantalla → Contador de FPS → Superficie del juego** lo muestra en la ventana, o desde un terminal:
 
   ```sh
   adb shell dumpsys SurfaceFlinger --list | grep <paquete>
