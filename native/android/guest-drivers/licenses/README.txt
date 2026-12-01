@@ -44,6 +44,16 @@ lib64/egl/libEGL_emulation.so (EGL driver; stock and patched)
   drm-library.LICENSE.txt              MIT: DRM library headers (library linked dynamically)
   platform-headers.NOTICE.txt
 
+lib64/egl/libGLESv2_emulation.so (OpenGL ES 2/3 entry library; stock and patched)
+  gles-vulkan-guest-tree.LICENSE.txt   Apache-2.0: its sources and statically linked
+                                       helpers (base helpers, logging)
+  astc-decoder.LICENSE.txt             Apache-2.0: the ASTC decoder of the GLES/Vulkan
+                                       guest tree (third_party/astc-encoder, decompression
+                                       only; patched variant)
+  cxx-library-and-compiler-runtime.NOTICE.txt
+  c-library-start-files.NOTICE.txt
+  platform-headers.NOTICE.txt
+
 The fix patches are contributions to the respective trees under those trees'
-licences (MIT for the Vulkan encoder, Apache-2.0 for the GLES codec library and
-the EGL driver).
+licences (MIT for the Vulkan encoder, Apache-2.0 for the GLES codec library, the
+EGL driver and the OpenGL ES entry library).

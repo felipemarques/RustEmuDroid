@@ -1,7 +1,8 @@
 //! Corrected graphics drivers inside Android, in a copy of the image's vendor
 //! partition that belongs to the profile.
 //!
-//! Three faults of the Android image's own graphics drivers stop games:
+//! Four faults of the Android image's own graphics drivers stop games or
+//! spoil their image:
 //!
 //! - **Vulkan descriptor updates.** A game may update a descriptor set with
 //!   sampler-only entries and leave the image view of each entry undefined,
@@ -20,6 +21,14 @@
 //!   value without one of the defined bits with `EGL_BAD_ATTRIBUTE`; with no
 //!   context, the game decides the device is too old and stops. The corrected
 //!   driver accepts 0 and still refuses undefined bits.
+//! - **ASTC data in 2D array textures.** The engine's OpenGL ES translator
+//!   decodes ASTC-compressed textures to RGBA8 for 2D textures only; uploads
+//!   into a 2D array texture reach the host driver unchanged, and a host GPU
+//!   without ASTC samples them as black (a game's terrain, for example). The
+//!   corrected OpenGL ES entry library gives such textures an RGBA8 (or
+//!   SRGB8_ALPHA8) format and decodes every ASTC upload into them inside
+//!   Android before it is sent. Games on the OpenGL ES layer over Vulkan
+//!   do not use this library.
 //!
 //! The corrected libraries are built from the same driver sources with
 //! `native/android/guest-drivers/build-guest-drivers.sh` and kept in that folder with their
@@ -28,7 +37,7 @@
 //! its own. For a profile with a supported image the client writes:
 //!
 //! - `vendor-qemu.img` in the profile's virtual device folder: a copy of that
-//!   disk where the three libraries (and the vendor copy of the mount table) get
+//!   disk where the four libraries (and the vendor copy of the mount table) get
 //!   new contents. The new bytes are appended at the end of the read-only file
 //!   system and only the files' inodes point to them; owner, mode and
 //!   security labels stay as they are. The engine attaches a vendor image of
@@ -86,6 +95,10 @@ const PAYLOAD: &[(&str, &[u8])] = &[
     (
         "/lib64/egl/libEGL_emulation.so",
         include_bytes!("../../native/android/guest-drivers/x86_64/libEGL_emulation.so"),
+    ),
+    (
+        "/lib64/egl/libGLESv2_emulation.so",
+        include_bytes!("../../native/android/guest-drivers/x86_64/libGLESv2_emulation.so"),
     ),
 ];
 /// Licences of the corrected libraries, written next to the images.
@@ -1648,6 +1661,7 @@ mod tests {
                 "/lib64/hw/vulkan.ranchu.so",
                 "/lib64/libOpenglCodecCommon.so",
                 "/lib64/egl/libEGL_emulation.so",
+                "/lib64/egl/libGLESv2_emulation.so",
             ]
         );
         for (_, bytes) in PAYLOAD {
