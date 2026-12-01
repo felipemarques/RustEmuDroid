@@ -454,6 +454,12 @@ impl GameFloor {
         }
     }
 
+    /// Whether this floor allowed games above 60 frames per second (they
+    /// were held at 60 before).
+    pub(crate) fn turned_on(&self) -> bool {
+        self.session.toggle_before.is_some()
+    }
+
     /// Puts back what Android had; false when that has to wait for the next boot.
     pub(crate) fn restore(mut self, adb: &Path, serial: &str, avd: &Path) -> bool {
         let mut shell = adb_shell(adb, serial, avd);
