@@ -9,6 +9,8 @@ struct Preview {
     locale: usize,
     capture_after: Instant,
     pending: bool,
+    /// The screenshot's file name in each language's folder.
+    name: &'static str,
 }
 
 impl App for Preview {
@@ -20,7 +22,7 @@ impl App for Preview {
             if let egui::Event::Screenshot { image, .. } = event {
                 let output = self.root.join(Locale::ALL[self.locale].tag());
                 std::fs::create_dir_all(&output).unwrap();
-                WindowTest::save(&output, "setup", image);
+                WindowTest::save(&output, self.name, image);
                 self.locale += 1;
                 self.capture_after = Instant::now() + Duration::from_millis(400);
                 self.pending = false;
@@ -73,6 +75,38 @@ fn capture_localized_runtime_setup() {
                 locale: 0,
                 capture_after: Instant::now() + Duration::from_millis(400),
                 pending: false,
+                name: "setup",
+            }))
+        }),
+    )
+    .unwrap();
+}
+
+#[test]
+#[ignore = "renders the installer's first page with the Android 11 image chosen, without downloading or starting Android"]
+fn capture_localized_image_choice() {
+    let output =
+        std::env::var_os("RUSTEMUDROID_TEST_CAPTURES").expect("select a screenshot directory");
+    let temp = tempfile::tempdir().unwrap();
+    let prefs = temp.path().join("launcher.json");
+    let config = LaunchConfig::load(None, temp.path().into(), None, &prefs);
+    let (mut options, brand) = branded_window().unwrap();
+    options.event_loop_builder = Some(Box::new(|builder| {
+        builder.with_any_thread(true);
+    }));
+    eframe::run_native(
+        "RustEmuDroid",
+        options,
+        Box::new(move |cc| {
+            let mut app = Launcher::new(install_window(cc, brand), config, prefs, false);
+            app.open_runtime_setup_for(ImageChoice::Android11);
+            Ok(Box::new(Preview {
+                app,
+                root: output.into(),
+                locale: 0,
+                capture_after: Instant::now() + Duration::from_millis(400),
+                pending: false,
+                name: "android11",
             }))
         }),
     )

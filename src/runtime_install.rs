@@ -17,13 +17,22 @@ use std::{
 pub(crate) enum ImageChoice {
     Original,
     GooglePlay,
+    /// Android 11 with the Play Store: the newest official x86_64 image that
+    /// still runs apps with 32-bit code only (x86, and ARMv7 through the
+    /// image's own translation). Optional, for those apps.
+    #[value(name = "android11")]
+    Android11,
 }
 
 impl ImageChoice {
+    #[cfg(test)]
+    pub(crate) const ALL: [Self; 3] = [Self::Original, Self::GooglePlay, Self::Android11];
+
     pub(crate) const fn package(self) -> &'static str {
         match self {
             Self::Original => "system-images;android-35;default;x86_64",
             Self::GooglePlay => "system-images;android-37.0;google_apis_playstore;x86_64",
+            Self::Android11 => "system-images;android-30;google_apis_playstore;x86_64",
         }
     }
 }

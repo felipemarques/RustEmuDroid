@@ -23,7 +23,7 @@ pub(super) fn resolve(choice: ImageChoice, locale: Locale) -> Result<InstallPlan
     let image = choice.package();
     let image_base = match choice {
         ImageChoice::Original => AOSP,
-        ImageChoice::GooglePlay => PLAY,
+        ImageChoice::GooglePlay | ImageChoice::Android11 => PLAY,
     };
     let tools_xml = fetch_metadata(&format!("{REPOSITORY}repository2-3.xml"))?;
     let image_xml = fetch_metadata(&format!("{image_base}sys-img2-3.xml"))?;
@@ -331,6 +331,50 @@ mod tests {
             .err()
             .unwrap();
         assert!(err.to_string().contains(missing));
+    }
+
+    #[test]
+    fn the_android_11_image_comes_from_the_play_catalog_with_its_own_terms() {
+        let choice = ImageChoice::Android11;
+        let id = choice.package();
+        assert_eq!(id, "system-images;android-30;google_apis_playstore;x86_64");
+        assert_eq!(
+            ImageChoice::ALL
+                .into_iter()
+                .filter(|other| other.package() == id)
+                .count(),
+            1
+        );
+        // As the catalog lists it: one archive per host and the terms of the
+        // image's ARM translation, shown like any other package's terms.
+        let xml = format!(
+            r#"<repository><license id="android-sdk-arm-dbt-license">Translation terms&#10;</license>
+               <remotePackage path="{id}"><revision><major>10</major></revision>
+               <uses-license ref="android-sdk-arm-dbt-license"/><channelRef ref="channel-0"/>
+               <archives>{}{}</archives></remotePackage></repository>"#,
+            archive("windows", "", "x86_64-30_r10-windows.zip"),
+            archive("linux", "", "x86_64-30_r10-linux.zip"),
+        );
+        let doc = Document::parse(&xml).unwrap();
+        for (host, file) in [
+            ("windows", "x86_64-30_r10-windows.zip"),
+            ("linux", "x86_64-30_r10-linux.zip"),
+        ] {
+            let mut licenses = Vec::new();
+            let item = package(&doc, PLAY, id, host, Locale::PtBr, &mut licenses).unwrap();
+            assert_eq!(item.url, format!("{PLAY}{file}"));
+            assert_eq!(
+                item.relative,
+                PathBuf::from("system-images/android-30/google_apis_playstore/x86_64")
+            );
+            assert_eq!(
+                licenses,
+                [LicenseTerms {
+                    id: "android-sdk-arm-dbt-license".into(),
+                    text: "Translation terms\n".into()
+                }]
+            );
+        }
     }
 
     #[test]

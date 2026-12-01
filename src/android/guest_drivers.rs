@@ -101,6 +101,10 @@ const SUPPORTED: Supported = &[(
     "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
 )];
 
+/// The newest API level of the older images that run 32-bit apps (Android
+/// 11): neither the corrected libraries nor a device model are tried on them.
+const OLDER_API: u16 = super::OLDER_ANDROID_API;
+
 /// The first-stage mount table in the ramdisk and its copy in the vendor partition.
 const RAMDISK_FSTAB: &str = "first_stage_ramdisk/fstab.ranchu";
 const VENDOR_FSTAB: &str = "/etc/fstab.ranchu";
@@ -282,6 +286,34 @@ fn apply_with(
     } else {
         &[]
     };
+    // An older Android (the optional Android 11 image, for 32-bit apps): the
+    // corrected libraries and the ramdisk's property file are made for
+    // Android 17. Said without reading the image's disks.
+    if let Some(api) = super::image_api_level(system_dir).filter(|&api| api <= OLDER_API) {
+        withdraw(places);
+        let android = super::android_name(api);
+        return Outcome {
+            note: off_note.or_else(|| {
+                Some(format!(
+                    "{title}: {} ({android}, API {api})",
+                    locale.pick(
+                        "os da imagem; as correções são feitas para o Android 17 e esta imagem é mais antiga",
+                        "the image's own; the corrections are made for Android 17 and this image is older",
+                        "los de la imagen; las correcciones están hechas para Android 17 y esta imagen es más antigua",
+                    )
+                ))
+            }),
+            model_note: unavailable(&format!(
+                "{android}: {}",
+                locale.pick(
+                    "o modelo do aparelho é feito para o Android 17",
+                    "device models are made for Android 17",
+                    "los modelos de dispositivo están hechos para Android 17",
+                )
+            )),
+            ..Outcome::default()
+        };
+    }
     if payload.is_empty() && model.is_none() {
         withdraw(places);
         return Outcome {
@@ -1425,6 +1457,64 @@ mod tests {
         );
         assert_eq!(note, None);
         assert!(args(&command).is_empty());
+    }
+
+    #[test]
+    fn the_android_11_image_keeps_its_own_drivers_and_model_with_a_reason() {
+        // Even an image whose disks would match: an older Android is not tried.
+        let (dir, supported) = image();
+        fs::write(
+            dir.path().join("source.properties"),
+            "AndroidVersion.ApiLevel=30\nSystemImage.TagId=google_apis_playstore\n",
+        )
+        .unwrap();
+        let root = dir.path().join("profile");
+        fs::create_dir_all(root.join("device")).unwrap();
+        // What an earlier boot of this profile with a newer image left.
+        fs::create_dir_all(root.join(FOLDER)).unwrap();
+        fs::write(root.join(FOLDER).join(STATE_FILE), "image=a b\n").unwrap();
+        fs::write(root.join("device").join(VENDOR_FILE), b"old copy").unwrap();
+        let device = devices::find("phone-a").unwrap();
+        let mut notes = Vec::new();
+        for locale in LOCALES {
+            let (command, outcome) = run_model(
+                Plan::Apply,
+                dir.path(),
+                &root,
+                TEST_PAYLOAD,
+                Some(device),
+                supported,
+                locale,
+            );
+            assert!(args(&command).is_empty());
+            assert!(!outcome.model_ready && outcome.model.is_none());
+            let note = outcome.note.unwrap();
+            assert!(
+                note.contains("Android 11") && note.contains("API 30"),
+                "{note}"
+            );
+            assert!(note.contains("Android 17"), "{note}");
+            let model = outcome.model_note.unwrap();
+            assert!(model.contains("Android 11"), "{model}");
+            notes.push(note);
+        }
+        assert!(notes[1].contains("the image's own"), "{}", notes[1]);
+        assert!(notes[0] != notes[1] && notes[1] != notes[2] && notes[0] != notes[2]);
+        // The copy written for the newer image is taken back.
+        assert!(!root.join("device").join(VENDOR_FILE).exists());
+        // Switched off in Settings: that reason stays.
+        let (_, outcome) = run_model(
+            Plan::SettingOff,
+            dir.path(),
+            &root,
+            TEST_PAYLOAD,
+            Some(device),
+            supported,
+            Locale::EnUs,
+        );
+        assert!(outcome.note.unwrap().contains("switched off in Settings"));
+        assert!(!outcome.model_ready);
+        assert_eq!(super::super::image_api_level(dir.path()), Some(30));
     }
 
     #[test]

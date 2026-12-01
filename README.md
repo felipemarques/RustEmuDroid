@@ -11,7 +11,7 @@ RustEmuDroid runs Android games and apps in one desktop window on x86-64 Windows
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v0.35.0, the files are `RustEmuDroid-v0.35.0-windows-x86_64.zip` and `RustEmuDroid-v0.35.0-linux-x86_64.tar.gz`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v0.36.0, the files are `RustEmuDroid-v0.36.0-windows-x86_64.zip` and `RustEmuDroid-v0.36.0-linux-x86_64.tar.gz`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -33,7 +33,7 @@ The archive contains only the executable, `rustemudroid.exe` on Windows or `rust
 
 ### First-time setup in RustEmuDroid
 
-1. Choose **Original** for Android 15 AOSP or **Google Play** for Android 17 with the Play Store. Select **Review download** to see the destination, maximum download size and Google's terms.
+1. Choose **Original** for Android 15 AOSP or **Google Play** for Android 17 with the Play Store. The optional **Android 11 (32-bit apps)** is for apps that only have 32-bit code ([below](#apps-with-32-bit-code-only)). Select **Review download** to see the destination, maximum download size and Google's terms.
 2. If you accept the terms, select the checkbox and **Download and install**. RustEmuDroid downloads the emulator, ADB and the image directly from Google and verifies each archive's size and checksum. Allow extra disk space for extraction.
 3. Select **Use and start this profile**. To add the other image later, open the same installer in Settings. The installer reuses existing managed components. Each profile has its own app data.
 
@@ -41,7 +41,7 @@ The archive contains only the executable, `rustemudroid.exe` on Windows or `rust
 
 Setup works without a preinstalled Android SDK, Android Studio, Java or `sdkmanager`. It installs to `%LOCALAPPDATA%\RustEmuDroid\runtime` on Windows or `$XDG_DATA_HOME/RustEmuDroid/runtime` on Linux, which defaults to `~/.local/share/RustEmuDroid/runtime`.
 
-From a terminal, run the executable with `runtime-setup --image original` or `runtime-setup --image google-play` to review the terms and size. After review, repeat with `--accept-license` to download. Use `--licenses-from <licenses-directory>` to reuse an existing acceptance of the exact terms. For a custom installation directory, add `--destination <folder>` to the setup command, then launch with `--sdk <folder> ui`. RustEmuDroid recognizes its installed emulator and ADB there.
+From a terminal, run the executable with `runtime-setup --image original`, `runtime-setup --image google-play` or `runtime-setup --image android11` to review the terms and size. After review, repeat with `--accept-license` to download. Use `--licenses-from <licenses-directory>` to reuse an existing acceptance of the exact terms. For a custom installation directory, add `--destination <folder>` to the setup command, then launch with `--sdk <folder> ui`. RustEmuDroid recognizes its installed emulator and ADB there.
 
 **Windows with a compatible emulator already installed.** RustEmuDroid uses that emulator only when you choose it: set `RUSTEMUDROID_KEMU_ROOT` to its directory, pass the directory with `--sdk`, or create the profile from its image with `init --system-dir`. It is never picked by itself, even in its default location; when no runtime is found, the error names the installation it saw. This path uses the emulator's bundled ADB, Android image and engine with the Host or Auto GPU setting, and the launcher output names that engine at every start.
 
@@ -68,8 +68,17 @@ Open the gear in the title bar. Each profile has its own writable disk, installe
 | Original with a compatible emulator | On Windows, a compatible emulator already installed can supply its Android 16 / API 36 image and matching engine with Host or Auto GPU, once you choose it with `RUSTEMUDROID_KEMU_ROOT`, `--sdk` or `init --system-dir`. The tested setup uses ANGLE/Vulkan. |
 | Original with the SDK or portable runtime | On first use, the image search checks Google Play API 37.0, Google APIs 36, Google APIs 35, then the newest installed x86-64 AOSP `default` image. Use `init --image` to select a specific package. |
 | Android 17 with Google Play | Install the API 37.0 Google Play image, select **Android 17** in Settings and save. This SDK image includes the Play Store and Google Play services. The card indicates when the image is missing. |
+| Android 11 (32-bit apps), optional | Install it with the setup wizard (v0.36.0), select **Android 11** in Settings and save. The API 30 Google Play image also runs apps that only have 32-bit code. See [below](#apps-with-32-bit-code-only). |
 
 Gaming profiles request four vCPUs, 8 GiB of guest RAM and 1600 × 900 at 60 Hz. A generic SDK profile requests four vCPUs, 3 GiB and 1080 × 1920. On Windows, the engine of a compatible installed emulator keeps a separate writable disk under `gaming/`.
+
+### Apps with 32-bit code only
+
+The Android 17 image runs 64-bit apps only. Android refuses an app whose native code is only 32-bit (`armeabi-v7a`, `armeabi` or `x86`). From v0.36.0 the client offers an optional **Android 11 (32-bit apps)** profile for those apps. It uses the official API 30 Google Play image, which runs 32-bit x86 code natively and ARM code through its own translation. Choose it in the setup wizard, or answer the dialog that appears when such an install fails. With the image installed, the dialog restarts Android in that profile and installs the app there. Without it, the dialog closes Android and opens the installer on that image. Nothing changes until you answer, and your other profiles keep their data.
+
+The trade-off: it is an older Android with no security updates since 2024, and some new games will not install on it. The emulator's corrections for games are made for Android 17, so in this profile the corrected graphics drivers, device models, the per-game OpenGL ES driver and game rates above 60 Hz stay off. The boot details and Settings say so. The image's terms, shown before the download, limit its translation of ARM apps to developing and testing apps. On the test PC, the image (1.74 GiB with the emulator and ADB) installed through the wizard's path. Android 11 started in 40.8 s on the first boot and 26.3 s after that. An ARMv7-only test app and an x86-only one installed and ran at 60 FPS on the computer's graphics card. [Release notes](docs/releases/v0.36.0.md)
+
+![Setup wizard with the Android 11 image chosen and its trade-off](docs/screenshots/en-us/android11.png)
 
 To try a high-refresh display, open **Settings → Graphics → Android refresh rate**, choose a rate at or below the monitor's current refresh rate and save. Android restarts. The CLI equivalent is `boot --refresh-rate 90`. **Use profile refresh rate** returns to the profile's own display timing. On supported Android releases, a selection above 60 Hz also requests the higher rate for games during the session. Games can impose a lower limit. [Measurements in a racing game](docs/game-testing.md#managed-windows-runtime-and-android-refresh-rate)
 
@@ -117,7 +126,7 @@ From v0.30.0 the client applies settings by itself to some games, by their Andro
 | Graphics card name (`gpu_identity`) | Off unless an entry asks for it. On Windows, Vulkan reports that name, and optionally vendor and device IDs, from the start of the game's process while it is in front; other apps opened meanwhile see the real card. |
 | Device model (`device`, v0.35.0) | Fixed when Android starts, like the settings above. A model chosen in **Settings → Device model** applies to every app of the profile. See [device models](docs/game-profiles.md#device-models). |
 
-The built-in table holds three cases measured on the test PC: a game that needs ANGLE on every card (since v0.2.1), and two games on an integrated card, one with shared Vulkan memory (stuck on its loading screen before, 44.1 FPS after) and one started on OpenGL ES 3.0 through ANGLE (ended in Android's Vulkan driver before, 29.9 FPS after; the game holds 30). `RUSTEMUDROID_GAME_PROFILES=0` turns profiles off. When an app ships only 32-bit code, installing it now says so: the Android image runs 64-bit apps only. [Release notes](docs/releases/v0.30.0.md)
+The built-in table holds three cases measured on the test PC: a game that needs ANGLE on every card (since v0.2.1), and two games on an integrated card, one with shared Vulkan memory (stuck on its loading screen before, 44.1 FPS after) and one started on OpenGL ES 3.0 through ANGLE (ended in Android's Vulkan driver before, 29.9 FPS after; the game holds 30). `RUSTEMUDROID_GAME_PROFILES=0` turns profiles off. When an app ships only 32-bit code, installing it now says so: the Android image runs 64-bit apps only. From v0.36.0 it also offers the [Android 11 profile](#apps-with-32-bit-code-only). [Release notes](docs/releases/v0.30.0.md)
 
 From v0.32.0, after a round of tests with games from the Play Store, the table also holds four games that need ANGLE (three stopped at start with “only supports ES 3.1+” or “only supports OpenGL ES 2”, one drew the ground of its maps black) and two games that hold 60 frames per second with `refresh_rate: 60` (at 90 Hz they were shown at 44 and 55 FPS instead of 47–51 and 59.9). A game of the same engine without a profile is found by `libUE4.so` in its APK, while Android starts or the first time it comes to the front, and gets ANGLE; a user's entry with `gles_driver: native` keeps Android's own driver (from v0.33.0 these games start with it too, at the same frame rate and a higher processor cost in the test, so the table and the rule keep ANGLE). The graphics card name now reaches every process of a game (`package:name`). The packages whose ANGLE choice the client added are kept next to the virtual device, and their choice is taken back when they no longer have a reason for it; a choice set by hand stays. [v0.32.0 notes](docs/releases/v0.32.0.md)
 

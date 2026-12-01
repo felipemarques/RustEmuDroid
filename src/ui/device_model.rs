@@ -11,7 +11,14 @@ use crate::game_profiles::devices;
 #[cfg_attr(not(test), allow(dead_code))]
 pub(super) const SCROLL_HERE: &str = "device-model-scroll";
 
-pub(super) fn section(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Locale) {
+/// `older`: the name of the profile's older Android (the optional Android 11
+/// image), where a model cannot be given.
+pub(super) fn section(
+    ui: &mut egui::Ui,
+    draft: &mut LaunchConfig,
+    locale: Locale,
+    older: Option<&str>,
+) {
     let label = ui.label(
         RichText::new(locale.pick(
             "Modelo do aparelho",
@@ -49,7 +56,19 @@ pub(super) fn section(ui: &mut egui::Ui, draft: &mut LaunchConfig, locale: Local
     if selected.as_deref() != chosen.map(|device| device.id.as_str()) {
         draft.set_device_model(selected.as_deref());
     }
-    if chosen.is_some() {
+    if let Some(android) = older {
+        theme::label(
+            ui,
+            &format!(
+                "{android}: {}",
+                locale.pick(
+                    "o Android deste perfil mantém o próprio modelo. O modelo do aparelho é feito para o Android 17.",
+                    "this profile's Android keeps its own model. Device models are made for Android 17.",
+                    "el Android de este perfil mantiene su propio modelo. Los modelos de dispositivo están hechos para Android 17.",
+                )
+            ),
+        );
+    } else if chosen.is_some() {
         theme::label(
             ui,
             locale.pick(

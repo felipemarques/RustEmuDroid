@@ -740,9 +740,9 @@ fn store(ui: &mut egui::Ui, l: Locale) {
         "**Juegos que piden una cuenta propia o un documento.** Algunos juegos piden que crees o inicies sesión en una cuenta del propio juego, o piden un documento nacional de identidad o una tarjeta para confirmar la mayoría de edad. Solo tú decides si hacerlo.",
     ));
     bullet(ui, l.pick(
-        "**Apps só de 32 bits.** A instalação avisa: a imagem Android 17 roda apenas apps de 64 bits.",
-        "**32-bit-only apps.** Installing says so: the Android 17 image runs 64-bit apps only.",
-        "**Aplicaciones solo de 32 bits.** La instalación lo avisa: la imagen Android 17 solo ejecuta aplicaciones de 64 bits.",
+        "**Apps só de 32 bits.** A imagem Android 17 roda apenas apps de 64 bits, e a instalação avisa. Ela oferece um perfil **Android 11 (apps de 32 bits)**, opcional: um Android mais antigo, sem atualizações de segurança desde 2024, em que alguns jogos novos não instalam e várias correções do emulador ficam desligadas. Nada muda até você escolher.",
+        "**32-bit-only apps.** The Android 17 image runs 64-bit apps only, and installing says so. It offers an optional **Android 11 (32-bit apps)** profile: an older Android with no security updates since 2024, where some new games will not install and several of the emulator's corrections stay off. Nothing changes until you choose.",
+        "**Aplicaciones solo de 32 bits.** La imagen Android 17 solo ejecuta aplicaciones de 64 bits, y la instalación lo avisa. Ofrece un perfil **Android 11 (aplicaciones de 32 bits)**, opcional: un Android más antiguo, sin actualizaciones de seguridad desde 2024, en el que algunos juegos nuevos no se instalan y varias correcciones del emulador quedan desactivadas. Nada cambia hasta que eliges.",
     ));
 }
 

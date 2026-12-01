@@ -191,6 +191,134 @@ fn installed_image_uses_the_right_profile_and_preserves_the_existing_avd() {
 }
 
 #[test]
+fn the_android_11_image_gets_a_profile_of_its_own_next_to_the_others() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("runtime");
+    let base = temp.path().join("state");
+    // Three images, three pairs of folders, none shared.
+    let folders: Vec<PathBuf> = ImageChoice::ALL
+        .into_iter()
+        .flat_map(|choice| profile_dirs(&base, choice))
+        .collect();
+    for (i, folder) in folders.iter().enumerate() {
+        assert!(!folders[i + 1..].contains(folder), "{}", folder.display());
+    }
+    assert_eq!(
+        profile_dirs(&base, ImageChoice::Android11),
+        [base.join("android-11"), base.join("portable-android-11")]
+    );
+    for tool in ["emulator/emulator", "platform-tools/adb"] {
+        let file = root.join(format!("{tool}{}", std::env::consts::EXE_SUFFIX));
+        fs::create_dir_all(file.parent().unwrap()).unwrap();
+        fs::write(file, []).unwrap();
+    }
+    for image in [GOOGLE_ID, ANDROID11_ID] {
+        let folder = image_path(&root, image);
+        fs::create_dir_all(&folder).unwrap();
+        fs::write(folder.join("system.img"), []).unwrap();
+    }
+    let config = LaunchConfig::load(
+        Some(root.clone()),
+        base.clone(),
+        None,
+        &base.join("launcher.json"),
+    );
+    // The Play profile in use keeps its data.
+    let sdk = Sdk::find(Some(root.clone())).unwrap();
+    let play = base.join("google-play-37");
+    Profile::new(play.clone())
+        .init(super::super::SystemImage::from_sdk(&sdk, GOOGLE_ID).unwrap())
+        .unwrap();
+    let mut wizard = Wizard::new(&config, &config);
+    wizard.destination = root.clone();
+    wizard.choice = ImageChoice::Android11;
+    let android11 = wizard
+        .installed_config(&config, &config, &base, ANDROID11_ID)
+        .unwrap();
+    assert_eq!(Path::new(&android11.state), base.join("android-11"));
+    assert_eq!(Path::new(&android11.image), image_path(&root, ANDROID11_ID));
+    assert!(
+        fs::read_to_string(play.join("avd/RustEmuDroid.ini"))
+            .unwrap()
+            .contains("target=android-37.0")
+    );
+    // Once made, the Android 11 profile is used again as it is.
+    let made = base.join("android-11");
+    Profile::new(made.clone())
+        .init(super::super::SystemImage::from_sdk(&sdk, ANDROID11_ID).unwrap())
+        .unwrap();
+    let again = wizard
+        .installed_config(&config, &config, &base, ANDROID11_ID)
+        .unwrap();
+    assert_eq!(Path::new(&again.state), made);
+    assert!(again.image.is_empty());
+    assert_eq!(
+        crate::android::profile_api_level(&made, None),
+        Some(crate::android::OLDER_ANDROID_API)
+    );
+    // The command line names it too.
+    use clap::ValueEnum;
+    assert_eq!(
+        ImageChoice::from_str("android11", true),
+        Ok(ImageChoice::Android11)
+    );
+}
+
+#[test]
+fn the_first_page_offers_android_11_with_its_trade_off_in_three_languages() {
+    let ctx = egui::Context::default();
+    let root = tempfile::tempdir().unwrap();
+    let prefs = root.path().join("launcher.json");
+    for locale in Locale::ALL {
+        let mut config = LaunchConfig::load(None, root.path().into(), None, &prefs);
+        config.locale = locale;
+        let brand = ctx.load_texture(
+            "brand",
+            egui::ColorImage::filled([2, 2], egui::Color32::WHITE),
+            Default::default(),
+        );
+        let mut app = Launcher::new(brand, config, prefs.clone(), false);
+        app.open_runtime_setup_for(ImageChoice::Android11);
+        let render = |app: &mut Launcher| {
+            ctx.run(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(610., 510.),
+                    )),
+                    ..Default::default()
+                },
+                |ctx| app.show_runtime_setup(ctx),
+            )
+        };
+        render(&mut app);
+        let output = render(&mut app);
+        let texts: Vec<String> = output
+            .shapes
+            .iter()
+            .filter_map(|entry| match &entry.shape {
+                egui::Shape::Text(text) => Some(text.galley.text().to_owned()),
+                _ => None,
+            })
+            .collect();
+        assert!(
+            texts.iter().any(|t| t == android11_title(locale)),
+            "{texts:?}"
+        );
+        let tradeoff = android11_tradeoff(locale);
+        assert!(texts.iter().any(|t| t == tradeoff), "{texts:?}");
+        for fact in ["2024", "Android 17", "32"] {
+            assert!(tradeoff.contains(fact), "{fact}: {tradeoff}");
+        }
+        assert!(texts.iter().any(|t| t == "Google Play"), "{texts:?}");
+    }
+    assert_ne!(
+        android11_tradeoff(Locale::PtBr),
+        android11_tradeoff(Locale::EsEs)
+    );
+}
+
+#[test]
 fn install_terms_require_an_explicit_click_and_remain_usable_in_all_languages() {
     use egui::{Event, Modifiers, PointerButton, Pos2, Rect};
     let ctx = egui::Context::default();

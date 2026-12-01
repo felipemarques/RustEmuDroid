@@ -25,6 +25,7 @@ pub(super) fn install_label(l: Locale) -> &'static str {
 
 pub(super) const ORIGINAL_ID: &str = ImageChoice::Original.package();
 pub(super) const GOOGLE_ID: &str = ImageChoice::GooglePlay.package();
+pub(super) const ANDROID11_ID: &str = ImageChoice::Android11.package();
 
 pub(super) fn profile_dirs(base: &Path, choice: ImageChoice) -> [PathBuf; 2] {
     match choice {
@@ -33,7 +34,26 @@ pub(super) fn profile_dirs(base: &Path, choice: ImageChoice) -> [PathBuf; 2] {
             base.join("google-play-37"),
             base.join("portable-google-play"),
         ],
+        ImageChoice::Android11 => [base.join("android-11"), base.join("portable-android-11")],
     }
+}
+
+/// The name of the Android 11 image wherever it can be chosen.
+pub(super) fn android11_title(l: Locale) -> &'static str {
+    l.pick(
+        "Android 11 (apps de 32 bits)",
+        "Android 11 (32-bit apps)",
+        "Android 11 (aplicaciones de 32 bits)",
+    )
+}
+
+/// What the Android 11 image is for and what it costs, in plain words.
+pub(super) fn android11_tradeoff(l: Locale) -> &'static str {
+    l.pick(
+        "Para apps e jogos antigos que só têm código de 32 bits, que o Android 17 não instala. Em troca: é um Android mais antigo, sem atualizações de segurança desde 2024; alguns jogos novos não instalam nele; e as correções do emulador para jogos são feitas para o Android 17, por isso várias ficam desligadas neste perfil. É um perfil separado, com seus próprios apps e dados. Os termos desta imagem, mostrados antes do download, limitam a tradução de apps ARM ao desenvolvimento e teste de apps.",
+        "For older apps and games that only have 32-bit code, which Android 17 does not install. The trade-off: it is an older Android with no security updates since 2024, some new games will not install on it, and the emulator's corrections for games are made for Android 17, so several of them stay off in this profile. It is a separate profile with its own apps and data. The terms of this image, shown before the download, limit its translation of ARM apps to developing and testing apps.",
+        "Para aplicaciones y juegos antiguos que solo tienen código de 32 bits, que Android 17 no instala. A cambio: es un Android más antiguo, sin actualizaciones de seguridad desde 2024; algunos juegos nuevos no se instalan en él; y las correcciones del emulador para juegos están hechas para Android 17, así que varias quedan desactivadas en este perfil. Es un perfil aparte, con sus propias aplicaciones y datos. Las condiciones de esta imagen, que se muestran antes de la descarga, limitan su traducción de aplicaciones ARM al desarrollo y la prueba de aplicaciones.",
+    )
 }
 
 pub(super) fn image_path(root: &Path, id: &str) -> PathBuf {
@@ -122,6 +142,12 @@ impl Wizard {
             selected_sdk: selected.sdk.clone(),
             locale: selected.locale,
         }
+    }
+
+    /// The image selected on the first page.
+    #[cfg(test)]
+    pub(super) fn chosen(&self) -> ImageChoice {
+        self.choice
     }
 
     pub(super) fn installing(&self) -> bool {
@@ -349,6 +375,24 @@ impl Wizard {
                         }
                     }
                 });
+                // The optional older image, on a row of its own: its title is longer.
+                if theme::profile_card(
+                    ui,
+                    android11_title(locale),
+                    locale.pick(
+                        "Opcional · Play Store · Android mais antigo",
+                        "Optional · Play Store · older Android",
+                        "Opcional · Play Store · Android más antiguo",
+                    ),
+                    self.choice == ImageChoice::Android11,
+                )
+                .clicked()
+                {
+                    self.choice = ImageChoice::Android11;
+                }
+                if self.choice == ImageChoice::Android11 {
+                    theme::label(ui, android11_tradeoff(locale));
+                }
             }
             Phase::Planning(_) => {
                 ui.spinner();
@@ -499,6 +543,10 @@ fn show_terms(
     accepted: &mut bool,
     locale: Locale,
 ) {
+    if plan.image == ANDROID11_ID {
+        ui.strong(android11_title(locale));
+        theme::label(ui, android11_tradeoff(locale));
+    }
     ui.monospace(&plan.image);
     let download = locale.pick("Download de até", "Download up to", "Descarga de hasta");
     ui.label(format!("{download} {}", size(plan.total_bytes, locale)));
@@ -544,11 +592,16 @@ fn show_terms(
 
 impl Launcher {
     pub(super) fn open_runtime_setup(&mut self) {
+        self.open_runtime_setup_for(ImageChoice::Original);
+    }
+
+    /// The wizard with `choice` selected on its first page.
+    pub(super) fn open_runtime_setup_for(&mut self, choice: ImageChoice) {
         if self.installer.is_none() && !self.closing {
-            self.installer = Some(Wizard::new(
-                &self.config,
-                self.settings.as_ref().unwrap_or(&self.config),
-            ));
+            let mut wizard =
+                Wizard::new(&self.config, self.settings.as_ref().unwrap_or(&self.config));
+            wizard.choice = choice;
+            self.installer = Some(wizard);
         }
     }
 
@@ -590,7 +643,11 @@ impl Launcher {
                 wizard.accepted = false;
                 wizard.phase = Phase::Choose;
             }
-            Some(Action::Close) => self.installer = None,
+            Some(Action::Close) => {
+                self.installer = None;
+                // An app waiting for the Android 11 profile waits no more.
+                self.pending_apk = None;
+            }
             Some(Action::Start) if idle => {
                 let Phase::Ready { image, .. } = &wizard.phase else {
                     return;

@@ -33,6 +33,15 @@ pub enum Update {
     Notice(String),
     HomeReady,
     HomeLocaleUpdated,
+    /// Android refused an APK that only has 32-bit code (`abis`), and this
+    /// profile's image runs 64-bit apps only. The window offers the Android 11
+    /// profile; the error stays in [`Controls::message`] too.
+    ThirtyTwoBit {
+        apk: PathBuf,
+        abis: Vec<String>,
+        /// Android's answer to the install.
+        reply: String,
+    },
 }
 
 #[derive(Clone)]
@@ -426,12 +435,29 @@ impl Guest {
                     .into()
             }
             Action::Install(path) => {
-                let reply = self
-                    .command([OsStr::new("install"), OsStr::new("-r"), path.as_os_str()])
-                    .map_err(|reply| {
-                        thirty_two_bit_message(&path, &reply, self.locale)
-                            .map_or(reply.clone(), |message| format!("{message} ({reply})"))
-                    })?;
+                let reply =
+                    match self.command([OsStr::new("install"), OsStr::new("-r"), path.as_os_str()])
+                    {
+                        Ok(reply) => reply,
+                        Err(reply) => {
+                            let Some(abis) = thirty_two_bit_abis(&path, &reply) else {
+                                return Err(reply);
+                            };
+                            // Asked only now: what this profile's Android runs.
+                            let abilist32 = self
+                                .command(["shell", "getprop", "ro.product.cpu.abilist32"])
+                                .unwrap_or_default();
+                            if runs_32_bit_apps(&abilist32) {
+                                // The image runs 32-bit apps, only not these ones.
+                                return Err(reply);
+                            }
+                            return Ok(Update::ThirtyTwoBit {
+                                apk: path,
+                                abis,
+                                reply,
+                            });
+                        }
+                    };
                 if !reply.lines().any(|line| line.trim() == "Success") {
                     let message = self.locale.pick(
                         "Falha ao instalar o APK.",
@@ -726,6 +752,11 @@ impl Controls {
             }
             match result {
                 Ok(Update::Notice(text)) => self.message = Some(Ok(text)),
+                Ok(Update::ThirtyTwoBit { apk, abis, reply }) => {
+                    let message = thirty_two_bit_message(&abis, self.guest.locale);
+                    self.message = Some(Err(format!("{message} ({reply})")));
+                    return Some(Update::ThirtyTwoBit { apk, abis, reply });
+                }
                 Ok(update) => return Some(update),
                 Err(error) => self.message = Some(Err(error)),
             }
@@ -751,8 +782,8 @@ fn apk_abis(apk: &std::path::Path) -> Option<std::collections::BTreeSet<String>>
 }
 
 /// When Android refused an APK for its ABIs and the APK has 32-bit native
-/// code only: what that means, in the user's language.
-fn thirty_two_bit_message(apk: &std::path::Path, reply: &str, locale: Locale) -> Option<String> {
+/// code only: those ABIs.
+fn thirty_two_bit_abis(apk: &std::path::Path, reply: &str) -> Option<Vec<String>> {
     if !reply.contains("INSTALL_FAILED_NO_MATCHING_ABIS") {
         return None;
     }
@@ -765,20 +796,30 @@ fn thirty_two_bit_message(apk: &std::path::Path, reply: &str, locale: Locale) ->
     {
         return None;
     }
-    let list = abis.into_iter().collect::<Vec<_>>().join(", ");
-    Some(format!(
-        "{} ({list}). {}",
+    Some(abis.into_iter().collect())
+}
+
+/// Whether Android runs 32-bit apps, from `ro.product.cpu.abilist32`.
+fn runs_32_bit_apps(abilist32: &str) -> bool {
+    abilist32.split(',').any(|abi| !abi.trim().is_empty())
+}
+
+/// What a refused 32-bit-only APK means, in the user's language.
+pub(crate) fn thirty_two_bit_message(abis: &[String], locale: Locale) -> String {
+    format!(
+        "{} ({}). {}",
         locale.pick(
             "Este app só tem código de 32 bits",
             "This app only has 32-bit code",
             "Esta aplicación solo tiene código de 32 bits",
         ),
+        abis.join(", "),
         locale.pick(
-            "A imagem Android deste perfil roda apenas apps de 64 bits (x86_64 e arm64-v8a), por isso o Android recusou a instalação. A maioria dos jogos da loja já é de 64 bits; para apps só de 32 bits ainda não há solução no emulador.",
-            "The Android image of this profile runs 64-bit apps only (x86_64 and arm64-v8a), so Android refused to install it. Most store games are 64-bit; for 32-bit-only apps the emulator has no fix yet.",
-            "La imagen Android de este perfil solo ejecuta aplicaciones de 64 bits (x86_64 y arm64-v8a), por eso Android ha rechazado la instalación. La mayoría de los juegos de la tienda ya son de 64 bits; para las aplicaciones solo de 32 bits el emulador aún no tiene solución.",
+            "A imagem Android deste perfil roda apenas apps de 64 bits (x86_64 e arm64-v8a), por isso o Android recusou a instalação. A maioria dos jogos da loja já é de 64 bits; um perfil Android 11, opcional, roda apps de 32 bits.",
+            "The Android image of this profile runs 64-bit apps only (x86_64 and arm64-v8a), so Android refused to install it. Most store games are 64-bit; an optional Android 11 profile runs 32-bit apps.",
+            "La imagen Android de este perfil solo ejecuta aplicaciones de 64 bits (x86_64 y arm64-v8a), por eso Android ha rechazado la instalación. La mayoría de los juegos de la tienda ya son de 64 bits; un perfil Android 11, opcional, ejecuta aplicaciones de 32 bits.",
         )
-    ))
+    )
 }
 
 #[cfg(test)]
@@ -806,40 +847,41 @@ mod tests {
             "lib/armeabi-v7a/libgame.so",
             "lib/armeabi-v7a/libc++_shared.so",
         ]);
+        let abis = thirty_two_bit_abis(old.path(), refused).unwrap();
+        assert_eq!(abis, ["armeabi-v7a"]);
         let messages: Vec<String> = [Locale::PtBr, Locale::EnUs, Locale::EsEs]
             .into_iter()
-            .map(|locale| thirty_two_bit_message(old.path(), refused, locale).unwrap())
+            .map(|locale| thirty_two_bit_message(&abis, locale))
             .collect();
         assert!(messages[1].starts_with("This app only has 32-bit code (armeabi-v7a)."));
         assert!(messages[1].contains("64-bit apps only"));
-        assert!(messages[0].contains("32 bits"));
-        assert!(messages[2].contains("32 bits"));
+        assert!(messages[1].contains("Android 11 profile runs 32-bit apps"));
+        assert!(messages[0].contains("32 bits") && messages[0].contains("Android 11"));
+        assert!(messages[2].contains("32 bits") && messages[2].contains("Android 11"));
         assert_ne!(messages[0], messages[2]);
         // Another failure, or an APK that has 64-bit code too: the plain error.
         assert_eq!(
-            thirty_two_bit_message(
-                old.path(),
-                "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]",
-                Locale::EnUs
-            ),
+            thirty_two_bit_abis(old.path(), "Failure [INSTALL_FAILED_INSUFFICIENT_STORAGE]"),
             None
         );
         let both = apk(&["lib/armeabi-v7a/libgame.so", "lib/arm64-v8a/libgame.so"]);
-        assert_eq!(
-            thirty_two_bit_message(both.path(), refused, Locale::EnUs),
-            None
-        );
+        assert_eq!(thirty_two_bit_abis(both.path(), refused), None);
         let none = apk(&["classes.dex"]);
-        assert_eq!(
-            thirty_two_bit_message(none.path(), refused, Locale::EnUs),
-            None
-        );
+        assert_eq!(thirty_two_bit_abis(none.path(), refused), None);
         let mixed32 = apk(&["lib/x86/liba.so", "lib/armeabi/liba.so"]);
-        assert!(
-            thirty_two_bit_message(mixed32.path(), refused, Locale::EnUs)
-                .unwrap()
-                .contains("(armeabi, x86)")
-        );
+        let mixed = thirty_two_bit_abis(mixed32.path(), refused).unwrap();
+        assert!(thirty_two_bit_message(&mixed, Locale::EnUs).contains("(armeabi, x86)"));
+    }
+
+    #[test]
+    fn only_an_image_without_32_bit_abis_gets_the_android_11_offer() {
+        // Android 17 and the other 64-bit-only images report nothing.
+        for empty in ["", "\n", " , "] {
+            assert!(!runs_32_bit_apps(empty), "{empty:?}");
+        }
+        // Android 11 x86_64: the APK's ABIs are not the reason, so no offer.
+        assert!(runs_32_bit_apps("x86,armeabi-v7a,armeabi\n"));
+        assert!(runs_32_bit_apps("x86"));
     }
     use egui::{Event, Modifiers, PointerButton, RawInput, pos2, vec2};
     use std::time::{Duration, Instant};

@@ -732,6 +732,49 @@ impl SystemImage {
     }
 }
 
+/// The newest API level whose x86_64 images still run 32-bit apps (Android
+/// 11, the optional image for them). The emulator's corrections for games are
+/// made for Android 17; at or below this level the client says which stay off.
+pub(crate) const OLDER_ANDROID_API: u16 = 30;
+
+/// The Android version of an API level, for messages about older images.
+pub(crate) fn android_name(api: u16) -> String {
+    match api {
+        30 => "Android 11".into(),
+        29 => "Android 10".into(),
+        28 => "Android 9".into(),
+        _ => format!("Android (API {api})"),
+    }
+}
+
+/// The Android API level of an image folder: from its package description,
+/// else from its build properties.
+pub(crate) fn image_api_level(dir: &Path) -> Option<u16> {
+    let level = |file: &str, key: &str| {
+        let text = fs::read_to_string(dir.join(file)).ok()?;
+        property(&text, key)?.split('.').next()?.parse::<u16>().ok()
+    };
+    level("source.properties", "AndroidVersion.ApiLevel")
+        .or_else(|| level("build.prop", "ro.build.version.sdk"))
+}
+
+/// The Android API level of a profile: the one its virtual device was made
+/// with, else the level of `image`, the image it is about to be made with.
+#[cfg(feature = "ui")]
+pub(crate) fn profile_api_level(state: &Path, image: Option<&Path>) -> Option<u16> {
+    fs::read_to_string(state.join("avd").join(format!("{AVD}.ini")))
+        .ok()
+        .and_then(|ini| {
+            property(&ini, "target")?
+                .strip_prefix("android-")?
+                .split('.')
+                .next()?
+                .parse()
+                .ok()
+        })
+        .or_else(|| image.and_then(image_api_level))
+}
+
 fn property<'a>(contents: &'a str, name: &str) -> Option<&'a str> {
     contents.lines().find_map(|line| {
         let (key, value) = line.split_once('=')?;
@@ -921,6 +964,9 @@ pub struct SessionFacts {
     /// A device model can be given to this profile's Android (its image and
     /// engine allow it).
     pub device_ready: bool,
+    /// Android lets the emulator raise games above 60 Hz (Android 15 or
+    /// newer, see `refresh`); false on the optional Android 11 image.
+    pub high_refresh_ready: bool,
 }
 
 pub enum BootEvent {
@@ -1181,6 +1227,21 @@ fn feature_args(
     } else {
         vec!["-feature".into(), features.join(",")]
     }
+}
+
+/// Game profiles on an older Android (the optional Android 11 image): the
+/// per-game OpenGL ES driver is not set there, and why.
+fn older_angle_note(api: u16, locale: Locale) -> String {
+    format!(
+        "{}: {} ({}, API {api}).",
+        locale.pick("Perfis de jogos", "Game profiles", "Perfiles de juegos"),
+        locale.pick(
+            "o driver OpenGL ES por jogo (ANGLE) fica desligado e os jogos usam o driver do próprio Android; essa escolha é feita e testada para o Android 17",
+            "the per-game OpenGL ES driver (ANGLE) stays off and games use Android's own driver; that choice is made and tested for Android 17",
+            "el controlador OpenGL ES por juego (ANGLE) queda desactivado y los juegos usan el controlador del propio Android; esa elección está hecha y probada para Android 17",
+        ),
+        android_name(api)
+    )
 }
 
 fn should_configure_guest_angle(boot_log: &Path, linux: bool) -> bool {
@@ -1897,6 +1958,8 @@ pub fn boot(
                 ["shell", "getprop", "ro.build.version.release"],
             )
             .unwrap_or_else(|| "?".into());
+            let api_level = adb_output(sdk, &serial, ["shell", "getprop", "ro.build.version.sdk"])
+                .and_then(|level| level.trim().parse::<u16>().ok());
             let angle_ready = version.trim() == "17"
                 && matches!(gpu, Gpu::Auto | Gpu::Host)
                 && fs::read_to_string(system_dir.join("source.properties"))
@@ -1973,6 +2036,12 @@ pub fn boot(
                     _ => {}
                 }
             }
+            let older = api_level.filter(|&api| api <= OLDER_ANDROID_API);
+            if let Some(api) = older
+                && game_profiles.enabled()
+            {
+                notify(BootEvent::Message(older_angle_note(api, sdk.locale)));
+            }
             if hardware.arm_lite && is_standalone_image(&system_dir) && version.trim() == "16" {
                 let bridge = adb_output(
                     sdk,
@@ -2033,6 +2102,7 @@ pub fn boot(
                 identity_ready,
                 angle_ready,
                 device_ready,
+                high_refresh_ready: api_level.is_some_and(|api| api >= refresh::HIGH_REFRESH_API),
             }));
             notify(BootEvent::Ready(format!(
                 "{} {:.1}s ({serial}, Android {}, sys.boot_completed=1).",
@@ -2277,6 +2347,47 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     struct TestRoot(PathBuf);
+
+    #[test]
+    fn an_older_image_is_known_by_its_api_level_and_named_in_plain_words() {
+        use super::{OLDER_ANDROID_API, android_name, image_api_level, older_angle_note};
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(image_api_level(dir.path()), None);
+        // An image folder from the SDK describes its package; build.prop is the fallback.
+        fs::write(dir.path().join("build.prop"), "ro.build.version.sdk=30\n").unwrap();
+        assert_eq!(image_api_level(dir.path()), Some(30));
+        fs::write(
+            dir.path().join("source.properties"),
+            "Pkg.Desc=x\nAndroidVersion.ApiLevel=37.0\n",
+        )
+        .unwrap();
+        assert_eq!(image_api_level(dir.path()), Some(37));
+        assert_eq!(android_name(OLDER_ANDROID_API), "Android 11");
+        assert_eq!(android_name(26), "Android (API 26)");
+        #[cfg(feature = "ui")]
+        {
+            use super::profile_api_level;
+            let state = dir.path().join("profile");
+            // A new profile: the image it is about to be made with.
+            assert_eq!(profile_api_level(&state, Some(dir.path())), Some(37));
+            assert_eq!(profile_api_level(&state, None), None);
+            fs::create_dir_all(state.join("avd")).unwrap();
+            fs::write(
+                state.join("avd/RustEmuDroid.ini"),
+                "path=x\ntarget=android-30\n",
+            )
+            .unwrap();
+            // A profile already made: its own image.
+            assert_eq!(profile_api_level(&state, Some(dir.path())), Some(30));
+        }
+        let notes: Vec<_> = [Locale::PtBr, Locale::EnUs, Locale::EsEs]
+            .into_iter()
+            .map(|locale| older_angle_note(30, locale))
+            .collect();
+        assert!(notes.iter().all(|n| n.contains("Android 11, API 30")));
+        assert!(notes[1].starts_with("Game profiles: the per-game OpenGL ES driver (ANGLE)"));
+        assert!(notes[0] != notes[1] && notes[1] != notes[2] && notes[0] != notes[2]);
+    }
 
     #[test]
     fn audio_plan_sets_the_engine_environment_and_flag_once() {

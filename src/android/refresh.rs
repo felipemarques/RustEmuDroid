@@ -13,6 +13,8 @@ use crate::locale::Locale;
 const PREFIX: &str = "rustemudroid-refresh-floor-v1-";
 const KEY: &str = "min_refresh_rate";
 const TOGGLE: &str = "debug.graphics.game_default_frame_rate.disabled";
+/// The first API level (Android 15) whose games can be allowed above 60 Hz.
+pub(super) const HIGH_REFRESH_API: u16 = 35;
 
 #[derive(Default)]
 pub(super) struct Session {
@@ -289,7 +291,7 @@ impl Session {
     fn apply(&mut self, shell: &mut Shell<'_>, avd: &Path, rate: u16) -> Result<(), Failure> {
         let sdk = read(shell, &["getprop", "ro.build.version.sdk"]);
         let nominal = read(shell, &["getprop", "ro.boot.qemu.vsync"]);
-        if !sdk.is_some_and(|s| s.parse::<u32>().is_ok_and(|api| api >= 35))
+        if !sdk.is_some_and(|s| s.parse::<u16>().is_ok_and(|api| api >= HIGH_REFRESH_API))
             || !nominal.is_some_and(|s| s.parse::<u16>() == Ok(rate))
         {
             return Err(Failure::Unsupported);

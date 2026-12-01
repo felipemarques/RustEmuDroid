@@ -1271,6 +1271,14 @@ pub(super) struct ProfileImages {
     google_state: PathBuf,
     google: PathBuf,
     play_ready: bool,
+    /// The optional Android 11 image: its profile folder, image folder and
+    /// whether the image is installed.
+    android11_state: PathBuf,
+    android11: PathBuf,
+    android11_ready: bool,
+    /// The Android API level of the profile last asked about, by its folder
+    /// and image (`api_level`).
+    api_level: Option<((String, String), Option<u16>)>,
     has_berberis_image: bool,
     uma_vulkan_google_image: bool,
     uma_vulkan_google_profile: bool,
@@ -1278,6 +1286,36 @@ pub(super) struct ProfileImages {
 }
 
 impl ProfileImages {
+    /// The profile folder and image that choosing the Android 11 card saves,
+    /// when its image is installed.
+    pub(super) fn android11_profile(&self) -> Option<(String, String)> {
+        self.android11_ready.then(|| {
+            let image = if self.android11_state.join("avd/RustEmuDroid.ini").is_file() {
+                String::new()
+            } else {
+                self.android11.display().to_string()
+            };
+            (self.android11_state.display().to_string(), image)
+        })
+    }
+
+    /// The Android API level of a profile (folder and image as saved). Read
+    /// once per profile, not on every frame.
+    fn api_level(&mut self, state: &str, image: &str) -> Option<u16> {
+        let key = (state.trim().to_owned(), image.trim().to_owned());
+        if let Some((cached, level)) = &self.api_level
+            && *cached == key
+        {
+            return *level;
+        }
+        let level = crate::android::profile_api_level(
+            Path::new(&key.0),
+            (!key.1.is_empty()).then(|| Path::new(&key.1)),
+        );
+        self.api_level = Some((key, level));
+        level
+    }
+
     fn supports_uma_vulkan(&self, draft: &LaunchConfig, base: &Path, google: &Path) -> bool {
         if !cfg!(windows) || !uma_vulkan_adapter(draft.gpu, &draft.hardware.adapter) {
             return false;
@@ -1295,7 +1333,7 @@ impl ProfileImages {
             || (state == base && self.uma_vulkan_original_profile)
     }
 
-    fn refresh(&mut self, sdk_path: &str, base: &Path) {
+    pub(super) fn refresh(&mut self, sdk_path: &str, base: &Path) {
         let explicit_sdk = sdk_path.trim();
         let sdk = Sdk::find((!explicit_sdk.is_empty()).then(|| explicit_sdk.into())).ok();
         let managed = sdk
@@ -1354,6 +1392,14 @@ impl ProfileImages {
             super::runtime_setup::GOOGLE_ID,
         );
         self.play_ready = self.google.join("system.img").is_file();
+        self.android11_state = selected_state(crate::runtime_install::ImageChoice::Android11);
+        self.android11 = super::runtime_setup::image_path(
+            sdk.as_ref()
+                .map_or(Path::new(sdk_path), |sdk| sdk.root.as_path()),
+            super::runtime_setup::ANDROID11_ID,
+        );
+        self.android11_ready = self.android11.join("system.img").is_file();
+        self.api_level = None;
         self.uma_vulkan_google_image = false;
         self.uma_vulkan_google_profile = false;
         self.uma_vulkan_original_profile = false;
@@ -1926,6 +1972,12 @@ impl Launcher {
         if self.images.sdk.as_deref() != Some(&draft.sdk) {
             self.images.refresh(&draft.sdk, base_state);
         }
+        // An older Android (the optional Android 11 image): what stays off in it.
+        let older = self
+            .images
+            .api_level(&draft.state, &draft.image)
+            .filter(|&api| api <= crate::android::OLDER_ANDROID_API)
+            .map(crate::android::android_name);
         let modal_frame = egui::Frame::window(&ctx.style()).inner_margin(20);
         let dialog = egui::Modal::new("launcher-settings".into()).frame(modal_frame).show(ctx, |ui| {
             let width = (ctx.content_rect().width() - 72.).clamp(240., 580.);
@@ -1942,7 +1994,7 @@ impl Launcher {
                     ui.label(RichText::new(locale.pick("Perfil do Android", "Android profile", "Perfil de Android")).strong());
                     let base_state = self.images.original_state.as_path();
                     let google = self.images.google_state.as_path();
-                    ui.columns(2, |col| {
+                    ui.columns(3, |col| {
                         let original_desc = if self.images.missing_original { locale.pick("Imagem não instalada", "Image not installed", "Imagen sin instalar") } else { self.images.original.as_deref().unwrap_or_else(|| locale.pick("Imagem padrão", "Default image", "Imagen predeterminada")) };
                         if col[0].add_enabled_ui(!self.images.missing_original, |ui| theme::profile_card(ui, "Original", original_desc, Path::new(&draft.state) == base_state)).inner.clicked() {
                             draft.state = base_state.display().to_string();
@@ -1958,6 +2010,22 @@ impl Launcher {
                         if pick.clicked() {
                             draft.state = google.display().to_string();
                             draft.image = if google.join("avd/RustEmuDroid.ini").is_file() {String::new()} else {self.images.google.display().to_string()};
+                        }
+                        // The optional Android 11 image, for apps with 32-bit code only.
+                        let desc = if self.images.android11_ready {
+                            locale.pick("Apps de 32 bits", "32-bit apps", "Apps de 32 bits")
+                        } else {
+                            locale.pick("Imagem não instalada", "Image not installed", "Imagen sin instalar")
+                        };
+                        let android11 = self.images.android11_state.as_path();
+                        let pick = col[2].add_enabled_ui(self.images.android11_ready, |ui|
+                            theme::profile_card(ui, "Android 11", desc, Path::new(&draft.state) == android11)).inner;
+                        let tradeoff = super::runtime_setup::android11_tradeoff(locale);
+                        if pick.on_hover_text(tradeoff).on_disabled_hover_text(tradeoff).clicked()
+                            && let Some((state, image)) = self.images.android11_profile()
+                        {
+                            draft.state = state;
+                            draft.image = image;
                         }
                     });
                     theme::label(ui, locale.pick("Cada perfil tem seus próprios aplicativos e dados.", "Each profile has its own apps and data.", "Cada perfil tiene sus propias aplicaciones y datos."));
@@ -2017,6 +2085,13 @@ impl Launcher {
                     )).changed() {
                         draft.set_guest_drivers(corrected);
                     }
+                    if let Some(android) = &older {
+                        theme::label(ui, &format!("{android}: {}", locale.pick(
+                            "ficam desligados neste perfil, porque as correções são feitas para o Android 17.",
+                            "they stay off in this profile, because the corrections are made for Android 17.",
+                            "quedan desactivados en este perfil, porque las correcciones están hechas para Android 17.",
+                        )));
+                    }
                     ui.checkbox(&mut draft.adaptive_video, locale.pick(
                         "Ajustar o vídeo ao tamanho da janela",
                         "Fit video frames to the window",
@@ -2049,6 +2124,13 @@ impl Launcher {
                             "Choose a rate your monitor currently supports. For this session the emulator asks Android to use it and allow games above 60 Hz. Each game sets its own limit.",
                             "Elige una frecuencia que el monitor admita actualmente. Durante la sesión, el emulador solicita esa frecuencia a Android e intenta habilitar más de 60 Hz para los juegos. Cada juego fija su propio límite.",
                         ));
+                        if let Some(android) = &older {
+                            theme::label(ui, &format!("{android}: {}", locale.pick(
+                                "a tela do Android usa essa taxa, mas o emulador só consegue liberar jogos acima de 60 Hz a partir do Android 15.",
+                                "Android's display uses this rate, but the emulator can only allow games above 60 Hz from Android 15 on.",
+                                "la pantalla de Android usa esa frecuencia, pero el emulador solo puede habilitar más de 60 Hz para los juegos a partir de Android 15.",
+                            )));
+                        }
                     }
                     let sources = [
                         locale.pick("Desligado", "Off", "Desactivado"),
@@ -2105,7 +2187,7 @@ impl Launcher {
                     });
                     ui.add_space(6.);
                     ui.separator();
-                    super::device_model::section(ui, draft, locale);
+                    super::device_model::section(ui, draft, locale, older.as_deref());
                     if self.images.has_berberis_image && Path::new(&draft.state) == base_state {
                         egui::CollapsingHeader::new(locale.pick("Compatibilidade de jogos", "Game compatibility", "Compatibilidad de juegos")).id_salt("game-compatibility").show(ui, |ui| {
                             ui.checkbox(&mut draft.hardware.arm_lite, locale.pick("Tradução ARM leve para jogos ARM", "Lightweight ARM translation for ARM games", "Traducción ARM ligera para juegos ARM"));

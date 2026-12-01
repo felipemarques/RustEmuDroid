@@ -10,6 +10,7 @@ mod runtime_setup;
 mod session_panel;
 mod settings;
 pub(crate) mod theme;
+mod thirty_two_bit;
 use settings::LaunchConfig;
 pub(crate) use settings::print_gpu_inventory;
 pub(crate) use settings::write_json;
@@ -220,6 +221,11 @@ struct Launcher {
     /// The game and settings of the restart the user accepted.
     pending_game: Option<(String, crate::game_profiles::BootNeeds)>,
     game_open_after_boot: Option<String>,
+    /// The Android 11 profile offered after Android refused a 32-bit app.
+    thirty_two_bit: Option<thirty_two_bit::Offer>,
+    /// An app to install once Android is on screen: the 32-bit app the user
+    /// chose to install in the Android 11 profile.
+    pending_apk: Option<PathBuf>,
     gpu_identity: Option<Arc<android::GpuIdentitySwitch>>,
     monitor_rate: Option<(Instant, Option<u16>)>,
     help_open: bool,
@@ -301,6 +307,8 @@ impl Launcher {
             games_offered: BTreeSet::new(),
             pending_game: None,
             game_open_after_boot: None,
+            thirty_two_bit: None,
+            pending_apk: None,
             gpu_identity: None,
             monitor_rate: None,
             help_open: false,
@@ -592,6 +600,7 @@ impl Launcher {
         self.display = None;
         self.game_runtime = None;
         self.game_offer = None;
+        self.thirty_two_bit = None;
         self.sound_notice = None;
         self.pending_captures.clear();
         self.native_frame_wait = None;
@@ -604,6 +613,10 @@ impl Launcher {
         self.home_ready = false;
         self.playing = false;
         self.play = std::mem::take(&mut self.restart) && !self.closing && result.is_ok();
+        // A 32-bit app waits for the Android 11 profile only while it is on its way.
+        if !self.play && self.installer.is_none() {
+            self.pending_apk = None;
+        }
         if self.play {
             ctx.request_repaint();
         }
@@ -802,6 +815,7 @@ impl eframe::App for Launcher {
         self.show_main(ctx, frame);
         self.show_capture_notice(ctx);
         self.show_game_offer(ctx);
+        self.show_thirty_two_bit_offer(ctx);
         self.adapters.poll(ctx);
         self.audio_outputs.poll(ctx);
         if !self.external_dialog_open() {
@@ -834,13 +848,25 @@ impl Launcher {
             ctx.request_repaint_after(Duration::from_millis(100));
         }
 
-        if let Some(controls) = &mut self.controls
-            && let Some(Update::HomeReady) = controls.poll(ctx)
+        match self
+            .controls
+            .as_mut()
+            .and_then(|controls| controls.poll(ctx))
         {
-            self.home_ready = true;
-            if let Some(runtime) = &mut self.game_runtime {
-                runtime.home_ready();
+            Some(Update::HomeReady) => {
+                self.home_ready = true;
+                if let Some(runtime) = &mut self.game_runtime {
+                    runtime.home_ready();
+                }
+                // The 32-bit app, now in the Android 11 profile the user chose.
+                if let Some(apk) = self.pending_apk.take()
+                    && let Some(controls) = &mut self.controls
+                {
+                    controls.send(Action::Install(apk), ctx);
+                }
             }
+            Some(Update::ThirtyTwoBit { apk, abis, .. }) => self.offer_thirty_two_bit(apk, abis),
+            _ => {}
         }
         self.watch_game_profiles(ctx);
         let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));

@@ -389,6 +389,10 @@ impl GameRuntime {
             // This image or engine cannot take another model: no restart for it.
             needs.device = None;
         }
+        if !facts.high_refresh_ready && needs.refresh_rate.is_some_and(|rate| rate > 60) {
+            // An older Android (the Android 11 image) cannot let the game above 60 Hz.
+            needs.refresh_rate = None;
+        }
         let missing = needs.missing_from(&facts.boot);
         if missing.is_empty() || !offered.insert(foreground.to_owned()) {
             return None;
@@ -409,6 +413,7 @@ impl GameRuntime {
     ) {
         if let (Some(wanted), Some(running)) = (settings.refresh_rate, facts.boot.refresh_rate)
             && running > 60
+            && facts.high_refresh_ready
             && crate::game_profiles::effective_refresh(wanted, monitor).is_some()
         {
             self.floor_on = true;
@@ -1036,6 +1041,7 @@ mod tests {
             identity_ready: false,
             angle_ready: false,
             device_ready: true,
+            high_refresh_ready: true,
         });
         runtime
     }
@@ -1150,6 +1156,51 @@ mod tests {
             .unwrap();
         assert_eq!(offer.missing.refresh_rate, Some(90));
         assert_eq!(offer.boot.refresh_rate, Some(90));
+    }
+
+    #[test]
+    fn an_older_android_gets_no_offer_or_floor_above_60_hz() {
+        let fast = Settings {
+            refresh_rate: Some(120),
+            ..Settings::default()
+        };
+        let steady = Settings {
+            refresh_rate: Some(60),
+            ..Settings::default()
+        };
+        let entries = vec![
+            entry("org.example.fast", CardCondition::Any, fast),
+            entry("org.example.steady", CardCondition::Any, steady),
+        ];
+        let at = |rate| BootNeeds {
+            refresh_rate: Some(rate),
+            ..BootNeeds::default()
+        };
+        let older = |rate| {
+            let mut runtime = runtime(entries.clone(), CardClass::Dedicated, at(rate));
+            if let Some(facts) = runtime.facts.as_mut() {
+                facts.high_refresh_ready = false;
+            }
+            runtime
+        };
+        let mut offered = Default::default();
+        // Android 11 at 60 Hz: no restart at 90 Hz.
+        let mut at_60 = older(60);
+        assert_eq!(
+            at_60.observe(Some("org.example.fast"), Some(100), &mut offered),
+            None
+        );
+        // At 90 Hz: no floor for the fast game, still 60 Hz for the steady one.
+        let mut at_90 = older(90);
+        assert_eq!(
+            at_90.observe(Some("org.example.fast"), Some(144), &mut offered),
+            None
+        );
+        assert!(!at_90.floor_on);
+        let offer = at_90
+            .observe(Some("org.example.steady"), Some(144), &mut offered)
+            .unwrap();
+        assert_eq!(offer.missing.refresh_rate, Some(60));
     }
 
     #[test]
