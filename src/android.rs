@@ -2317,7 +2317,12 @@ pub fn boot(
                     _ => {}
                 }
                 if auto_angle.every_app && outcome.is_some() {
-                    notify(BootEvent::Message(gles32_note(angle.len(), sdk.locale)));
+                    // Installed apps only: profile entries list games that may be absent.
+                    let apps = angle
+                        .iter()
+                        .filter(|package| installed.contains_key(*package))
+                        .count();
+                    notify(BootEvent::Message(gles32_note(apps, sdk.locale)));
                 }
             }
             let older = api_level.filter(|&api| api <= OLDER_ANDROID_API);
