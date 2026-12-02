@@ -15,7 +15,7 @@ A janela do computador ganha o mesmo visual na v1.2.0. A tela da sessão, as Con
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.3.0, os arquivos são `RustEmuDroid-v1.3.0-windows-x86_64.zip` e `RustEmuDroid-v1.3.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.4.0, os arquivos são `RustEmuDroid-v1.4.0-windows-x86_64.zip` e `RustEmuDroid-v1.4.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -203,7 +203,7 @@ A partir da v0.37.0, o RustEmuDroid compartilha o Android que roda no seu PC com
 
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
-1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.3.0-debug-signed.apk` para baixar.
+1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.4.0-debug-signed.apk` para baixar.
 2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 
@@ -222,7 +222,7 @@ A imagem ocupa a tela do celular e gira com ele. Toque nela para jogar; o botão
 
 ### Jogar no Android de outro PC
 
-A partir da v1.3.0, o Android de outro PC abre numa janela própria, a **RustEmuDroid Remote**, separada da janela do Android deste PC, que continua rodando. Abra com `rustemudroid remote`, com **Conectar a outro PC** na janela do RustEmuDroid (na tela da sessão ou na janela **Jogar remoto**; no Windows, uma janela remota já aberta vem para a frente) ou pelo atalho: `rustemudroid remote --shortcut` cria atalhos **RustEmuDroid Remote** na área de trabalho e no menu Iniciar (Windows) ou uma entrada no menu de aplicativos (Linux, `~/.local/share/applications/rustemudroid-remote.desktop`). Numa cópia do código no Windows, [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustEmuDroid%20Remoto.cmd) compila o cliente e abre a janela, ou a traz para frente.
+A partir da v1.4.0, o Android de outro PC abre numa janela própria, a **RustEmuDroid Remote**, separada da janela do Android deste PC, que continua rodando. Abra com `rustemudroid remote`, com **Conectar a outro PC** na janela do RustEmuDroid (na tela da sessão ou na janela **Jogar remoto**; no Windows, uma janela remota já aberta vem para a frente) ou pelo atalho: `rustemudroid remote --shortcut` cria atalhos **RustEmuDroid Remote** na área de trabalho e no menu Iniciar (Windows) ou uma entrada no menu de aplicativos (Linux, `~/.local/share/applications/rustemudroid-remote.desktop`). Numa cópia do código no Windows, [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustEmuDroid%20Remoto.cmd) compila o cliente e abre a janela, ou a traz para frente.
 
 1. No outro PC, compartilhe o Android e gere um link de pareamento, como para um celular, e copie o link.
 2. Na janela remota, cole o link e clique em **Conectar**, ou clique em **Conectar** ao lado de um PC em **PCs pareados**.
