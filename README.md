@@ -15,7 +15,7 @@ The desktop window wears the same look from v1.2.0. The session screen, Settings
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.2.1, the files are `RustEmuDroid-v1.2.1-windows-x86_64.zip` and `RustEmuDroid-v1.2.1-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.3.0, the files are `RustEmuDroid-v1.3.0-windows-x86_64.zip` and `RustEmuDroid-v1.3.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -142,6 +142,8 @@ Starting with v1.1.0, each profile is an **instance**: an Android with its own a
 
 Open the **RustEmuDroid Multi** manager with `rustemudroid manager` (on Windows, also through [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) in a checkout). The manager's menu button makes shortcuts on the desktop and in the Start menu (on Linux, in the applications menu), for the manager and for the [remote window](#play-another-computers-android), and so does `rustemudroid manager --shortcut`.
 
+From v1.3.0 the manager also lives in the system tray (the notification area on Windows), with the app's icon. Opening RustEmuDroid (the usual window, its shortcuts or an instance's window) puts it there when it is not there yet, one icon per data folder, and closing the manager's window leaves it there. A click on the icon opens the manager or brings it to the front. Its menu opens the manager, starts each stopped instance or brings an open one's window forward, stops all, and quits. **Quit** closes only the manager: the instances' windows keep running, and with Androids running it asks first whether to keep them or stop them all. **Manager settings → Keep the manager in the system tray** turns this off. On Linux the icon uses the StatusNotifierItem protocol over D-Bus, with nothing to install; on a desktop without a tray it does not start, and closing the manager's window quits it as before. [v1.3.0 notes](docs/releases/v1.3.0.md)
+
 ![RustEmuDroid Multi manager with three Android 11 instances](docs/screenshots/en-us/manager.png)
 
 - **New instance** makes a clean Android from an installed image or a **copy** of another stopped instance, with a resolution (Tablet, Phone, Ultrawide or Custom, each with its DPI), cores and memory. A copy keeps Android's sparse files sparse and takes the space of the data, not the image's full size.
@@ -201,7 +203,7 @@ From v0.37.0, RustEmuDroid shares the Android running on your computer with othe
 
 You need a 64-bit phone with Android 8.0 or later on the same Wi-Fi as the computer.
 
-1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.2.1-debug-signed.apk` to download it.
+1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.3.0-debug-signed.apk` to download it.
 2. Open the downloaded file, from the browser's notification or its downloads list. The first time, Android asks to let the browser install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. If Android then warns about an unknown app, tap **More details** → **Install anyway**: the app is not from a store, and its source is this repository.
 3. Open **RustEmuDroid Remote**. You can turn the browser's permission off again afterwards.
 
@@ -249,7 +251,7 @@ From v1.3.0, another computer's Android opens in a window of its own, **RustEmuD
 | Scroll the Android library | With the pointer over the cards in **Games** or **Apps**, use the mouse wheel or a vertical two-finger scroll on a touchpad. |
 | Navigate Android | The four-square button opens Apps. The title bar also contains **Back**, **Home** and **Recent apps**. Home returns to Games. Click to tap and drag to swipe. |
 | Map a keyboard or controller | Open a game and click the keyboard icon. Choose **Button**, click a touch target, then press the physical key or controller button. For WASD or the left stick, choose **Directional control**, click the center of the virtual stick and adjust its radius. Right-click a marker to remove it. **Save** stores relative coordinates for that Android package. Windows gamepads use XInput. |
-| Adjust media | The right toolbar controls Android media volume, mute and screen rotation. Hold a volume button to change several levels. |
+| Adjust media | The right toolbar controls Android media volume, mute and screen rotation. Hold a volume button to change several levels. From v1.3.0 each click also shows Android's own volume bar. |
 | Use a webcam | In **Settings → Device → Camera**, select a front or rear host webcam, starting with index 0. Save and restart Android to apply hardware changes. Grant camera access inside the Android app when needed. A simulated front camera is also available. |
 | Choose where Android's sound plays | **Settings → Audio → Audio output** (v0.27.0). **System default** is preselected and follows the computer's default output, also when you change it while Android is open; with it the engine starts exactly as before. Pick another device to send Android there, then save and restart Android. On Windows, RustEmuDroid plays that sound itself; on the test PC a touch sound reached the device no later than through the engine's own output. If the saved device is disconnected when Android starts, Android uses the system default and a notice at the bottom right of the window says so. On Windows the same happens when the device goes away while Android is open, and the sound returns to it when it is back; **Settings → Audio** shows where the sound of the running session plays. From the command line, `audio-outputs` lists the devices and, on Linux, `boot --audio-output <ID or name>` selects one. [How it works and its limits](docs/releases/v0.27.0.md) |
 | Fullscreen and version | Press **F11**. Move the pointer to the top or right edge to reveal controls in fullscreen. The title bar and **?** dialog show the version. |

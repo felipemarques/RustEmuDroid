@@ -5,6 +5,7 @@
 //! - `vm-session.lock`: held by the session that runs the profile's Android.
 //! - `client.json`: the window of the instance (process ID, ADB serial).
 //! - `stop-request`: asks that window to shut Android down and close.
+//! - `focus-request`: asks that window to come to the front.
 //! - `placement.json`: asks that window to move (where the manager cannot
 //!   move other programs' windows itself).
 
@@ -21,6 +22,7 @@ use crate::{Result, locale::Locale};
 
 pub(crate) const CLIENT: &str = "client.json";
 pub(crate) const STOP: &str = "stop-request";
+pub(crate) const FOCUS: &str = "focus-request";
 pub(crate) const PLACEMENT: &str = "placement.json";
 /// The output of the last window the manager or the command line opened.
 pub(crate) const LOG: &str = "client.log";
@@ -198,9 +200,36 @@ pub(crate) fn request_stop(root: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// Asks the window of an instance to come to the front (from the tray).
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
+pub(crate) fn request_focus(root: &Path) -> std::io::Result<()> {
+    fs::write(
+        root.join(FOCUS),
+        b"focus
+",
+    )?;
+    // The process the user just clicked can bring it forward at once.
+    #[cfg(windows)]
+    if let Some(window) =
+        client(root).and_then(|client| super::windows_desktop::main_window(client.pid))
+    {
+        super::windows_desktop::bring_to_front(window);
+    }
+    Ok(())
+}
+
 /// The window checks this: a request made after it started.
 pub(crate) fn stop_requested(root: &Path, since: SystemTime) -> bool {
-    let path = root.join(STOP);
+    requested(root, STOP, since)
+}
+
+pub(crate) fn focus_requested(root: &Path, since: SystemTime) -> bool {
+    requested(root, FOCUS, since)
+}
+
+/// A request file made after `since`, taken once.
+fn requested(root: &Path, name: &str, since: SystemTime) -> bool {
+    let path = root.join(name);
     let Ok(modified) = fs::metadata(&path).and_then(|m| m.modified()) else {
         return false;
     };

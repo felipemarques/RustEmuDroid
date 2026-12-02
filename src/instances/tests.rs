@@ -504,6 +504,11 @@ fn requests_reach_the_window_once() {
         root,
         std::time::SystemTime::now() + std::time::Duration::from_secs(60)
     ));
+    // Coming to the front works the same way.
+    assert!(!session::focus_requested(root, started));
+    session::request_focus(root).unwrap();
+    assert!(session::focus_requested(root, started));
+    assert!(!session::focus_requested(root, started));
     let place = session::Placement {
         x: 0.5,
         y: 0.,

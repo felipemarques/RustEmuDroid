@@ -303,6 +303,22 @@ impl Guest {
         }
     }
 
+    /// Android's media volume step, if Android reports it.
+    fn media_volume(&self) -> Option<u32> {
+        let reply = self
+            .command([
+                "shell",
+                "cmd",
+                "media_session",
+                "volume",
+                "--stream",
+                "3",
+                "--get",
+            ])
+            .ok()?;
+        parse_media_volume(&reply)
+    }
+
     fn muted(&self) -> Result<bool, String> {
         match self
             .command(["shell", "cmd", "audio", "is-stream-mute", "3"])
@@ -389,24 +405,25 @@ impl Guest {
                 } else {
                     ("LOWER", "KEYCODE_VOLUME_DOWN")
                 };
-                let adjusted =
-                    self.command(["shell", "cmd", "audio", "adj-volume", "3", direction]);
-                if !adjusted.is_ok_and(|r| r.contains("adjustStreamVolume")) {
-                    self.command(["shell", "input", "keyevent", key])?;
+                // Android's volume key shows Android's own volume bar. Its
+                // first press only opens the bar; while the bar is open it
+                // also steps the media volume. When the key did not step it,
+                // the media stream is stepped directly, so every click shows
+                // the bar and changes the volume by one step.
+                let before = self.media_volume();
+                let keyed = self.command(["shell", "input", "keyevent", key]).is_ok();
+                let mut after = self.media_volume();
+                for _ in 0..2 {
+                    if !needs_step(before, after) {
+                        break;
+                    }
+                    std::thread::sleep(std::time::Duration::from_millis(100));
+                    after = self.media_volume();
                 }
-                let reply = self.command([
-                    "shell",
-                    "cmd",
-                    "media_session",
-                    "volume",
-                    "--stream",
-                    "3",
-                    "--get",
-                ])?;
-                let level = reply
-                    .lines()
-                    .find_map(|s| s.split_once("volume is ")?.1.split_whitespace().next());
-                level
+                if !keyed || needs_step(before, after) {
+                    let _ = self.command(["shell", "cmd", "audio", "adj-volume", "3", direction]);
+                }
+                self.media_volume()
                     .map(|n| {
                         format!(
                             "{}{n}",
@@ -885,9 +902,44 @@ pub(crate) fn thirty_two_bit_message(abis: &[String], locale: Locale) -> String 
     )
 }
 
+/// `[V] volume is 6 in range [0..15]` from `cmd media_session volume --get`.
+fn parse_media_volume(reply: &str) -> Option<u32> {
+    reply
+        .lines()
+        .find_map(|line| line.split_once("volume is ")?.1.split_whitespace().next())?
+        .parse()
+        .ok()
+}
+
+/// The volume key did not change the media volume: its press only opened
+/// Android's volume bar, or the volume could not be read.
+fn needs_step(before: Option<u32>, after: Option<u32>) -> bool {
+    before.is_none() || after.is_none() || before == after
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn media_volume_is_read_from_androids_reply() {
+        let reply = "[V] will control stream=3 (STREAM_MUSIC)\n[V] will get volume\n\
+                     [V] Connecting to AudioService\n[V] volume is 6 in range [0..15]";
+        assert_eq!(parse_media_volume(reply), Some(6));
+        assert_eq!(parse_media_volume("[V] Connecting to AudioService"), None);
+    }
+
+    #[test]
+    fn a_click_steps_the_volume_only_when_the_key_did_not() {
+        // The bar was closed: the key only opened it.
+        assert!(needs_step(Some(6), Some(6)));
+        // The bar was open: the key already stepped the volume.
+        assert!(!needs_step(Some(6), Some(7)));
+        assert!(!needs_step(Some(6), Some(5)));
+        // Android did not answer: step anyway, as before.
+        assert!(needs_step(None, Some(6)));
+        assert!(needs_step(Some(6), None));
+    }
 
     fn apk(entries: &[&str]) -> tempfile::NamedTempFile {
         use std::io::Write;

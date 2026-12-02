@@ -108,6 +108,9 @@ pub(crate) struct ManagerSettings {
     pub fit_screen: bool,
     /// Windows other than the one in focus play no sound.
     pub mute_unfocused: bool,
+    /// The manager stays in the tray (the notification area on Windows) and
+    /// each open of RustEmuDroid puts it there.
+    pub tray: bool,
 }
 
 impl Default for ManagerSettings {
@@ -118,6 +121,7 @@ impl Default for ManagerSettings {
             per_row: 3,
             fit_screen: true,
             mute_unfocused: false,
+            tray: true,
         }
     }
 }

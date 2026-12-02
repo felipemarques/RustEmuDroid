@@ -216,6 +216,14 @@ impl Launcher {
             {
                 ctx.send_viewport_cmd(egui::ViewportCommand::Close);
             }
+            // Asked for from the tray's menu.
+            if presence
+                .since
+                .is_some_and(|since| session::focus_requested(&root, since))
+            {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+            }
             if let Some(place) = session::take_placement(&root)
                 && let Some(screen) = ctx.input(|input| input.viewport().monitor_size)
             {
