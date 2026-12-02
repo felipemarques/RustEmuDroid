@@ -93,6 +93,13 @@ impl Launcher {
                                     display.press(key);
                                 }
                             }
+                            // Next to the square that opens Android's recent
+                            // apps, whose own Clear all sits past the last card.
+                            if Tool::CloseApps.button(ui, locale)
+                                && let Some(c) = &mut self.controls
+                            {
+                                c.send(crate::controls::Action::CloseApps, ctx);
+                            }
                         });
                     }
                     if self.config.show_fps && self.has_player_view() {

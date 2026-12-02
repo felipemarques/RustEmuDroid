@@ -10,6 +10,7 @@ pub enum Tool {
     Back,
     Home,
     Recents,
+    CloseApps,
     Rotate,
     Install,
     Settings,
@@ -117,6 +118,11 @@ impl Tool {
                 "Aplicativos recentes",
                 "Recent apps",
                 "Aplicaciones recientes",
+            ),
+            Self::CloseApps => locale.pick(
+                "Fechar todos os aplicativos",
+                "Close all apps",
+                "Cerrar todas las aplicaciones",
             ),
             Self::Rotate => locale.pick("Girar tela", "Rotate screen", "Girar pantalla"),
             Self::Install => locale.pick("Instalar APK", "Install APK", "Instalar APK"),
@@ -413,6 +419,18 @@ impl Tool {
                     stroke,
                     egui::StrokeKind::Middle,
                 );
+            }
+            Self::CloseApps => {
+                // Android's recent apps square, a card behind it, and a cross.
+                path(&[(-7., 3.), (-7., -7.), (3., -7.)]);
+                painter.rect_stroke(
+                    egui::Rect::from_center_size(point((1.5, 1.5)), Vec2::splat(12.)),
+                    2.,
+                    stroke,
+                    egui::StrokeKind::Middle,
+                );
+                path(&[(-1., -1.), (4., 4.)]);
+                path(&[(-1., 4.), (4., -1.)]);
             }
             Self::Rotate => {
                 path(&[
