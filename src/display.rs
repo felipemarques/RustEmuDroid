@@ -1238,8 +1238,25 @@ impl Display {
             self.release();
             return;
         }
-        let (events, mut modifiers, focused) =
-            ui.input(|i| (i.events.clone(), i.modifiers, i.focused));
+        let (mut events, mut modifiers, focused, hover) = ui.input(|i| {
+            (
+                i.events.clone(),
+                i.modifiers,
+                i.focused,
+                i.pointer.hover_pos(),
+            )
+        });
+        // A press or a wheel turn over one of the client's own windows (Remote
+        // play, the controls menu, a tooltip…) belongs to that window, never to
+        // Android underneath. Releases always pass, so a touch begun on the
+        // picture still ends.
+        events.retain(|event| match event {
+            egui::Event::PointerButton {
+                pos, pressed: true, ..
+            } => !covered_by_client(ui, *pos),
+            egui::Event::MouseWheel { .. } => !hover.is_some_and(|p| covered_by_client(ui, p)),
+            _ => true,
+        });
         modifiers.ctrl &= !self.shortcut_modifiers[0];
         modifiers.shift &= !self.shortcut_modifiers[1];
         if !focused
@@ -1428,6 +1445,14 @@ fn drawn_over(ctx: &egui::Context, hole: Rect) -> Vec<egui::epaint::ClippedShape
         }
         found
     })
+}
+
+/// Whether one of the client's own windows lies over `pos`, above the layer
+/// the panel draws Android's picture on.
+fn covered_by_client(ui: &egui::Ui, pos: Pos2) -> bool {
+    ui.ctx()
+        .layer_id_at(pos)
+        .is_some_and(|layer| layer != ui.layer_id())
 }
 
 pub(crate) fn key_name(k: Key) -> Option<String> {
@@ -1801,6 +1826,64 @@ mod tests {
                 .collect();
             assert_eq!(distinct.len(), 2, "{ids:?}");
             assert!(distinct.iter().all(|id| ids.contains(&(*id, 0))));
+        }
+    }
+
+    #[test]
+    fn a_click_on_a_client_window_over_the_picture_never_reaches_android() {
+        let pixels = prost::bytes::Bytes::from(vec![255; 4 * 16 * 9]);
+        let (input, mut received) = mpsc::unbounded_channel();
+        let mut display = Display::new(Arc::default(), input);
+        display.state.lock().unwrap().latest = Some(Frame {
+            format: Some(Format {
+                format: 1,
+                width: 16,
+                height: 9,
+                ..Default::default()
+            }),
+            pixels,
+        });
+        let ctx = egui::Context::default();
+        let click = |x: f32, y: f32, pressed| Event::PointerButton {
+            button: PointerButton::Primary,
+            pressed,
+            pos: pos2(x, y),
+            modifiers: Modifiers::NONE,
+        };
+        let mut frame = |events: Vec<Event>| {
+            let raw = RawInput {
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(160.0, 90.0))),
+                events,
+                ..Default::default()
+            };
+            let _ = ctx.run(raw, |ctx| {
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::NONE)
+                    .show(ctx, |ui| display.show(ui, true, Locale::default()));
+                // A small window of the client's own over the picture's left half.
+                egui::Area::new(egui::Id::new("remote-play-window"))
+                    .fixed_pos(pos2(0.0, 0.0))
+                    .show(ctx, |ui| {
+                        ui.allocate_exact_size(vec2(60.0, 40.0), egui::Sense::click());
+                    });
+            });
+        };
+        // The window is known from the frame before, as egui places areas.
+        frame(vec![]);
+        frame(vec![click(20.0, 20.0, true), click(20.0, 20.0, false)]);
+        assert!(
+            received.try_recv().is_err(),
+            "a click on the window reached Android"
+        );
+        frame(vec![click(120.0, 60.0, true), click(120.0, 60.0, false)]);
+        for pressure in [1024, 0] {
+            let Input::Touch(t) = received.try_recv().unwrap() else {
+                panic!("expected touch")
+            };
+            assert_eq!(
+                (t.touches[0].x, t.touches[0].y, t.touches[0].pressure),
+                (12, 6, pressure)
+            );
         }
     }
 
