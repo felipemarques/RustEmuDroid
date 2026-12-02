@@ -49,7 +49,7 @@ fn saved_options(state: &Path) -> HostOptions {
 
 /// The profile the panel uses with `state`: the one its settings file names,
 /// or `state` itself.
-fn profile(state: &Path) -> std::path::PathBuf {
+pub(crate) fn profile(state: &Path) -> std::path::PathBuf {
     std::fs::read(state.join("launcher.json"))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())

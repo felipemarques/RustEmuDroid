@@ -82,11 +82,14 @@ enum Action {
     #[command(hide = true)]
     GpuInventory,
 
-    /// Jogar remoto: compartilha este Android ou mostra o de outro PC.
+    /// Jogar remoto: compartilha este Android ou mostra o de outro PC. Sem subcomando, abre a janela RustEmuDroid Remote.
     #[cfg(feature = "ui")]
     Remote {
         #[command(subcommand)]
-        action: RemoteAction,
+        action: Option<RemoteAction>,
+        /// Cria atalhos da janela RustEmuDroid Remote para esta pasta de dados e sai.
+        #[arg(long)]
+        shortcut: bool,
     },
 
     /// Localiza as ferramentas e verifica o hipervisor.
@@ -177,10 +180,10 @@ enum RemoteAction {
         #[arg(long)]
         avd: Option<PathBuf>,
     },
-    /// Abre a janela mostrando o Android de outro PC.
+    /// Abre a janela RustEmuDroid Remote, que mostra o Android de outro PC.
     Connect {
-        /// Link de pareamento (rustemudroid://pair?...).
-        link: String,
+        /// Link de pareamento (rustemudroid://pair?...). Sem ele, a janela lista os PCs pareados.
+        link: Option<String>,
     },
     /// Aparelhos pareados com este PC.
     Devices {
@@ -357,7 +360,7 @@ fn run(cli: Cli) -> Result<()> {
     #[cfg(feature = "ui")]
     if let Action::Manager { shortcut } = &cli.command {
         if *shortcut {
-            for path in instances::cli::shortcut(&state, language)? {
+            for path in instances::cli::shortcuts(&state, language)? {
                 println!("{}", path.display());
             }
             return Ok(());
@@ -365,22 +368,25 @@ fn run(cli: Cli) -> Result<()> {
         return ui::manager::run(cli.sdk, state, cli.lang);
     }
     #[cfg(feature = "ui")]
-    if let Action::Remote { action } = &cli.command {
+    if let Action::Remote { action, shortcut } = &cli.command {
+        if *shortcut {
+            for path in instances::cli::remote_shortcut(&state, language)? {
+                println!("{}", path.display());
+            }
+            return Ok(());
+        }
         return match action {
-            RemoteAction::Connect { link } => ui::run(
-                cli.sdk,
-                state,
-                ui::Startup::Remote(link.clone()),
-                None,
-                cli.lang,
-            ),
-            RemoteAction::Host { avd } => remote::cli::host(&state, avd.as_deref(), language),
-            RemoteAction::Devices {
+            None => ui::remote_app::run(state, None, cli.lang),
+            Some(RemoteAction::Connect { link }) => {
+                ui::remote_app::run(state, link.clone(), cli.lang)
+            }
+            Some(RemoteAction::Host { avd }) => remote::cli::host(&state, avd.as_deref(), language),
+            Some(RemoteAction::Devices {
                 action: DevicesAction::List,
-            } => remote::cli::list_devices(&state, language),
-            RemoteAction::Devices {
+            }) => remote::cli::list_devices(&state, language),
+            Some(RemoteAction::Devices {
                 action: DevicesAction::Revoke { id },
-            } => remote::cli::revoke(&state, id, language),
+            }) => remote::cli::revoke(&state, id, language),
         };
     }
 

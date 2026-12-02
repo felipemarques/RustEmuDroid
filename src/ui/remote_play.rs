@@ -1,14 +1,10 @@
 //! Remote play in the launcher: sharing this Android (the host window and
-//! the server behind it) and showing another computer's Android (the client
-//! view), with the pieces of the panel that lead there.
-use super::{ERROR, Launcher, MUTED, PANEL, remote_connect::ConnectDialog, remote_panel, theme};
-use crate::remote::{
-    EngineLink, HostCommand, PanelView, PanelWatch, RemoteHost,
-    client::{ClientOptions, ClientState, RemoteView, Target, describe_refusal},
-    computer_name,
-};
-use eframe::egui::{self, RichText};
-use remote_core::proto::Quality;
+//! the server behind it), with the pieces of the panel that lead there.
+//! Another computer's Android shows in a window of its own, the remote
+//! window ([`super::remote_app`]).
+use super::{Launcher, remote_panel};
+use crate::remote::{EngineLink, HostCommand, PanelView, PanelWatch, RemoteHost, computer_name};
+use eframe::egui;
 use std::{
     path::{Path, PathBuf},
     sync::Arc,
@@ -23,13 +19,9 @@ pub(super) struct RemoteUi {
     pub host: Option<RemoteHost>,
     pub panel_open: bool,
     qr: remote_panel::QrCache,
-    pub connect: Option<ConnectDialog>,
-    pub view: Option<RemoteView>,
     scheme: SchemeWatch,
     /// Sharing starts by itself once Android is ready (a setting).
     pub share_when_ready: bool,
-    /// A pairing link given on the command line, to connect to at once.
-    pub pending_link: Option<String>,
     /// Where the panel shows Android, for the sessions that send the
     /// window's picture.
     pub panel: PanelWatch,
@@ -47,6 +39,8 @@ struct SchemeWatch {
     checked: Option<Instant>,
     package: Option<String>,
     modified: Option<SystemTime>,
+    /// Whether the controls were on when last sent.
+    on: Option<bool>,
 }
 
 impl RemoteUi {
@@ -136,33 +130,21 @@ impl Launcher {
         }
         let rect = self.display.as_mut().and_then(|d| d.take_shown_rect());
         let rotation = self.display.as_ref().map_or(0, |d| d.rotation());
-        // Another computer's Android over the panel is not this one's.
-        let view = rect
-            .filter(|_| self.remote.view.is_none())
-            .and_then(|rect| {
-                Some(PanelView {
-                    window: window_handle(frame)?,
-                    rect,
-                    rotation,
-                    covered: client_ui_over(ctx, rect),
-                    cleared: None,
-                })
-            });
+        let view = rect.and_then(|rect| {
+            Some(PanelView {
+                window: window_handle(frame)?,
+                rect,
+                rotation,
+                covered: client_ui_over(ctx, rect),
+                cleared: None,
+            })
+        });
         crate::remote::publish_view(&self.remote.panel, view, Instant::now());
     }
 
     /// Once per frame: the remote windows and what keeps the host current.
     pub(super) fn remote_frame(&mut self, ctx: &egui::Context) {
         let locale = self.config.locale;
-        if let Some(link) = self.remote.pending_link.take() {
-            match super::remote_connect::check_link(&link, SystemTime::now(), locale) {
-                Ok(link) => self.connect_remote(Target::Pair(link), ctx),
-                Err(error) => {
-                    self.status = error;
-                    self.failed = true;
-                }
-            }
-        }
         if std::mem::take(&mut self.remote.share_when_ready)
             && self.remote.host.is_none()
             && self.remote.engine.is_some()
@@ -198,35 +180,18 @@ impl Launcher {
                 }
             }
         }
-        if let Some(dialog) = &mut self.remote.connect {
-            let mut open = true;
-            let chosen = dialog.show(ctx, &mut open, locale);
-            if let Some(target) = chosen {
-                self.connect_remote(target, ctx);
-                open = false;
-            }
-            if !open {
-                self.remote.connect = None;
-            }
-        }
     }
 
+    /// "Connect to another computer": the remote window, in front if it is
+    /// open already.
     pub(super) fn open_remote_connect(&mut self) {
-        self.remote.connect = Some(ConnectDialog::new(directory(&self.config.state)));
-    }
-
-    pub(super) fn connect_remote(&mut self, target: Target, ctx: &egui::Context) {
-        let remote = &self.config.remote;
-        let options = ClientOptions {
-            directory: directory(&self.config.state),
-            name: computer_name(),
-            quality: Quality {
-                max_height: remote.max_height,
-                max_fps: remote.max_fps,
-                max_bitrate_kbps: remote.max_bitrate_kbps,
-            },
+        let Some(base) = self.prefs_file.parent().map(Path::to_owned) else {
+            return;
         };
-        self.remote.view = Some(RemoteView::open(target, options, ctx));
+        if let Err(error) = super::remote_app::open(&base, self.config.locale) {
+            self.status = error.to_string();
+            self.failed = true;
+        }
     }
 
     fn watch_scheme(&mut self, ctx: &egui::Context) {
@@ -249,111 +214,31 @@ impl Launcher {
             .controls
             .as_mut()
             .and_then(|controls| controls.foreground_package(ctx).map(str::to_owned));
-        if modified == watch.modified && package == watch.package {
+        // Controls turned off here are off for the sessions too.
+        let on = self
+            .display
+            .as_ref()
+            .is_none_or(|display| display.mapping.controls_on());
+        if modified == watch.modified && package == watch.package && watch.on == Some(on) {
             return;
         }
-        let controls = std::fs::read_to_string(&file).unwrap_or_default();
         watch.modified = modified;
         watch.package.clone_from(&package);
-        host.send(HostCommand::Scheme { controls, package });
+        watch.on = Some(on);
+        host.send(HostCommand::Scheme {
+            controls: shared_controls(&file, on),
+            package,
+        });
     }
+}
 
-    /// The other computer's Android in the panel, while connected; true when
-    /// it took the panel.
-    pub(super) fn show_remote_view(&mut self, ctx: &egui::Context, interactive: bool) -> bool {
-        let locale = self.config.locale;
-        let Some(view) = &mut self.remote.view else {
-            return false;
-        };
-        let state = view.state();
-        let mut disconnect = false;
-        egui::TopBottomPanel::top("remote-view-bar")
-            .frame(egui::Frame::new().fill(PANEL).inner_margin(6))
-            .show(ctx, |ui| {
-                ui.horizontal(|ui| {
-                    let name = view.host_name();
-                    let title = if name.is_empty() {
-                        locale.pick("Conectando…", "Connecting…", "Conectando…").to_owned()
-                    } else {
-                        name
-                    };
-                    ui.label(RichText::new(title).strong());
-                    match &state {
-                        ClientState::Connecting => {
-                            ui.spinner();
-                        }
-                        ClientState::Connected => {
-                            let stats = view.stats();
-                            let mut line = format!("{}×{} · {:.0} FPS", stats.width, stats.height, stats.fps);
-                            if let Some(p50) = stats.latency_p50_ms {
-                                line.push_str(&format!(
-                                    " · {} {p50:.0} ms",
-                                    locale.pick("atraso", "latency", "latencia")
-                                ));
-                            }
-                            if let Some(rtt) = stats.rtt_ms {
-                                line.push_str(&format!(" · RTT {rtt:.1} ms"));
-                            }
-                            ui.label(RichText::new(line).color(MUTED));
-                            if !view.can_control() {
-                                ui.label(RichText::new(locale.pick("só assistindo", "watching only", "solo mirando")).color(MUTED));
-                            }
-                        }
-                        ClientState::Refused(reason) => {
-                            ui.colored_label(ERROR, describe_refusal(*reason, locale));
-                        }
-                        ClientState::Failed(error) => {
-                            ui.colored_label(
-                                ERROR,
-                                format!(
-                                    "{} {error}",
-                                    locale.pick("A conexão falhou:", "The connection failed:", "La conexión falló:")
-                                ),
-                            );
-                        }
-                        ClientState::Closed => {
-                            ui.label(locale.pick("O PC encerrou a sessão.", "The computer ended the session.", "El equipo cerró la sesión."));
-                        }
-                    }
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let label = if matches!(state, ClientState::Connecting | ClientState::Connected) {
-                            locale.pick("Desconectar", "Disconnect", "Desconectar")
-                        } else {
-                            locale.pick("Fechar", "Close", "Cerrar")
-                        };
-                        if ui.add(theme::button(label)).clicked() {
-                            disconnect = true;
-                        }
-                        let safety = view.safety_number();
-                        if !safety.is_empty() && matches!(view.target, Target::Pair(_)) {
-                            ui.label(
-                                RichText::new(format!(
-                                    "{} {safety}",
-                                    locale.pick("Número de segurança:", "Safety number:", "Número de seguridad:")
-                                ))
-                                .strong()
-                                .color(theme::accent_text()),
-                            )
-                            .on_hover_text(locale.pick(
-                                "O PC mostra os mesmos 6 dígitos ao lado deste aparelho. Se forem outros, desconecte.",
-                                "The computer shows the same 6 digits next to this device. If they differ, disconnect.",
-                                "El equipo muestra los mismos 6 dígitos junto a este dispositivo. Si son otros, desconecta.",
-                            ));
-                        }
-                    });
-                });
-            });
-        egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(egui::Color32::BLACK))
-            .show(ctx, |ui| {
-                if matches!(state, ClientState::Connected | ClientState::Connecting) {
-                    view.show(ui, interactive, locale);
-                }
-            });
-        if disconnect {
-            self.remote.view = None;
-        }
-        true
+/// The control file the sessions get: empty while the controls are off, so
+/// that a device passes keys to Android as they are, as this computer does.
+fn shared_controls(file: &Path, on: bool) -> String {
+    if on {
+        std::fs::read_to_string(file).unwrap_or_default()
+    } else {
+        String::new()
     }
 }
 
@@ -459,6 +344,16 @@ mod tests {
             });
         }
         found
+    }
+
+    #[test]
+    fn controls_turned_off_are_not_shared() {
+        let temp = tempfile::tempdir().unwrap();
+        let file = temp.path().join("touch-maps.json");
+        assert_eq!(shared_controls(&file, true), "");
+        std::fs::write(&file, "{\"game\": {}}").unwrap();
+        assert_eq!(shared_controls(&file, true), "{\"game\": {}}");
+        assert_eq!(shared_controls(&file, false), "");
     }
 
     #[test]

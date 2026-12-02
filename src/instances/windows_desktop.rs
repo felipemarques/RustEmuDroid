@@ -149,21 +149,38 @@ pub(crate) fn place(window: HWND, rect: Rect) -> bool {
 /// Makes "RustEmuDroid Multi" shortcuts on the desktop and in the Start menu
 /// that open the manager on `base`. Returns the files written.
 pub(crate) fn create_shortcuts(base: &Path, name: &str) -> crate::Result<Vec<std::path::PathBuf>> {
+    create_shortcuts_for(base, name, "manager")
+}
+
+/// Shortcuts named `name` on the desktop and in the Start menu that run
+/// `subcommand` on `base`. Returns the files written.
+pub(crate) fn create_shortcuts_for(
+    base: &Path,
+    name: &str,
+    subcommand: &'static str,
+) -> crate::Result<Vec<std::path::PathBuf>> {
     let exe = std::env::current_exe()?;
     let base = base.to_owned();
     let name = name.to_owned();
     // A thread of its own, with its own COM apartment.
-    std::thread::spawn(move || shortcuts(&exe, &base, &name).map_err(|error| error.to_string()))
-        .join()
-        .map_err(|_| "shortcut thread")?
-        .map_err(Into::into)
+    std::thread::spawn(move || {
+        shortcuts(&exe, &base, &name, subcommand).map_err(|error| error.to_string())
+    })
+    .join()
+    .map_err(|_| "shortcut thread")?
+    .map_err(Into::into)
 }
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
-fn shortcuts(exe: &Path, base: &Path, name: &str) -> crate::Result<Vec<std::path::PathBuf>> {
+fn shortcuts(
+    exe: &Path,
+    base: &Path,
+    name: &str,
+    subcommand: &str,
+) -> crate::Result<Vec<std::path::PathBuf>> {
     use windows_sys::{
         Win32::{
             System::Com::{
@@ -219,7 +236,7 @@ fn shortcuts(exe: &Path, base: &Path, name: &str) -> crate::Result<Vec<std::path
             Some(path.into())
         }
     };
-    let arguments = format!("--state-dir \"{}\" manager", base.display());
+    let arguments = format!("--state-dir \"{}\" {subcommand}", base.display());
     // SAFETY: COM calls through the documented vtable order of IShellLinkW
     // and IPersistFile, on pointers owned by `Com`.
     unsafe {

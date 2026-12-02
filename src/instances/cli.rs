@@ -542,6 +542,74 @@ fn list(base: &Path, l: Locale) -> Result<()> {
     Ok(())
 }
 
+/// `manager --shortcut` and the manager's button: the shortcuts of the
+/// manager and of the remote window on this data folder.
+pub(crate) fn shortcuts(base: &Path, l: Locale) -> Result<Vec<PathBuf>> {
+    let mut written = shortcut(base, l)?;
+    written.extend(remote_shortcut(base, l)?);
+    Ok(written)
+}
+
+/// `remote --shortcut`: shortcuts that open the remote window
+/// ("RustEmuDroid Remote") on this data folder.
+pub(crate) fn remote_shortcut(base: &Path, l: Locale) -> Result<Vec<PathBuf>> {
+    let name = "RustEmuDroid Remote";
+    #[cfg(windows)]
+    {
+        let _ = l;
+        super::windows_desktop::create_shortcuts_for(base, name, "remote")
+    }
+    #[cfg(not(windows))]
+    {
+        let entry = desktop_entry(
+            name,
+            l.pick(
+                "Jogar no Android de outro PC",
+                "Play another computer's Android",
+                "Jugar en el Android de otro equipo",
+            ),
+            &std::env::current_exe()?,
+            base,
+            "remote",
+        );
+        let folder = applications_folder()?;
+        std::fs::create_dir_all(&folder)?;
+        let path = folder.join("rustemudroid-remote.desktop");
+        std::fs::write(&path, entry)?;
+        Ok(vec![path])
+    }
+}
+
+/// The applications menu's folder of this user (Linux).
+#[cfg(not(windows))]
+fn applications_folder() -> Result<PathBuf> {
+    Ok(std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/share")))
+        .ok_or("HOME")?
+        .join("applications"))
+}
+
+/// An applications menu entry that runs `subcommand` on `base` (Linux). The
+/// window class is the entry's name, which the remote window sets.
+#[cfg(not(windows))]
+fn desktop_entry(name: &str, comment: &str, exe: &Path, base: &Path, subcommand: &str) -> String {
+    let quote = |path: &Path| format!("\"{}\"", path.display().to_string().replace('"', "\\\""));
+    format!(
+        "[Desktop Entry]
+Type=Application
+Name={name}
+Comment={comment}
+Exec={} --state-dir {} {subcommand}
+Terminal=false
+Categories=Game;Emulator;
+StartupWMClass=rustemudroid-{subcommand}
+",
+        quote(exe),
+        quote(base),
+    )
+}
+
 /// `manager --shortcut`: shortcuts that open the manager on this data folder.
 pub(crate) fn shortcut(base: &Path, l: Locale) -> Result<Vec<PathBuf>> {
     let name = "RustEmuDroid Multi";
@@ -576,5 +644,37 @@ pub(crate) fn shortcut(base: &Path, l: Locale) -> Result<Vec<PathBuf>> {
         let path = folder.join("rustemudroid-multi.desktop");
         std::fs::write(&path, entry)?;
         Ok(vec![path])
+    }
+}
+
+#[cfg(all(test, not(windows)))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_remote_menu_entry_opens_the_remote_window_on_the_data_folder() {
+        let entry = desktop_entry(
+            "RustEmuDroid Remote",
+            "Play another computer's Android",
+            Path::new("/opt/rust emu/rustemudroid"),
+            Path::new("/home/me/data \"x\""),
+            "remote",
+        );
+        assert!(entry.starts_with("[Desktop Entry]\n"));
+        assert!(entry.contains("\nName=RustEmuDroid Remote\n"));
+        assert!(entry.contains(
+            "\nExec=\"/opt/rust emu/rustemudroid\" --state-dir \"/home/me/data \\\"x\\\"\" remote\n"
+        ));
+        assert!(entry.contains("\nStartupWMClass=rustemudroid-remote\n"));
+        let temp = tempfile::tempdir().unwrap();
+        // SAFETY: tests in this module do not read the variable concurrently.
+        unsafe { std::env::set_var("XDG_DATA_HOME", temp.path()) };
+        let written = remote_shortcut(temp.path(), Locale::PtBr).unwrap();
+        assert_eq!(
+            written,
+            [temp.path().join("applications/rustemudroid-remote.desktop")]
+        );
+        let text = std::fs::read_to_string(&written[0]).unwrap();
+        assert!(text.contains("Comment=Jogar no Android de outro PC"));
     }
 }

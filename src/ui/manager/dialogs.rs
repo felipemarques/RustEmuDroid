@@ -484,7 +484,7 @@ impl Manager {
                         )
                     };
                     if button(ui, label, false, true).clicked() {
-                        draft.note = Some(match instances::cli::shortcut(&self.base, l) {
+                        draft.note = Some(match instances::cli::shortcuts(&self.base, l) {
                             Ok(paths) => paths
                                 .iter()
                                 .map(|path| path.display().to_string())

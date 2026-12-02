@@ -140,7 +140,7 @@ Na mesma página, em **Energia**, **Modo de energia de melhor desempenho do Wind
 
 A partir da v1.1.0, cada perfil é uma **instância**: um Android com os próprios apps, contas e dados, que pode rodar ao mesmo tempo que outras, cada uma na sua janela. A imagem do Android fica no runtime, compartilhada só para leitura; cada instância guarda apenas o que grava. Os perfis de versões anteriores (Original, Android 17 e Android 11) aparecem como instâncias no lugar onde já estavam: nada é movido nem apagado, e só o arquivo `instances.json` é criado na pasta de dados.
 
-Abra o gerenciador **RustEmuDroid Multi** com `rustemudroid manager` (no Windows, também por [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) em uma cópia do código). O botão de menu do gerenciador cria atalhos na área de trabalho e no menu Iniciar (no Linux, no menu de aplicativos), e `rustemudroid manager --shortcut` faz o mesmo.
+Abra o gerenciador **RustEmuDroid Multi** com `rustemudroid manager` (no Windows, também por [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) em uma cópia do código). O botão de menu do gerenciador cria atalhos na área de trabalho e no menu Iniciar (no Linux, no menu de aplicativos), do gerenciador e da [janela remota](#jogar-no-android-de-outro-pc), e `rustemudroid manager --shortcut` faz o mesmo.
 
 ![Gerenciador RustEmuDroid Multi com três instâncias do Android 11](docs/screenshots/pt-br/manager.png)
 
@@ -218,6 +218,16 @@ A imagem ocupa a tela do celular e gira com ele. Toque nela para jogar; o botão
 
 ![Jogar remoto na Ajuda: o que é, como parear um celular, segurança e o aviso de rede](docs/screenshots/pt-br/remote-help.png)
 
+### Jogar no Android de outro PC
+
+A partir da v1.3.0, o Android de outro PC abre numa janela própria, a **RustEmuDroid Remote**, separada da janela do Android deste PC, que continua rodando. Abra com `rustemudroid remote`, com **Conectar a outro PC** na janela do RustEmuDroid (na tela da sessão ou na janela **Jogar remoto**; no Windows, uma janela remota já aberta vem para a frente) ou pelo atalho: `rustemudroid remote --shortcut` cria atalhos **RustEmuDroid Remote** na área de trabalho e no menu Iniciar (Windows) ou uma entrada no menu de aplicativos (Linux, `~/.local/share/applications/rustemudroid-remote.desktop`). Numa cópia do código no Windows, [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustEmuDroid%20Remoto.cmd) compila o cliente e abre a janela, ou a traz para frente.
+
+1. No outro PC, compartilhe o Android e gere um link de pareamento, como para um celular, e copie o link.
+2. Na janela remota, cole o link e clique em **Conectar**, ou clique em **Conectar** ao lado de um PC em **PCs pareados**.
+3. O Android do outro PC ocupa a janela, com imagem e som. Mouse, teclado e controles jogam com os controles daquele PC para o jogo aberto; quando aquele PC desliga os controles, as teclas vão para o Android como são, como lá. F11 alterna a tela cheia; **Desconectar** volta para a lista.
+
+`rustemudroid remote connect <link>` abre a janela e já conecta. No Linux, a janela toca o som pelo servidor de som do sistema e só carrega a biblioteca de reprodução dele quando o som começa: num sistema sem ela, a janela abre do mesmo jeito, a sessão segue sem som e a barra diz por quê.
+
 ### Segurança e limites
 
 - O compartilhamento fica desligado até você marcar. Ligado, o RustEmuDroid espera conexões só nos endereços de rede privada do PC (10/8, 172.16/12, 192.168/16 e endereços IPv6 locais únicos), e só aparelhos pareados ganham uma sessão.
@@ -225,7 +235,7 @@ A imagem ocupa a tela do celular e gira com ele. Toque nela para jogar; o botão
 - Na janela **Jogar remoto**, **Aparelhos pareados** → **Remover** encerra as sessões do aparelho e ele precisa parear de novo; desmarque **Pode controlar** para o aparelho só assistir.
 - O RustEmuDroid nunca cria nem muda regras do firewall. Se a rede de casa aparece como pública no PC, mude-a para privada.
 - Esta versão funciona só na rede de casa; conexões pela internet não são oferecidas.
-- O outro lado também pode ser outro PC: **Conectar a outro PC…** na mesma janela, ou `rustemudroid remote connect <link>`. `remote host`, `remote devices list` e `remote devices revoke <id>` fazem o resto pela linha de comando.
+- O outro lado também pode ser outro PC: veja [Jogar no Android de outro PC](#jogar-no-android-de-outro-pc). `remote host`, `remote devices list` e `remote devices revoke <id>` fazem o resto pela linha de comando.
 
 **Medido** em 2026-11-30 no PC de testes com Windows (placa de vídeo dedicada, Android 17 em 1600 × 900, a reprodução de uma corrida de kart como jogo). Enquanto um aparelho recebia a transmissão, o jogo desenhou 132,6 quadros por segundo contra 142,4 sem ela, 6,9 % a menos (mediana de nove reproduções de cada em três inicializações; por inicialização, a perda foi de 2,9 % a 8,5 %; um cliente no mesmo PC que recebe a transmissão sem decodificá-la faz o papel do celular). Um cliente que também decodifica no mesmo PC custa 14–17 % ao jogo, então avalie o jogo remoto a partir de outro aparelho. A transmissão chegou ao cliente a 57–59 quadros por segundo, 3 ms depois da imagem da janela. Num emulador de Android 16 no mesmo PC, o app do celular pareou pelo link, mostrou a imagem do painel durante a corrida a 57,8 quadros por segundo, 16 ms depois da imagem da janela (percentil 95 de 28 ms), pelo decodificador do próprio Android, tocou o som, um toque no celular abriu uma página das Configurações no Android do PC, e remover o celular no PC encerrou a sessão dele com uma mensagem. Um celular de verdade no Wi-Fi ainda não foi medido.
 
@@ -324,7 +334,7 @@ cargo build --locked --release --features ui
 cargo run --locked --release --features ui -- ui
 ```
 
-No Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) compila a versão de produção e abre a janela, ou traz a instância existente para frente. [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) faz o mesmo com o gerenciador de instâncias. Para compilar apenas a ferramenta de linha de comando, omita `--features ui`. No Linux, a compilação também gera uma pequena biblioteca em C com o `cc` (parte do `build-essential`), que o cliente carrega no motor com as placas de vídeo que precisam dela.
+No Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) compila a versão de produção e abre a janela, ou traz a instância existente para frente. [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) faz o mesmo com o gerenciador de instâncias, e [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustEmuDroid%20Remoto.cmd) com a janela remota. Para compilar apenas a ferramenta de linha de comando, omita `--features ui`. No Linux, a compilação também gera uma pequena biblioteca em C com o `cc` (parte do `build-essential`), que o cliente carrega no motor com as placas de vídeo que precisam dela.
 
 ## Linha de comando, dados e logs
 

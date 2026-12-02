@@ -3,8 +3,14 @@
 //! 10 ms packets for the session's audio track; the client decodes them and
 //! plays them on its default output. What makes the samples is a
 //! [`SoundSource`], so another receiver can take the engine's place.
+#[cfg(target_os = "linux")]
+mod linux;
+
 use super::engine::EngineLink;
-use crate::display::engine_rpc::{AudioFormat, AudioPacket, authorized};
+use crate::{
+    display::engine_rpc::{AudioFormat, AudioPacket, authorized},
+    locale::Locale,
+};
 use remote_codec::audio::{AudioDecoder, AudioEncoder, CHANNELS, FRAME, RATE};
 use remote_core::{jitter::JitterBuffer, session::Command};
 use std::time::Duration;
@@ -117,6 +123,58 @@ pub(super) fn start(engine: EngineLink, session: mpsc::UnboundedSender<Command>)
         });
 }
 
+/// Why the client plays no sound; the session goes on without it.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Unavailable {
+    /// The sound server's playback library is not on this system.
+    NoLibrary,
+    /// The sound server could not be reached or refused the stream: its
+    /// own words.
+    Server(String),
+    /// The output stopped during the session.
+    Stopped(String),
+    /// The sound could not be decoded.
+    Decoder(String),
+}
+
+impl Unavailable {
+    pub(crate) fn text(&self, locale: Locale) -> String {
+        match self {
+            Self::NoLibrary => locale
+                .pick(
+                    "Sem som: a biblioteca de reprodução do servidor de som do sistema não foi encontrada.",
+                    "No sound: the system sound server's playback library was not found.",
+                    "Sin sonido: no se encontró la biblioteca de reproducción del servidor de sonido del sistema.",
+                )
+                .into(),
+            Self::Server(detail) => format!(
+                "{} {detail}",
+                locale.pick(
+                    "Sem som: o servidor de som do sistema não abriu a saída:",
+                    "No sound: the system sound server did not open the output:",
+                    "Sin sonido: el servidor de sonido del sistema no abrió la salida:",
+                )
+            ),
+            Self::Stopped(detail) => format!(
+                "{} {detail}",
+                locale.pick(
+                    "O som parou: o servidor de som do sistema fechou a saída:",
+                    "The sound stopped: the system sound server closed the output:",
+                    "El sonido se detuvo: el servidor de sonido del sistema cerró la salida:",
+                )
+            ),
+            Self::Decoder(detail) => format!(
+                "{} {detail}",
+                locale.pick(
+                    "Sem som: o som do outro PC não pôde ser decodificado:",
+                    "No sound: the other computer's sound could not be decoded:",
+                    "Sin sonido: no se pudo decodificar el sonido del otro equipo:",
+                )
+            ),
+        }
+    }
+}
+
 /// The client's side: decodes packets and plays them.
 pub(crate) struct Player {
     decoder: AudioDecoder,
@@ -124,17 +182,20 @@ pub(crate) struct Player {
     /// Packets played and dropped to keep the delay down.
     pub(crate) played: u64,
     pub(crate) dropped: u64,
+    /// The network's share of the sound waiting when the last packet came.
+    pub(crate) waiting_ms: f32,
     #[cfg(windows)]
     queue: std::sync::Arc<crate::audio_output::windows::Queue>,
     #[cfg(windows)]
     stop: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    #[cfg(target_os = "linux")]
+    output: linux::Output,
 }
 
 impl Player {
-    /// Plays on the system's default output (Windows; elsewhere the sound
-    /// is decoded and dropped for now).
-    pub(crate) fn start() -> Result<Self, String> {
-        let decoder = AudioDecoder::new().map_err(|e| e.to_string())?;
+    /// Plays on the system's default output.
+    pub(crate) fn start() -> Result<Self, Unavailable> {
+        let decoder = AudioDecoder::new().map_err(|e| Unavailable::Decoder(e.to_string()))?;
         #[cfg(windows)]
         {
             use std::sync::{Arc, atomic::AtomicBool};
@@ -144,23 +205,34 @@ impl Player {
             std::thread::Builder::new()
                 .name("remote sound output".into())
                 .spawn(move || crate::audio_output::windows::play(String::new(), q, s, |_, _| {}))
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| Unavailable::Server(e.to_string()))?;
             Ok(Self {
                 decoder,
                 buffer: JitterBuffer::default(),
                 played: 0,
                 dropped: 0,
+                waiting_ms: 0.0,
                 queue,
                 stop,
             })
         }
-        #[cfg(not(windows))]
-        Ok(Self {
-            decoder,
-            buffer: JitterBuffer::default(),
-            played: 0,
-            dropped: 0,
-        })
+        #[cfg(target_os = "linux")]
+        {
+            let output = linux::Output::start()?;
+            Ok(Self {
+                decoder,
+                buffer: JitterBuffer::default(),
+                played: 0,
+                dropped: 0,
+                waiting_ms: 0.0,
+                output,
+            })
+        }
+        #[cfg(not(any(windows, target_os = "linux")))]
+        {
+            let _ = decoder;
+            Err(Unavailable::NoLibrary)
+        }
     }
 
     pub(crate) fn play(&mut self, packet: &[u8], contiguous: bool) {
@@ -169,23 +241,42 @@ impl Player {
         let Ok(samples) = self.decoder.decode(packet, !contiguous) else {
             return;
         };
+        // What waits for the network, on top of the output's own reserve.
         #[cfg(windows)]
-        {
-            // The output keeps its own start-up reserve; the network's
-            // share comes on top of it.
+        let waiting_ms = {
+            // The output keeps its start-up reserve in the same queue.
             let device_ms =
                 crate::audio_output::windows::PRIME_FRAMES as f32 * 1000.0 / RATE as f32;
-            let waiting_ms = (self.queue.len() / CHANNELS) as f32 * 1000.0 / RATE as f32;
-            if self.buffer.too_much(waiting_ms - device_ms) {
-                self.dropped += 1;
-                return;
-            }
-            self.played += 1;
+            (self.queue.len() / CHANNELS) as f32 * 1000.0 / RATE as f32 - device_ms
+        };
+        // The sound server holds the output's reserve; the queue is the rest.
+        #[cfg(target_os = "linux")]
+        let waiting_ms = self.output.waiting_ms();
+        #[cfg(not(any(windows, target_os = "linux")))]
+        let waiting_ms = 0.0;
+        self.waiting_ms = waiting_ms;
+        if self.buffer.too_much(waiting_ms) {
+            self.dropped += 1;
+            return;
+        }
+        self.played += 1;
+        #[cfg(windows)]
+        {
             let bytes: Vec<u8> = samples.iter().flat_map(|s| s.to_le_bytes()).collect();
             self.queue.push(&bytes);
         }
-        #[cfg(not(windows))]
+        #[cfg(target_os = "linux")]
+        self.output.push(&samples);
+        #[cfg(not(any(windows, target_os = "linux")))]
         let _ = samples;
+    }
+
+    /// Why the output stopped during the session, if it did.
+    pub(crate) fn failure(&self) -> Option<Unavailable> {
+        #[cfg(target_os = "linux")]
+        return self.output.failure();
+        #[cfg(not(target_os = "linux"))]
+        None
     }
 }
 
@@ -227,5 +318,23 @@ mod tests {
         let mut decoder = AudioDecoder::new().unwrap();
         let _ = decoder.decode(&[0xfc, 0xff, 0xfe], false);
         assert_eq!(samples(&[1, 0, 0xff, 0xff]), vec![1, -1]);
+    }
+
+    #[test]
+    fn why_there_is_no_sound_is_said_in_every_language() {
+        for reason in [
+            Unavailable::NoLibrary,
+            Unavailable::Server("Connection refused".into()),
+            Unavailable::Stopped("Connection terminated".into()),
+            Unavailable::Decoder("bad".into()),
+        ] {
+            let texts = Locale::ALL.map(|l| reason.text(l));
+            assert!(texts[0] != texts[1] && texts[1] != texts[2] && texts[0] != texts[2]);
+        }
+        assert!(
+            Unavailable::Server("Connection refused".into())
+                .text(Locale::EnUs)
+                .ends_with("Connection refused")
+        );
     }
 }

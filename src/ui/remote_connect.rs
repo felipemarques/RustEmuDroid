@@ -1,5 +1,5 @@
 //! Connecting to another computer: paste a pairing link, or pick a computer
-//! this device is already paired with.
+//! this device is already paired with. The first page of the remote window.
 use super::{ERROR, Locale, theme};
 use crate::remote::{
     client::Target,
@@ -12,7 +12,7 @@ use remote_core::{
 };
 use std::{path::PathBuf, time::SystemTime};
 
-/// The connect window's own state.
+/// The connect page's own state.
 pub(super) struct ConnectDialog {
     directory: PathBuf,
     link: String,
@@ -32,27 +32,16 @@ impl ConnectDialog {
         }
     }
 
-    /// Shows the window; the target to connect to once chosen. `open` turns
-    /// false when the window is closed.
-    pub(super) fn show(
-        &mut self,
-        ctx: &egui::Context,
-        open: &mut bool,
-        locale: Locale,
-    ) -> Option<Target> {
+    /// Something to say over the list, such as why a link was refused.
+    pub(super) fn set_error(&mut self, error: String) {
+        self.error = Some(error);
+    }
+
+    /// The page's contents in `ui`; the target to connect to once chosen.
+    pub(super) fn body(&mut self, ui: &mut egui::Ui, locale: Locale) -> Option<Target> {
         let mut chosen = None;
-        egui::Window::new(locale.pick(
-            "Conectar a outro PC",
-            "Connect to another computer",
-            "Conectar con otro equipo",
-        ))
-        .id(egui::Id::new("remote-connect"))
-        .open(open)
-        .collapsible(false)
-        .default_width(440.)
-        .show(ctx, |ui| {
-            theme::form(ui);
-            theme::label(
+        theme::form(ui);
+        theme::label(
                 ui,
                 locale.pick(
                     "No outro PC, abra Jogar remoto, ligue o compartilhamento e gere um link de pareamento. Cole o link aqui.",
@@ -60,84 +49,84 @@ impl ConnectDialog {
                     "En el otro equipo, abre Juego remoto, activa el compartir y genera un enlace de emparejamiento. Pega el enlace aquí.",
                 ),
             );
-            let edit = ui.add(
-                egui::TextEdit::singleline(&mut self.link)
-                    .hint_text("rustemudroid://pair?…")
-                    .desired_width(f32::INFINITY),
-            );
-            let submit = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            ui.horizontal(|ui| {
-                if ui
-                    .add(theme::button(locale.pick("Colar", "Paste", "Pegar")))
-                    .clicked()
-                {
-                    ui.ctx()
-                        .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
-                    edit.request_focus();
-                }
-                if theme::primary(
-                    ui,
-                    !self.link.trim().is_empty(),
-                    locale.pick("Conectar", "Connect", "Conectar"),
-                )
+        let edit = ui.add(
+            egui::TextEdit::singleline(&mut self.link)
+                .hint_text("rustemudroid://pair?…")
+                .desired_width(f32::INFINITY),
+        );
+        let submit = edit.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+        ui.horizontal(|ui| {
+            if ui
+                .add(theme::button(locale.pick("Colar", "Paste", "Pegar")))
                 .clicked()
-                    || submit
-                {
-                    match check_link(&self.link, SystemTime::now(), locale) {
-                        Ok(link) => chosen = Some(Target::Pair(link)),
-                        Err(error) => self.error = Some(error),
-                    }
-                }
-            });
-            if let Some(error) = &self.error {
-                ui.colored_label(ERROR, error);
-            }
-            ui.add_space(6.);
-            ui.separator();
-            ui.label(
-                RichText::new(locale.pick(
-                    "PCs pareados",
-                    "Paired computers",
-                    "Equipos emparejados",
-                ))
-                .strong(),
-            );
-            if self.hosts.is_empty() {
-                theme::label(ui, locale.pick("Nenhum ainda.", "None yet.", "Ninguno todavía."));
-            }
-            let mut forget = None;
-            for host in &self.hosts {
-                ui.horizontal(|ui| {
-                    ui.label(&host.name);
-                    theme::label(ui, &host.address);
-                    if ui
-                        .add(theme::button(locale.pick("Conectar", "Connect", "Conectar")))
-                        .clicked()
-                    {
-                        if let (Ok(address), Some(fingerprint)) = (
-                            host.address.parse(),
-                            Fingerprint::from_hex(&host.fingerprint),
-                        ) {
-                            chosen = Some(Target::Saved {
-                                address,
-                                fingerprint,
-                            });
-                        }
-                    }
-                    if ui
-                        .add(theme::button(locale.pick("Esquecer", "Forget", "Olvidar")))
-                        .clicked()
-                    {
-                        forget = Some(host.fingerprint.clone());
-                    }
-                });
-            }
-            if let Some(fingerprint) = forget
-                && let Ok(hosts) = devices::forget_host(&self.directory, &fingerprint)
             {
-                self.hosts = hosts;
+                ui.ctx()
+                    .send_viewport_cmd(egui::ViewportCommand::RequestPaste);
+                edit.request_focus();
+            }
+            if theme::primary(
+                ui,
+                !self.link.trim().is_empty(),
+                locale.pick("Conectar", "Connect", "Conectar"),
+            )
+            .clicked()
+                || submit
+            {
+                match check_link(&self.link, SystemTime::now(), locale) {
+                    Ok(link) => chosen = Some(Target::Pair(link)),
+                    Err(error) => self.error = Some(error),
+                }
             }
         });
+        if let Some(error) = &self.error {
+            ui.colored_label(ERROR, error);
+        }
+        ui.add_space(6.);
+        ui.separator();
+        ui.label(
+            RichText::new(locale.pick("PCs pareados", "Paired computers", "Equipos emparejados"))
+                .strong(),
+        );
+        if self.hosts.is_empty() {
+            theme::label(
+                ui,
+                locale.pick("Nenhum ainda.", "None yet.", "Ninguno todavía."),
+            );
+        }
+        let mut forget = None;
+        for host in &self.hosts {
+            ui.horizontal(|ui| {
+                ui.label(&host.name);
+                theme::label(ui, &host.address);
+                if ui
+                    .add(theme::button(
+                        locale.pick("Conectar", "Connect", "Conectar"),
+                    ))
+                    .clicked()
+                {
+                    if let (Ok(address), Some(fingerprint)) = (
+                        host.address.parse(),
+                        Fingerprint::from_hex(&host.fingerprint),
+                    ) {
+                        chosen = Some(Target::Saved {
+                            address,
+                            fingerprint,
+                        });
+                    }
+                }
+                if ui
+                    .add(theme::button(locale.pick("Esquecer", "Forget", "Olvidar")))
+                    .clicked()
+                {
+                    forget = Some(host.fingerprint.clone());
+                }
+            });
+        }
+        if let Some(fingerprint) = forget
+            && let Ok(hosts) = devices::forget_host(&self.directory, &fingerprint)
+        {
+            self.hosts = hosts;
+        }
         chosen
     }
 }

@@ -3947,6 +3947,7 @@ dependencies = [
  "gilrs",
  "hyper-util",
  "if-addrs",
+ "libloading",
  "png",
  "prost",
  "qrcode",

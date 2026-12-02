@@ -140,7 +140,7 @@ On the same page, under **Power**, **Windows best performance power mode while A
 
 Starting with v1.1.0, each profile is an **instance**: an Android with its own apps, accounts and data that can run at the same time as others, each in its own window. The Android image stays in the runtime, shared read-only; each instance keeps only what it writes. Profiles from earlier versions (Original, Android 17 and Android 11) show up as instances where they already were: nothing is moved or deleted, and only `instances.json` is added to the data folder.
 
-Open the **RustEmuDroid Multi** manager with `rustemudroid manager` (on Windows, also through [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) in a checkout). The manager's menu button makes shortcuts on the desktop and in the Start menu (on Linux, in the applications menu), and so does `rustemudroid manager --shortcut`.
+Open the **RustEmuDroid Multi** manager with `rustemudroid manager` (on Windows, also through [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) in a checkout). The manager's menu button makes shortcuts on the desktop and in the Start menu (on Linux, in the applications menu), for the manager and for the [remote window](#play-another-computers-android), and so does `rustemudroid manager --shortcut`.
 
 ![RustEmuDroid Multi manager with three Android 11 instances](docs/screenshots/en-us/manager.png)
 
@@ -218,6 +218,16 @@ The picture fills the phone and turns with it. Touch it to play; the phone's bac
 
 ![Remote play in Help: what it is, pairing a phone, security and the network prompt](docs/screenshots/en-us/remote-help.png)
 
+### Play another computer's Android
+
+From v1.3.0, another computer's Android opens in a window of its own, **RustEmuDroid Remote**, apart from the window of this computer's Android, which keeps running. Open it with `rustemudroid remote`, with **Connect to another computer** in the RustEmuDroid window (on the session screen or in the **Remote play** window; an open remote window comes to the front on Windows), or with its shortcut: `rustemudroid remote --shortcut` makes **RustEmuDroid Remote** shortcuts on the desktop and in the Start menu (Windows) or an entry in the applications menu (Linux, `~/.local/share/applications/rustemudroid-remote.desktop`). In a checkout on Windows, [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustEmuDroid%20Remoto.cmd) builds the client and opens the window, or focuses it.
+
+1. On the other computer, share its Android and make a pairing link, as for a phone, and copy the link.
+2. In the remote window, paste the link and click **Connect**, or click **Connect** next to a computer under **Paired computers**.
+3. The other computer's Android fills the window with its picture and sound. Mouse, keyboard and gamepads play it with the other computer's controls for the game in front; when that computer turns its controls off, keys go to Android as they are, as they do there. F11 switches to full screen; **Disconnect** brings the list back.
+
+`rustemudroid remote connect <link>` opens the window and connects at once. On Linux the window plays the sound through the system's sound server, loading the server's playback library only when the sound starts: on a system without it the window still opens, the session goes on without sound and the bar says why.
+
 ### Security and limits
 
 - Sharing is off until you tick it. While it is on, RustEmuDroid waits for connections only on the computer's private network addresses (10/8, 172.16/12, 192.168/16 and IPv6 unique local addresses), and only paired devices get a session.
@@ -225,7 +235,7 @@ The picture fills the phone and turns with it. Touch it to play; the phone's bac
 - In the **Remote play** window, **Paired devices** → **Remove** ends that device's sessions and it must pair again; untick **Can control** to let a device only watch.
 - RustEmuDroid never creates or changes firewall rules. If the home network shows as public on the computer, change it to private.
 - This version works on the home network only; connections over the internet are not offered.
-- Another computer can be the other side too: **Connect to another computer…** in the same window, or `rustemudroid remote connect <link>`. `remote host`, `remote devices list` and `remote devices revoke <id>` do the rest from the command line.
+- Another computer can be the other side too: see [Play another computer's Android](#play-another-computers-android). `remote host`, `remote devices list` and `remote devices revoke <id>` do the rest from the command line.
 
 **Measured** on 2026-11-30 on the Windows test PC (dedicated graphics card, Android 17 at 1600 × 900, a kart race replay as the game). While a device received the stream, the game drew 132.6 frames a second against 142.4 without it, 6.9 % fewer (median of nine replays each over three boots; per boot the loss was 2.9 % to 8.5 %; a client on the same PC that receives the stream without decoding it stands in for the phone). A client that also decodes on the same PC costs the game 14–17 %, so judge remote play from another device. The stream reached the client at 57–59 frames a second, 3 ms after the window's picture. In an Android 16 emulator on the same PC, the phone app paired with the link, showed the panel's picture during the race at 57.8 frames a second, 16 ms after the window's picture (95th percentile 28 ms) through Android's own decoder, played the sound, a tap on the phone opened a Settings page on the computer's Android, and removing the phone on the computer ended its session with a message. A real phone over Wi-Fi has not been measured yet.
 
@@ -324,7 +334,7 @@ cargo build --locked --release --features ui
 cargo run --locked --release --features ui -- ui
 ```
 
-On Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) builds the release client and opens it, or focuses its existing window. [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) does the same for the instance manager. Omitting `--features ui` builds the CLI. On Linux the build also compiles a small C library with `cc` (part of `build-essential`), which the client loads into the engine with graphics cards that need it.
+On Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) builds the release client and opens it, or focuses its existing window. [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) does the same for the instance manager, and [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustEmuDroid%20Remoto.cmd) for the remote window. Omitting `--features ui` builds the CLI. On Linux the build also compiles a small C library with `cc` (part of `build-essential`), which the client loads into the engine with graphics cards that need it.
 
 ## CLI and storage
 

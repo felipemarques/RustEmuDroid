@@ -163,9 +163,9 @@ fn cli_command(l: Locale) -> Command {
             [(
                 "shortcut",
                 l.pick(
-                    "Cria atalhos do gerenciador para esta pasta de dados (área de trabalho e menu Iniciar no Windows, menu de aplicativos no Linux) e sai.",
-                    "Make shortcuts that open the manager on this data folder (desktop and Start menu on Windows, applications menu on Linux), then exit.",
-                    "Crea accesos directos al gestor para esta carpeta de datos (escritorio y menú Inicio en Windows, menú de aplicaciones en Linux) y sale.",
+                    "Cria atalhos do gerenciador e da janela RustEmuDroid Remote para esta pasta de dados (área de trabalho e menu Iniciar no Windows, menu de aplicativos no Linux) e sai.",
+                    "Make shortcuts that open the manager and the RustEmuDroid Remote window on this data folder (desktop and Start menu on Windows, applications menu on Linux), then exit.",
+                    "Crea accesos directos al gestor y a la ventana RustEmuDroid Remote para esta carpeta de datos (escritorio y menú Inicio en Windows, menú de aplicaciones en Linux) y sale.",
                 ),
             )],
         )
@@ -579,12 +579,21 @@ fn instance_commands_parse_and_have_help_in_every_language() {
 
 #[cfg(feature = "ui")]
 fn remote_help(command: Command, l: Locale) -> Command {
-    command
-        .about(l.pick(
-            "Jogar remoto: compartilha este Android ou mostra o de outro PC.",
-            "Remote play: share this Android or show another computer's.",
-            "Juego remoto: comparte este Android o muestra el de otro equipo.",
-        ))
+    arguments(
+        command.about(l.pick(
+            "Jogar remoto: compartilha este Android ou mostra o de outro PC. Sem subcomando, abre a janela RustEmuDroid Remote.",
+            "Remote play: share this Android or show another computer's. Without a subcommand, opens the RustEmuDroid Remote window.",
+            "Juego remoto: comparte este Android o muestra el de otro equipo. Sin subcomando, abre la ventana RustEmuDroid Remote.",
+        )),
+        [(
+            "shortcut",
+            l.pick(
+                "Cria atalhos da janela RustEmuDroid Remote para esta pasta de dados (área de trabalho e menu Iniciar no Windows, menu de aplicativos no Linux) e sai.",
+                "Make shortcuts that open the RustEmuDroid Remote window on this data folder (desktop and Start menu on Windows, applications menu on Linux), then exit.",
+                "Crea accesos directos a la ventana RustEmuDroid Remote para esta carpeta de datos (escritorio y menú Inicio en Windows, menú de aplicaciones en Linux) y sale.",
+            ),
+        )],
+    )
         .mut_subcommand("host", |sub| {
             arguments(
                 sub.about(l.pick(
@@ -605,16 +614,16 @@ fn remote_help(command: Command, l: Locale) -> Command {
         .mut_subcommand("connect", |sub| {
             arguments(
                 sub.about(l.pick(
-                    "Abre a janela mostrando o Android de outro PC.",
-                    "Open the window showing another computer's Android.",
-                    "Abre la ventana con el Android de otro equipo.",
+                    "Abre a janela RustEmuDroid Remote, que mostra o Android de outro PC.",
+                    "Open the RustEmuDroid Remote window, which shows another computer's Android.",
+                    "Abre la ventana RustEmuDroid Remote, que muestra el Android de otro equipo.",
                 )),
                 [(
                     "link",
                     l.pick(
-                        "Link de pareamento (rustemudroid://pair?...).",
-                        "Pairing link (rustemudroid://pair?...).",
-                        "Enlace de emparejamiento (rustemudroid://pair?...).",
+                        "Link de pareamento (rustemudroid://pair?...). Sem ele, a janela lista os PCs pareados.",
+                        "Pairing link (rustemudroid://pair?...). Without it, the window lists the paired computers.",
+                        "Enlace de emparejamiento (rustemudroid://pair?...). Sin él, la ventana enumera los equipos emparejados.",
                     ),
                 )],
             )
@@ -660,9 +669,10 @@ fn remote_commands_parse_and_have_help_in_every_language() {
         parse(&["rustemudroid", "remote", "devices", "revoke", "abc123"]),
         Ok(Cli {
             command: crate::Action::Remote {
-                action: crate::RemoteAction::Devices {
+                action: Some(crate::RemoteAction::Devices {
                     action: crate::DevicesAction::Revoke { .. }
-                }
+                }),
+                shortcut: false,
             },
             ..
         })
@@ -671,7 +681,54 @@ fn remote_commands_parse_and_have_help_in_every_language() {
         parse(&["rustemudroid", "remote", "host"]),
         Ok(Cli {
             command: crate::Action::Remote {
-                action: crate::RemoteAction::Host { avd: None }
+                action: Some(crate::RemoteAction::Host { avd: None }),
+                ..
+            },
+            ..
+        })
+    ));
+    // The remote window: on its own, with a link, and its shortcuts.
+    assert!(matches!(
+        parse(&["rustemudroid", "remote"]),
+        Ok(Cli {
+            command: crate::Action::Remote {
+                action: None,
+                shortcut: false
+            },
+            ..
+        })
+    ));
+    assert!(matches!(
+        parse(&["rustemudroid", "remote", "connect"]),
+        Ok(Cli {
+            command: crate::Action::Remote {
+                action: Some(crate::RemoteAction::Connect { link: None }),
+                ..
+            },
+            ..
+        })
+    ));
+    assert!(matches!(
+        parse(&[
+            "rustemudroid",
+            "remote",
+            "connect",
+            "rustemudroid://pair?a=1"
+        ]),
+        Ok(Cli {
+            command: crate::Action::Remote {
+                action: Some(crate::RemoteAction::Connect { link: Some(_) }),
+                ..
+            },
+            ..
+        })
+    ));
+    assert!(matches!(
+        parse(&["rustemudroid", "remote", "--shortcut"]),
+        Ok(Cli {
+            command: crate::Action::Remote {
+                action: None,
+                shortcut: true
             },
             ..
         })

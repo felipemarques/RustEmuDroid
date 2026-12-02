@@ -167,6 +167,12 @@ impl Mapping {
         self.path = path;
     }
 
+    /// Whether the controls are on (the controls menu can turn them off):
+    /// while off, keys and the mouse go to Android as they are.
+    pub(crate) fn controls_on(&self) -> bool {
+        self.quick.enabled
+    }
+
     pub fn wants_package(&self) -> bool {
         self.editing || self.quick.is_open() || !self.profiles.is_empty()
     }

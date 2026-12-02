@@ -2,20 +2,19 @@
 //! sends the person's touches and keys, mapped with the host's control
 //! schemes. [`RemoteClient`] does the network and the decoding on a thread
 //! of its own; [`RemoteView`] draws it in the panel.
+mod input;
+
 use super::devices::{self, SavedHost};
-use crate::{
-    display::{key_name, mapping::Mapping},
-    locale::Locale,
-};
-use eframe::egui::{self, ColorImage, Key, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
+use crate::locale::Locale;
+use eframe::egui::{self, ColorImage, Pos2, Rect, TextureHandle, TextureOptions, Vec2};
 use remote_core::{
     clock::{ClockOffset, unix_us},
     codec::{DecodedFrame, Decoder},
     identity::{Fingerprint, safety_number},
     pairing::PairLink,
     proto::{
-        self, Body, Contact, FrameStamp, Hello, Join, KeyEvent, Message, PROTOCOL, Ping, Quality,
-        RefusedReason, Scheme, Sdp, Signal, SignalBody, Stats,
+        self, Body, FrameStamp, Hello, Join, Message, PROTOCOL, Ping, Quality, RefusedReason,
+        Scheme, Sdp, Signal, SignalBody, Stats,
     },
     session::{Command, Session, SessionEvent, Socket, local_address_towards},
     signaling, stamp,
@@ -105,6 +104,10 @@ pub(crate) struct Shared {
     /// Sound packets played, and dropped to keep the delay down.
     pub audio_played: u64,
     pub audio_dropped: u64,
+    /// The network's share of the sound waiting to be played, in ms.
+    pub audio_waiting_ms: f32,
+    /// Why there is no sound, once the client knows.
+    pub sound_problem: Option<super::sound::Unavailable>,
     /// Keyframes decoded, and when the last one was.
     pub keyframes: u64,
     /// Pictures lost and repaired by a keyframe: how often, and how long the
@@ -138,6 +141,8 @@ impl Shared {
             stats: ClientStats::default(),
             audio_played: 0,
             audio_dropped: 0,
+            audio_waiting_ms: 0.0,
+            sound_problem: None,
             keyframes: 0,
             repairs: 0,
             last_repair: None,
@@ -415,14 +420,32 @@ async fn run(
                     }
                     SessionEvent::Audio { data, contiguous } => {
                         if player.is_none() && !player_failed {
-                            player = super::sound::Player::start().ok();
-                            player_failed = player.is_none();
+                            match super::sound::Player::start() {
+                                Ok(started) => player = Some(started),
+                                Err(problem) => {
+                                    // Said once; the session goes on without sound.
+                                    player_failed = true;
+                                    eprintln!("remote play: {}", problem.text(crate::locale::Locale::EnUs));
+                                    shared.lock().unwrap().sound_problem = Some(problem);
+                                    repaint();
+                                }
+                            }
                         }
-                        if let Some(player) = &mut player {
-                            player.play(&data, contiguous);
+                        if let Some(playing) = &mut player {
+                            playing.play(&data, contiguous);
+                            let failure = playing.failure();
                             let mut shared = shared.lock().unwrap();
-                            shared.audio_played = player.played;
-                            shared.audio_dropped = player.dropped;
+                            shared.audio_played = playing.played;
+                            shared.audio_dropped = playing.dropped;
+                            shared.audio_waiting_ms = playing.waiting_ms;
+                            if let Some(problem) = failure {
+                                eprintln!("remote play: {}", problem.text(crate::locale::Locale::EnUs));
+                                shared.sound_problem = Some(problem);
+                                drop(shared);
+                                player = None;
+                                player_failed = true;
+                                repaint();
+                            }
                         }
                     }
                     SessionEvent::Data(bytes) => {
@@ -553,7 +576,7 @@ fn print_stats(shared: &Shared) {
         "remote_client fps={:.1} kbps={} p50_ms={:.1} p95_ms={:.1} gap_ms={} measured={} \
          grab_ms={grab:.1} encode_ms={encode:.1} transit_ms={transit:.1} display_ms={display:.1} \
          rtt_ms={:.2} size={}x{} keyframes={} repairs={} repair_ms={} audio_played={} audio_dropped={} \
-         rect={}",
+         audio_waiting_ms={:.1} sound={} rect={}",
         stats.fps,
         stats.bitrate_bps / 1000,
         stats.latency_p50_ms.unwrap_or(0.0),
@@ -568,6 +591,12 @@ fn print_stats(shared: &Shared) {
         shared.last_repair.map_or(0, |d| d.as_millis()),
         shared.audio_played,
         shared.audio_dropped,
+        shared.audio_waiting_ms,
+        if shared.sound_problem.is_some() {
+            "none"
+        } else {
+            "ok"
+        },
         shared
             .shown_rect
             .map_or("none".to_owned(), |[l, t, r, b]| format!("{l},{t},{r},{b}")),
@@ -692,18 +721,12 @@ pub(crate) struct RemoteView {
     client: RemoteClient,
     texture: Option<TextureHandle>,
     size: [usize; 2],
-    mapping: Mapping,
+    input: input::RemoteInput,
     /// Where the host's control file is kept for the mapping.
     scheme_file: PathBuf,
     scheme: Option<Scheme>,
-    /// The primary button holds this contact.
-    pointer: Option<[f32; 2]>,
-    held: Vec<String>,
     pub(crate) target: Target,
 }
-
-/// The contact id of the mouse when no control takes it.
-const POINTER: u32 = 0;
 
 impl RemoteView {
     pub(crate) fn open(target: Target, options: ClientOptions, ctx: &egui::Context) -> Self {
@@ -719,11 +742,9 @@ impl RemoteView {
             client: RemoteClient::connect(target.clone(), options, repaint),
             texture: None,
             size: [1, 1],
-            mapping: Mapping::default(),
+            input: Default::default(),
             scheme_file,
             scheme: None,
-            pointer: None,
-            held: vec![],
             target,
         }
     }
@@ -748,6 +769,11 @@ impl RemoteView {
         self.client.shared.lock().unwrap().can_control
     }
 
+    /// Why there is no sound, if the client knows.
+    pub(crate) fn sound_problem(&self) -> Option<super::sound::Unavailable> {
+        self.client.shared.lock().unwrap().sound_problem.clone()
+    }
+
     fn take_picture(&mut self, ctx: &egui::Context) {
         let (picture, scheme) = {
             let mut shared = self.client.shared.lock().unwrap();
@@ -770,13 +796,8 @@ impl RemoteView {
         if scheme != self.scheme
             && let Some(scheme) = &scheme
         {
-            self.release();
-            if !scheme.controls.is_empty()
-                && devices::write_private(&self.scheme_file, scheme.controls.as_bytes()).is_ok()
-            {
-                self.mapping.load(self.scheme_file.clone());
-            }
-            self.mapping.select(scheme.package.as_deref());
+            let released = self.input.apply_scheme(scheme, &self.scheme_file);
+            self.send_all(released);
             self.scheme = Some(scheme.clone());
         }
         let Some((width, height, rgba, stamp, decoded_us)) = picture else {
@@ -802,29 +823,10 @@ impl RemoteView {
         }
     }
 
-    fn release(&mut self) {
-        let mut contacts: Vec<Contact> = self.mapping.release().into_iter().map(contact).collect();
-        if let Some(pos) = self.pointer.take() {
-            contacts.push(Contact {
-                id: POINTER,
-                x: pos[0],
-                y: pos[1],
-                down: false,
-            });
+    fn send_all(&self, messages: Vec<Body>) {
+        for message in messages {
+            self.client.send(message);
         }
-        if !contacts.is_empty() {
-            self.client.send(Body::Touch(proto::Touch { contacts }));
-        }
-        for key in std::mem::take(&mut self.held) {
-            self.key(&key, KeyEvent::Up);
-        }
-    }
-
-    fn key(&self, name: &str, event: KeyEvent) {
-        self.client.send(Body::Key(proto::Key {
-            key: name.to_owned(),
-            event: event as i32,
-        }));
     }
 
     /// Draws the host's screen into `ui`; `interactive` lets input through.
@@ -856,167 +858,20 @@ impl RemoteView {
                 px(rect.bottom()),
             ]);
         }
-        let (events, modifiers, focused) = ui.input(|i| (i.events.clone(), i.modifiers, i.focused));
-        if !interactive || !focused || !self.can_control() {
-            self.release();
-            return;
-        }
-        let contacts: Vec<Contact> = self
-            .mapping
-            .frame(ui, rect, &events, modifiers, locale)
-            .into_iter()
-            .map(contact)
-            .collect();
-        let mut touches = contacts;
-        for (key, pressed) in [
-            ("Shift", modifiers.shift),
-            ("Control", modifiers.ctrl),
-            ("Alt", modifiers.alt),
-        ] {
-            let pressed = pressed && !self.mapping.captures_input(key);
-            let held = self.held.iter().position(|k| k == key);
-            if pressed && held.is_none() {
-                self.key(key, KeyEvent::Down);
-                self.held.push(key.into());
-            } else if !pressed && let Some(i) = held {
-                self.key(key, KeyEvent::Up);
-                self.held.swap_remove(i);
-            }
-        }
-        let normalized = |pos: Pos2| {
-            [
-                ((pos.x - rect.left()) / rect.width()).clamp(0.0, 1.0),
-                ((pos.y - rect.top()) / rect.height()).clamp(0.0, 1.0),
-            ]
+        let focused = ui.input(|i| i.focused);
+        let messages = if !interactive || !focused || !self.can_control() {
+            self.input.release()
+        } else {
+            self.input.frame(ui, rect, locale)
         };
-        for event in &events {
-            match event {
-                egui::Event::PointerButton {
-                    pos,
-                    button: egui::PointerButton::Primary,
-                    pressed,
-                    ..
-                } if !self.mapping.captures_pointer(egui::PointerButton::Primary) => {
-                    if *pressed && rect.contains(*pos) {
-                        let point = normalized(*pos);
-                        self.pointer = Some(point);
-                        touches.push(Contact {
-                            id: POINTER,
-                            x: point[0],
-                            y: point[1],
-                            down: true,
-                        });
-                    } else if !*pressed && let Some(point) = self.pointer.take() {
-                        touches.push(Contact {
-                            id: POINTER,
-                            x: point[0],
-                            y: point[1],
-                            down: false,
-                        });
-                    }
-                }
-                egui::Event::PointerMoved(pos) if self.pointer.is_some() => {
-                    let point = normalized(*pos);
-                    if Some(point) != self.pointer {
-                        self.pointer = Some(point);
-                        touches.push(Contact {
-                            id: POINTER,
-                            x: point[0],
-                            y: point[1],
-                            down: true,
-                        });
-                    }
-                }
-                egui::Event::PointerGone => {
-                    if let Some(point) = self.pointer.take() {
-                        touches.push(Contact {
-                            id: POINTER,
-                            x: point[0],
-                            y: point[1],
-                            down: false,
-                        });
-                    }
-                }
-                egui::Event::MouseWheel {
-                    unit,
-                    delta,
-                    modifiers,
-                } if !modifiers.any()
-                    && self.pointer.is_none()
-                    && !self.mapping.owns_wheel(*delta) =>
-                {
-                    let Some(pos) = ui
-                        .input(|i| i.pointer.hover_pos())
-                        .filter(|p| rect.contains(*p))
-                    else {
-                        continue;
-                    };
-                    // Fractions of the picture; a wheel turned away from the
-                    // person shows what is above.
-                    let fraction = |delta: f32, side: f32| match unit {
-                        egui::MouseWheelUnit::Line => delta * 0.12,
-                        egui::MouseWheelUnit::Point => delta / side.max(1.0),
-                        egui::MouseWheelUnit::Page => delta,
-                    };
-                    let point = normalized(pos);
-                    self.client.send(Body::Wheel(proto::Wheel {
-                        dx: -fraction(delta.x, rect.width()),
-                        dy: -fraction(delta.y, rect.height()),
-                        x: point[0],
-                        y: point[1],
-                    }));
-                }
-                egui::Event::Key {
-                    key,
-                    pressed,
-                    repeat: false,
-                    ..
-                } if !self.mapping.captures(*key) && *key != Key::F11 => {
-                    if let Some(name) = key_name(*key) {
-                        if *pressed {
-                            if !self.held.contains(&name) {
-                                self.key(&name, KeyEvent::Down);
-                                self.held.push(name);
-                            }
-                        } else if let Some(i) = self.held.iter().position(|k| *k == name) {
-                            self.held.swap_remove(i);
-                            self.key(&name, KeyEvent::Up);
-                        }
-                    }
-                }
-                _ => {}
-            }
-        }
-        // Distinct fingers of one moment travel together; a second phase of
-        // the same finger starts a new message.
-        let mut batch: Vec<Contact> = vec![];
-        for contact in touches {
-            if batch.iter().any(|c| c.id == contact.id) {
-                self.client.send(Body::Touch(proto::Touch {
-                    contacts: std::mem::take(&mut batch),
-                }));
-            }
-            batch.push(contact);
-        }
-        if !batch.is_empty() {
-            self.client
-                .send(Body::Touch(proto::Touch { contacts: batch }));
-        }
+        self.send_all(messages);
     }
 }
 
 impl Drop for RemoteView {
     fn drop(&mut self) {
-        self.release();
-    }
-}
-
-fn contact(contact: crate::display::mapping::Contact) -> Contact {
-    Contact {
-        id: (contact.id.max(0) as u32).min(super::inject::MAX_CONTACT),
-        x: contact.pos[0],
-        y: contact.pos[1],
-        down: contact.down,
+        let released = self.input.release();
+        self.send_all(released);
     }
 }
 

@@ -12,7 +12,7 @@ impl Launcher {
         let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
         // Over the lit page the light shows through the bar; over Android
         // it is opaque.
-        let bar = if self.playing || self.remote.view.is_some() {
+        let bar = if self.playing {
             super::theme::RAIL
         } else {
             super::theme::RAIL_GLASS

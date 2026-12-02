@@ -10,6 +10,7 @@ pub(crate) mod look;
 pub(crate) mod manager;
 mod mascot;
 mod prefs_problem;
+pub(crate) mod remote_app;
 mod remote_connect;
 mod remote_panel;
 mod remote_play;
@@ -151,8 +152,6 @@ pub enum Startup {
     Android,
     /// One instance in a window of its own (`ui --instance`).
     Instance(String),
-    /// Shows another computer's Android: a pairing link.
-    Remote(String),
 }
 
 pub fn run(
@@ -171,7 +170,8 @@ pub fn run(
         Box::new(move |creation| {
             let texture = install_window(creation, brand);
             let prefs_file = state.join(crate::launcher_prefs::FILE);
-            let play = matches!(&startup, Startup::Android | Startup::Instance(_));
+            // Every window of this kind starts its Android.
+            let play = true;
             let mut chosen = None;
             let launcher = match LaunchConfig::read(sdk.clone(), state.clone(), gpu, &prefs_file) {
                 Ok(mut config) => {
@@ -211,9 +211,6 @@ pub fn run(
             };
             let mut launcher = launcher;
             launcher.presence = instance_window::Presence::new(Some(state.clone()), chosen);
-            if let Startup::Remote(link) = &startup {
-                launcher.remote.pending_link = Some(link.clone());
-            }
             Ok(Box::new(launcher))
         }),
     )?;
@@ -863,7 +860,6 @@ impl eframe::App for Launcher {
             self.capture.stop();
             self.controls = None;
             self.remote.engine_gone();
-            self.remote.view = None;
             if let Some(wizard) = &self.installer {
                 wizard.cancel();
             }
@@ -1028,7 +1024,7 @@ impl Launcher {
         let resizing = chrome::handle_resize(ctx);
         // The lit page, under the title bar too, only where no Android
         // picture shows.
-        if !self.playing && self.remote.view.is_none() {
+        if !self.playing {
             theme::backdrop(
                 &ctx.layer_painter(egui::LayerId::background()),
                 ctx.content_rect(),
@@ -1036,14 +1032,6 @@ impl Launcher {
         }
         if show_chrome {
             self.title_bar(ctx, fullscreen, resizing);
-        }
-        let remote_interactive = self.settings.is_none()
-            && !self.help_open
-            && !self.external_dialog_open()
-            && !resizing
-            && self.remote.connect.is_none();
-        if self.show_remote_view(ctx, remote_interactive) {
-            return;
         }
         if self.playing {
             let stopping = self.stopping();
