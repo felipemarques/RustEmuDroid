@@ -166,6 +166,23 @@ The library is written to `${XDG_DATA_HOME:-$HOME/.local/share}/RustEmuDroid/lib
 
 To diagnose, set `RUSTEMUDROID_AMD_LINUX` before starting the client. `off` starts the engine as before. `stock`, `full-size` and `all-types` add the library and force that memory mode. For testing only, `RUSTEMUDROID_USERPTR_GUARD_TEST=allow-fork` makes the library leave the driver's buffers visible to the start of helper programs, which brings back the original rejection on purpose so the second defence can be watched in the engine log. Do not use it for playing. The library also has its own test against a simulated driver ([source](../native/linux/userptr_guard_test.c)), which `cargo test` builds and runs on Linux.
 
+## What Automatic chooses on a Linux PC with a graphics card
+
+No Linux PC with a graphics card has run **Automatic** since v1.2.1. Going by the engine's source (emulator 37.3.10), with the hidden window it chooses:
+
+- **Android's Vulkan:** the graphics card, unless its Vulkan driver lacks what the engine needs (external memory and a few formats), in which case the CPU renderer. Under WSL the only Vulkan device is the CPU renderer, which is why it chose `lavapipe` there.
+- **Android's OpenGL ES:** the graphics card only when the `glxinfo` program is installed and reports OpenGL 2.0 or newer. On Linux the engine learns about the graphics card only through that program; without it, OpenGL ES games draw with the CPU renderer while Vulkan games use the card.
+
+So **Host GPU** stays the safe choice on Linux. Install `glxinfo` if you use **Automatic**.
+
+## Pipelines that games ask to return early
+
+Some games ask Vulkan for a pipeline only if it can be made without compiling shaders, and handle "a compile is required" by asking again later. Android's Vulkan driver in the image hands the game a pipeline handle together with that answer; the game finds a handle where it expects none and stops on its own check. A game of a widely used engine's fifth version did this about 25 seconds after it started, on Windows (fixed in v0.27.3) and on a Linux PC with a dedicated graphics card of the family above, Linux 6.8, with the **Host GPU** mode (its log ended with `PSO->VulkanPipeline == 0`). With a device model, from v1.3.0, the same game takes that path on any graphics card, because the client opens it with Vulkan.
+
+The Linux client now gives the stock engine a small Vulkan layer ([source](../native/linux/vulkan_layer.c)) that removes the two flags of that request, so the pipeline is always compiled and the game gets a real one at once. The client writes it with its manifest to `${XDG_DATA_HOME:-$HOME/.local/share}/RustEmuDroid/lib/vulkan-layer-<hash>/` (the profile's `lib` folder, removed a month after no boot used it), puts that folder first in `VK_ADD_LAYER_PATH` and adds `VK_LAYER_RUSTEMUDROID_pipelines` to `VK_INSTANCE_LAYERS`, keeping what you set there. The engine log gets `vulkan guard: pipelines asked to return early are compiled instead` the first time it acts. `RUSTEMUDROID_VULKAN_GUARD=0` starts the engine without it, and so does `"vulkan_layer": ["off"]` in a game's profile. When the layer can not be written or the client was built without it, **Technical details** say so and the engine starts as before.
+
+Measured: in Ubuntu 24.04 under WSL2, a test program asked the engine's own Vulkan loader and the system's for such a pipeline from the CPU renderer. Without the layer the answer was "compile required" with no pipeline, twice; with it, a real pipeline both times. The game itself on a Linux PC with a graphics card was not run.
+
 ## Boot with a runtime beside the executable
 
 The packaged v0.9.0 Linux client found Android Emulator, ADB and the Android 15 x86-64 AOSP image in a `runtime/` directory beside the executable. The hosted Ubuntu 24.04 test started from an empty profile with the SDK environment variables unset, observed `sys.boot_completed=1` under KVM with SwiftShader, then verified the serial disappeared from ADB after shutdown. [Boot job and logs](https://github.com/felipemarques/RustEmuDroid/actions/runs/45401096585/job/138472366178) · [Portable directory layout](../README.md#prepare-the-android-runtime)

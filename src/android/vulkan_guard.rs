@@ -1,5 +1,6 @@
-//! Windows: a compatibility layer between the engine and the Vulkan loader,
-//! for two requests of Android games that otherwise end badly.
+//! A compatibility layer between the engine and the Vulkan driver, for
+//! requests of Android games that otherwise end badly: on Windows two, on
+//! Linux the second.
 //!
 //! - **Compressed textures.** Android games ship textures in compressed
 //!   formats that desktop graphics cards usually cannot sample. The engine
@@ -31,6 +32,16 @@
 //! profile's `lib` folder under a name that carries a hash of its contents; a
 //! library that cannot be written never stops the boot, the boot details say
 //! why.
+//!
+//! On Linux the pipeline part is a Vulkan layer instead (built from
+//! `native/linux/vulkan_layer.c`), which works with whichever Vulkan loader
+//! the engine opens: the client writes it with its manifest into a folder of
+//! the profile's `lib` folder named after a hash of the library, adds that
+//! folder to `VK_ADD_LAYER_PATH` and the layer to `VK_INSTANCE_LAYERS` for
+//! the stock engine, keeping what the user set there. The same switch turns it
+//! off. On a PC with a graphics card of one family under Linux, a game of a
+//! widely used engine's fifth version stopped on that pipeline check about
+//! 25 seconds after it started, as it did on Windows before the layer.
 //!
 //! Game profiles (`crate::game_profiles`) add two things for the session they
 //! start: option names for the layer in `RUSTEMUDROID_VULKAN_GUARD_SWITCHES`
@@ -69,6 +80,22 @@ const GUARD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/vulkan_guard.dll"
 #[cfg(not(windows))]
 const GUARD: &[u8] = &[];
 
+/// Compiled by `build.rs` for Linux targets; empty when the build had no C
+/// compiler for the target.
+#[cfg(target_os = "linux")]
+const LAYER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/libvulkan_layer.so"));
+#[cfg(not(target_os = "linux"))]
+const LAYER: &[u8] = &[];
+
+/// Read by the Vulkan loader: more folders with layer manifests, and the
+/// layers every instance gets.
+const LAYER_PATH_VARIABLE: &str = "VK_ADD_LAYER_PATH";
+const INSTANCE_LAYERS_VARIABLE: &str = "VK_INSTANCE_LAYERS";
+const LAYER_NAME: &str = "VK_LAYER_RUSTEMUDROID_pipelines";
+const LAYER_FOLDER_PREFIX: &str = "vulkan-layer-";
+const LAYER_FILE: &str = "librustemudroid_vulkan_layer.so";
+const LAYER_MANIFEST: &str = "rustemudroid_vulkan_layer.json";
+
 const LIBRARY_PREFIX: &str = "vulkan-guard-";
 const LIBRARY_SUFFIX: &str = ".dll";
 /// The library while it is being written.
@@ -81,22 +108,41 @@ const UNUSED_LIBRARY: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Plan {
+    /// Windows: the library in place of the Vulkan loader.
     Install,
+    /// Linux: the layer, for whichever loader the engine opens.
+    Layer,
     Skip,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum System {
+    Windows,
+    Linux,
+    Other,
+}
+
+const SYSTEM: System = if cfg!(windows) {
+    System::Windows
+} else if cfg!(target_os = "linux") {
+    System::Linux
+} else {
+    System::Other
+};
+
 fn plan(
-    windows: bool,
+    system: System,
     stock_engine: bool,
     switch: Option<&OsStr>,
     user_loader: Option<&OsStr>,
 ) -> Plan {
     let switched_off = switch.is_some_and(|value| value.to_str().map(str::trim) == Some("0"));
     let users_own = user_loader.is_some_and(|value| !value.is_empty());
-    if windows && stock_engine && !switched_off && !users_own {
-        Plan::Install
-    } else {
-        Plan::Skip
+    match system {
+        _ if !stock_engine || switched_off => Plan::Skip,
+        System::Windows if !users_own => Plan::Install,
+        System::Linux => Plan::Layer,
+        _ => Plan::Skip,
     }
 }
 
@@ -115,7 +161,7 @@ pub(crate) fn apply(
     locale: Locale,
 ) -> Option<String> {
     let mut plan = plan(
-        cfg!(windows),
+        SYSTEM,
         stock_engine,
         env::var_os(SWITCH_VARIABLE).as_deref(),
         env::var_os(LOADER_VARIABLE).as_deref(),
@@ -123,11 +169,210 @@ pub(crate) fn apply(
     if options.iter().any(|option| option == OFF_OPTION) {
         plan = Plan::Skip;
     }
+    if plan == Plan::Layer {
+        return apply_layer(
+            command,
+            LAYER,
+            folder,
+            env::var_os(LAYER_PATH_VARIABLE).as_deref(),
+            env::var_os(INSTANCE_LAYERS_VARIABLE).as_deref(),
+            locale,
+        );
+    }
     let note = apply_with(command, plan, GUARD, folder, locale);
     if plan == Plan::Install && note.is_none() {
         pass_profile(command, options, identity);
     }
     note
+}
+
+fn not_prepared(reason: &str, locale: Locale) -> String {
+    format!(
+        "{}: {reason}",
+        locale.pick(
+            "Camada de compatibilidade Vulkan não preparada",
+            "Vulkan compatibility layer not prepared",
+            "Capa de compatibilidad de Vulkan no preparada",
+        )
+    )
+}
+
+fn built_without(locale: Locale) -> &'static str {
+    locale.pick(
+        "este cliente foi compilado sem ela",
+        "this client was built without it",
+        "este cliente se compiló sin ella",
+    )
+}
+
+/// Linux: installs the layer and names it in the engine's environment: its
+/// folder before the folders the user added (`layer_path`), the layer after
+/// the layers the user enabled (`instance_layers`).
+fn apply_layer(
+    command: &mut Command,
+    library: &[u8],
+    folder: &Path,
+    layer_path: Option<&OsStr>,
+    instance_layers: Option<&OsStr>,
+    locale: Locale,
+) -> Option<String> {
+    if library.is_empty() {
+        return Some(not_prepared(built_without(locale), locale));
+    }
+    // Both variables are lists separated by colons, with no way to escape one
+    // (a Windows path's drive letter only matters for the tests).
+    if cfg!(unix) && folder.as_os_str().as_encoded_bytes().contains(&b':') {
+        let reason = format!(
+            "{}: {}",
+            locale.pick(
+                "o caminho tem dois-pontos",
+                "the path has a colon",
+                "la ruta tiene dos puntos",
+            ),
+            folder.display()
+        );
+        return Some(not_prepared(&reason, locale));
+    }
+    let installed = match install_layer(folder, library) {
+        Ok(installed) => installed,
+        Err(error) => {
+            return Some(not_prepared(
+                &format!("{error}: {}", folder.display()),
+                locale,
+            ));
+        }
+    };
+    command.env(
+        LAYER_PATH_VARIABLE,
+        joined(Some(installed.as_os_str()), layer_path),
+    );
+    command.env(
+        INSTANCE_LAYERS_VARIABLE,
+        joined(instance_layers, Some(OsStr::new(LAYER_NAME))),
+    );
+    None
+}
+
+/// `first:second`, or the one that is there. A value already in the list is
+/// not added again.
+fn joined(first: Option<&OsStr>, second: Option<&OsStr>) -> std::ffi::OsString {
+    let first = first.filter(|value| !value.is_empty());
+    let second = second.filter(|value| !value.is_empty());
+    match (first, second) {
+        (Some(first), Some(second)) => {
+            let listed = |list: &OsStr, item: &OsStr| {
+                list.as_encoded_bytes()
+                    .split(|byte| *byte == b':')
+                    .any(|entry| entry == item.as_encoded_bytes())
+            };
+            if listed(first, second) {
+                first.to_owned()
+            } else if listed(second, first) {
+                second.to_owned()
+            } else {
+                let mut value = first.to_owned();
+                value.push(":");
+                value.push(second);
+                value
+            }
+        }
+        (Some(one), None) | (None, Some(one)) => one.to_owned(),
+        (None, None) => Default::default(),
+    }
+}
+
+/// The manifest the loader reads, next to the library.
+fn layer_manifest() -> String {
+    format!(
+        r#"{{
+  "file_format_version": "1.1.2",
+  "layer": {{
+    "name": "{LAYER_NAME}",
+    "type": "GLOBAL",
+    "library_path": "./{LAYER_FILE}",
+    "api_version": "1.4.309",
+    "implementation_version": "1",
+    "description": "RustEmuDroid: pipelines that games ask to return early are compiled instead"
+  }}
+}}
+"#
+    )
+}
+
+/// Writes the library and its manifest into a folder named after a hash of
+/// the library, unless it already holds them, and returns that folder. Marks
+/// the library as used now, then clears what other versions left.
+fn install_layer(folder: &Path, library: &[u8]) -> io::Result<PathBuf> {
+    let hash = format!("{:x}", Sha256::digest(library));
+    let name = format!("{LAYER_FOLDER_PREFIX}{}", &hash[..12]);
+    let target = folder.join(&name);
+    let manifest = layer_manifest();
+    let complete = fs::read(target.join(LAYER_FILE)).is_ok_and(|bytes| bytes == library)
+        && fs::read(target.join(LAYER_MANIFEST)).is_ok_and(|bytes| bytes == manifest.as_bytes());
+    if !complete {
+        fs::create_dir_all(folder)?;
+        let temp = tempfile::Builder::new()
+            .prefix(&format!(".{LAYER_FOLDER_PREFIX}"))
+            .suffix(".tmp")
+            .tempdir_in(folder)?;
+        fs::write(temp.path().join(LAYER_FILE), library)?;
+        fs::write(temp.path().join(LAYER_MANIFEST), &manifest)?;
+        make_loadable(&temp.path().join(LAYER_FILE))?;
+        // A folder left incomplete (a client that ended while writing) goes.
+        if target.exists() {
+            fs::remove_dir_all(&target)?;
+        }
+        fs::rename(temp.keep(), &target)?;
+    }
+    let _ = fs::File::options()
+        .write(true)
+        .open(target.join(LAYER_FILE))
+        .and_then(|file| file.set_modified(SystemTime::now()));
+    remove_old_layers(folder, &name);
+    Ok(target)
+}
+
+/// Best effort: the layer folders of other client versions whose library no
+/// boot used for a long time, and temporary folders left behind.
+fn remove_old_layers(folder: &Path, current: &str) {
+    let Ok(entries) = fs::read_dir(folder) else {
+        return;
+    };
+    let age = |path: &Path| {
+        fs::metadata(path)
+            .and_then(|metadata| metadata.modified())
+            .ok()
+            .and_then(|modified| modified.elapsed().ok())
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let Some(name) = name.to_str().filter(|name| *name != current) else {
+            continue;
+        };
+        if !entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+            continue;
+        }
+        let path = entry.path();
+        let unused = name.starts_with(LAYER_FOLDER_PREFIX)
+            && age(&path.join(LAYER_FILE)).is_none_or(|age| age >= UNUSED_LIBRARY);
+        let stale = name.starts_with(&format!(".{LAYER_FOLDER_PREFIX}"))
+            && age(&path).is_some_and(|age| age >= STALE_TEMPORARY);
+        if unused || stale {
+            let _ = fs::remove_dir_all(path);
+        }
+    }
+}
+
+/// Mode 0755: the loader maps the library.
+#[cfg(unix)]
+fn make_loadable(path: &Path) -> io::Result<()> {
+    use std::os::unix::fs::PermissionsExt;
+    fs::set_permissions(path, fs::Permissions::from_mode(0o755))
+}
+
+#[cfg(not(unix))]
+fn make_loadable(_path: &Path) -> io::Result<()> {
+    Ok(())
 }
 
 /// The game profile's part of the engine's environment.
@@ -147,17 +392,11 @@ fn apply_with(
     folder: &Path,
     locale: Locale,
 ) -> Option<String> {
-    if plan == Plan::Skip {
+    if plan != Plan::Install {
         return None;
     }
     let reason = if library.is_empty() {
-        locale
-            .pick(
-                "este cliente foi compilado sem ela",
-                "this client was built without it",
-                "este cliente se compiló sin ella",
-            )
-            .to_owned()
+        built_without(locale).to_owned()
     } else {
         match install(folder, library) {
             Ok(path) => {
@@ -167,14 +406,7 @@ fn apply_with(
             Err(error) => format!("{error}: {}", folder.display()),
         }
     };
-    Some(format!(
-        "{}: {reason}",
-        locale.pick(
-            "Camada de compatibilidade Vulkan não preparada",
-            "Vulkan compatibility layer not prepared",
-            "Capa de compatibilidad de Vulkan no preparada",
-        )
-    ))
+    Some(not_prepared(&reason, locale))
 }
 
 /// The file name carries a short hash of the contents, so another client
@@ -279,25 +511,149 @@ mod tests {
             .map(|(_, value)| value)
     }
 
+    const WINDOWS: System = System::Windows;
+    const LINUX: System = System::Linux;
+
     #[test]
-    fn applies_on_windows_to_the_stock_engine_only() {
-        assert_eq!(plan(true, true, None, None), Plan::Install);
-        assert_eq!(plan(false, true, None, None), Plan::Skip);
-        assert_eq!(plan(true, false, None, None), Plan::Skip);
+    fn applies_to_the_stock_engine_only() {
+        assert_eq!(plan(WINDOWS, true, None, None), Plan::Install);
+        assert_eq!(plan(LINUX, true, None, None), Plan::Layer);
+        assert_eq!(plan(System::Other, true, None, None), Plan::Skip);
+        assert_eq!(plan(WINDOWS, false, None, None), Plan::Skip);
+        assert_eq!(plan(LINUX, false, None, None), Plan::Skip);
     }
 
     #[test]
     fn the_switch_and_a_loader_of_the_users_own_turn_it_off() {
-        assert_eq!(plan(true, true, os("0"), None), Plan::Skip);
-        assert_eq!(plan(true, true, os(" 0 "), None), Plan::Skip);
-        assert_eq!(plan(true, true, os("1"), None), Plan::Install);
-        assert_eq!(plan(true, true, os(""), None), Plan::Install);
+        assert_eq!(plan(WINDOWS, true, os("0"), None), Plan::Skip);
+        assert_eq!(plan(WINDOWS, true, os(" 0 "), None), Plan::Skip);
+        assert_eq!(plan(LINUX, true, os("0"), None), Plan::Skip);
+        assert_eq!(plan(WINDOWS, true, os("1"), None), Plan::Install);
+        assert_eq!(plan(WINDOWS, true, os(""), None), Plan::Install);
         assert_eq!(
-            plan(true, true, None, os(r"C:\tools\vulkan-1.dll")),
+            plan(WINDOWS, true, None, os(r"C:\tools\vulkan-1.dll")),
             Plan::Skip
         );
         // An empty value names no file: the engine ignores it as well.
-        assert_eq!(plan(true, true, None, os("")), Plan::Install);
+        assert_eq!(plan(WINDOWS, true, None, os("")), Plan::Install);
+        // On Linux the layer works with the user's loader too.
+        assert_eq!(
+            plan(LINUX, true, None, os("/opt/vulkan/libvulkan.so.1")),
+            Plan::Layer
+        );
+    }
+
+    fn variable(command: &Command, name: &str) -> Option<String> {
+        command
+            .get_envs()
+            .find(|(key, _)| *key == OsStr::new(name))
+            .and_then(|(_, value)| value)
+            .map(|value| value.to_string_lossy().into_owned())
+    }
+
+    #[test]
+    fn the_linux_layer_is_installed_with_its_manifest_and_named_to_the_loader() {
+        let root = tempfile::tempdir().unwrap();
+        let lib = root.path().join("lib");
+        let mut command = Command::new("engine");
+        let note = apply_layer(&mut command, b"layer", &lib, None, None, Locale::EnUs);
+        assert_eq!(note, None);
+        let folder = PathBuf::from(variable(&command, LAYER_PATH_VARIABLE).unwrap());
+        assert_eq!(folder.parent(), Some(lib.as_path()));
+        let name = folder.file_name().unwrap().to_str().unwrap();
+        assert!(name.starts_with(LAYER_FOLDER_PREFIX));
+        assert_eq!(name.len(), LAYER_FOLDER_PREFIX.len() + 12);
+        assert_eq!(fs::read(folder.join(LAYER_FILE)).unwrap(), b"layer");
+        let manifest: serde_json::Value =
+            serde_json::from_slice(&fs::read(folder.join(LAYER_MANIFEST)).unwrap()).unwrap();
+        assert_eq!(manifest["layer"]["name"], LAYER_NAME);
+        assert_eq!(manifest["layer"]["library_path"], format!("./{LAYER_FILE}"));
+        assert_eq!(
+            variable(&command, INSTANCE_LAYERS_VARIABLE).as_deref(),
+            Some(LAYER_NAME)
+        );
+        // The user's own values stay, ours added once.
+        let mut command = Command::new("engine");
+        let theirs = format!("VK_LAYER_mine:{LAYER_NAME}");
+        apply_layer(
+            &mut command,
+            b"layer",
+            &lib,
+            Some(OsStr::new("/opt/layers")),
+            Some(OsStr::new(&theirs)),
+            Locale::EnUs,
+        );
+        assert_eq!(
+            variable(&command, LAYER_PATH_VARIABLE).unwrap(),
+            format!("{}:/opt/layers", folder.display())
+        );
+        assert_eq!(
+            variable(&command, INSTANCE_LAYERS_VARIABLE).unwrap(),
+            theirs
+        );
+        let mut command = Command::new("engine");
+        apply_layer(
+            &mut command,
+            b"layer",
+            &lib,
+            None,
+            Some(OsStr::new("VK_LAYER_mine")),
+            Locale::EnUs,
+        );
+        assert_eq!(
+            variable(&command, INSTANCE_LAYERS_VARIABLE).unwrap(),
+            format!("VK_LAYER_mine:{LAYER_NAME}")
+        );
+        // Without the library, or where it cannot be written, the engine
+        // starts as before and the details say why.
+        for locale in LOCALES {
+            let mut command = Command::new("engine");
+            let note = apply_layer(&mut command, b"", &lib, None, None, locale).unwrap();
+            assert!(!note.is_empty());
+            assert_eq!(variable(&command, LAYER_PATH_VARIABLE), None);
+        }
+        let blocked = root.path().join("file");
+        fs::write(&blocked, b"not a folder").unwrap();
+        let mut command = Command::new("engine");
+        let note = apply_layer(&mut command, b"layer", &blocked, None, None, Locale::EnUs);
+        assert!(note.unwrap().contains("not prepared"));
+        assert_eq!(variable(&command, INSTANCE_LAYERS_VARIABLE), None);
+    }
+
+    #[test]
+    fn a_linux_layer_folder_is_reused_repaired_and_old_ones_go() {
+        let root = tempfile::tempdir().unwrap();
+        let lib = root.path();
+        let first = install_layer(lib, b"layer").unwrap();
+        let second = install_layer(lib, b"layer").unwrap();
+        assert_eq!(first, second);
+        // A folder left half written is completed.
+        fs::remove_file(first.join(LAYER_MANIFEST)).unwrap();
+        install_layer(lib, b"layer").unwrap();
+        assert!(first.join(LAYER_MANIFEST).is_file());
+        // Another version's layer, not used for long, goes; a recent one stays.
+        let old = SystemTime::now() - UNUSED_LIBRARY - Duration::from_secs(60);
+        let make = |name: &str, aged: bool| {
+            let folder = lib.join(name);
+            fs::create_dir_all(&folder).unwrap();
+            let file = folder.join(LAYER_FILE);
+            fs::write(&file, b"x").unwrap();
+            if aged {
+                fs::File::options()
+                    .write(true)
+                    .open(&file)
+                    .unwrap()
+                    .set_modified(old)
+                    .unwrap();
+            }
+        };
+        make("vulkan-layer-000000000000", true);
+        make("vulkan-layer-111111111111", false);
+        let other = install_layer(lib, b"another layer").unwrap();
+        assert_ne!(other, first);
+        assert!(!lib.join("vulkan-layer-000000000000").exists());
+        assert!(lib.join("vulkan-layer-111111111111").exists());
+        assert!(first.exists());
     }
 
     #[test]

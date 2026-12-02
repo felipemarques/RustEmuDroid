@@ -1814,8 +1814,9 @@ pub fn boot(
         engine_hardware.refresh_rate = game_rate;
     }
     engine_hardware.apply(&mut command, gpu);
-    // Windows, the stock engine or a build of it: the Vulkan compatibility
-    // layer between the engine and the Vulkan loader (`vulkan_guard`).
+    // The stock engine or a build of it: the Vulkan compatibility layer
+    // between the engine and the Vulkan driver (`vulkan_guard`; Windows in
+    // place of the loader, Linux as a layer the loader opens).
     let vulkan_guard_note = vulkan_guard::apply(
         &mut command,
         runtime.is_none(),
