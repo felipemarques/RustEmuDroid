@@ -1310,10 +1310,16 @@ mod tests {
                 session.reports(VideoTransport::SharedMemory).await;
                 session.engine.draw(Duration::ZERO);
                 let started = time::Instant::now();
-                // What each pixel showed last: a pixel never goes back to an
-                // older frame, and never shows what the guest has not drawn.
-                let mut before = vec![1u32; (native[0] * native[1]) as usize];
-                let mut pictures = 0;
+                // A copy that a write overtakes is drawn as a picture of two
+                // frames (see `shared_frames`), so a picture is not held to
+                // one frame. What is held: no colour goes back to an older
+                // frame than it showed in the picture before, and none shows
+                // a frame the guest has not drawn. Byte by byte, because the
+                // seam of such a picture can split a pixel: the write and the
+                // copy are plain copies of bytes. Per colour byte, the oldest
+                // frame it can be from.
+                let mut oldest = vec![1u32; (native[0] * native[1] * 3) as usize];
+                let (mut pictures, mut torn) = (0, 0);
                 let mut last = None;
                 while pictures < 500 {
                     assert!(started.elapsed() < Duration::from_secs(30), "{pictures}");
@@ -1324,16 +1330,19 @@ mod tests {
                     };
                     let frame = last.insert(frame);
                     let newest = session.engine.drawn();
-                    assert_eq!(frame.pixels.len(), before.len() * 4);
-                    for (pixel, before) in frame.pixels.chunks_exact(4).zip(&mut before) {
-                        let value = u32::from_le_bytes([pixel[0], pixel[1], pixel[2], 0]);
+                    assert_eq!(frame.pixels.len() / 4, oldest.len() / 3);
+                    for (pixel, oldest) in frame.pixels.chunks_exact(4).zip(oldest.chunks_mut(3)) {
                         assert_eq!(pixel[3], 255, "an alpha the emulator never wrote");
-                        assert!(
-                            *before <= value && value <= newest,
-                            "frame {value} after {before}, newest {newest}"
-                        );
-                        *before = value;
+                        if let Err(error) = follows(oldest, pixel, newest) {
+                            panic!("after {pictures} pictures: {error}");
+                        }
                     }
+                    torn += u32::from(
+                        frame
+                            .pixels
+                            .chunks_exact(4)
+                            .any(|p| p != &frame.pixels[..4]),
+                    );
                     pictures += 1;
                     assert_eq!(
                         session.transport(),
@@ -1341,6 +1350,7 @@ mod tests {
                         "after {pictures} pictures"
                     );
                 }
+                println!("{files:?}: {pictures} pictures, {torn} of two frames");
                 // The guest rests: its last frame is the picture, whole. The
                 // panel keeps what it drew last, which may be the frame taken
                 // last here (the client does not run while this does).
@@ -1355,6 +1365,67 @@ mod tests {
                 assert_eq!(session.transport(), Some(VideoTransport::SharedMemory));
             });
             assert!(ended.is_none());
+        }
+    }
+
+    /// The first frame from `oldest` on whose colour byte `index` (of the
+    /// frame number, the least significant first, as `picture` writes it) is
+    /// `byte`.
+    fn first_frame_with(oldest: u32, index: usize, byte: u8) -> u32 {
+        let shift = 8 * index as u32;
+        let count = oldest >> shift;
+        match byte.wrapping_sub(count as u8) {
+            0 => oldest,
+            ahead => (count + u32::from(ahead)) << shift,
+        }
+    }
+
+    /// Holds each colour byte of `pixel` to the oldest frame it can be from
+    /// (`oldest`, from the picture before) and to the newest frame drawn, and
+    /// moves `oldest` on to the frames the bytes show now.
+    fn follows(oldest: &mut [u32], pixel: &[u8], newest: u32) -> Result<(), String> {
+        for (index, (oldest, &byte)) in oldest.iter_mut().zip(pixel).enumerate() {
+            let frame = first_frame_with(*oldest, index, byte);
+            if frame > newest {
+                return Err(format!(
+                    "colour byte {index} of {pixel:?} is from no frame from {oldest} to {newest}"
+                ));
+            }
+            *oldest = frame;
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_pixel_split_between_two_frames_follows_them_and_an_older_frame_does_not() {
+        let pixel = |value| picture(value, 4);
+        // The red of frame 3328 and the green of 3327 (read as 3072), and the
+        // red of 2047 with the green of 2048 (read as 2303): the seams of two
+        // copies that writes overtook.
+        let mut oldest = [3300; 3];
+        assert_eq!(follows(&mut oldest, &pixel(3072), 3333), Ok(()));
+        assert_eq!(oldest, [3328, 3300, 3300]);
+        assert_eq!(follows(&mut oldest, &pixel(3330), 3333), Ok(()));
+        assert_eq!(oldest, [3330, 3328, 3300]);
+        let mut oldest = [2039; 3];
+        assert_eq!(follows(&mut oldest, &pixel(2303), 2050), Ok(()));
+        assert_eq!(oldest, [2047, 2048, 2039]);
+        // An older frame, a frame from before the picture before (in another
+        // block of 256 frames), and a frame not drawn yet.
+        for (value, after) in [(3299, 3300), (3044, 3300), (3334, 3300)] {
+            assert!(
+                follows(&mut [after; 3], &pixel(value), 3333).is_err(),
+                "{value}"
+            );
+        }
+        // Whole frames, one after another, again, or many frames later.
+        let mut oldest = [1; 3];
+        for value in [1, 2, 2, 255, 256, 257, 70_000, 70_000] {
+            assert_eq!(
+                follows(&mut oldest, &pixel(value), 70_000),
+                Ok(()),
+                "{value}"
+            );
         }
     }
 

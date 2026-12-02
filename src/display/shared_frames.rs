@@ -91,8 +91,10 @@
 //! size or rotation was announced is never drawn. A write whose message has
 //! not arrived when the copy ends goes unnoticed: that picture is drawn torn
 //! (at a rotation, one frame can be drawn with the shape of the previous one)
-//! and the next frame replaces it. The region is never read beyond the size
-//! we created.
+//! and the next frame replaces it. Both sides copy bytes, so the seam can
+//! split a pixel, its red from one frame and its green from the other; but
+//! no byte of a picture is older than it was in the picture before. The
+//! region is never read beyond the size we created.
 use prost::bytes::Bytes;
 #[cfg(any(not(windows), test))]
 use std::{
