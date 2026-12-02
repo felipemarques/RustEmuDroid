@@ -731,7 +731,8 @@ mod tests {
     fn the_icon_is_the_apps_own_scaled_down() {
         let pixels = icon_rgba(32).unwrap();
         assert_eq!(pixels.len(), 32 * 32 * 4);
-        assert!(pixels.chunks(4).any(|pixel| pixel[3] == 255));
+        // The icon's own pixels are almost opaque (253 and 254).
+        assert!(pixels.chunks(4).any(|pixel| pixel[3] >= 250));
         // A transparent pixel stays transparent; an opaque one keeps its colour.
         assert_eq!(scale(&[9, 9, 9, 0, 9, 9, 9, 0], 2, 1, 1), [0, 0, 0, 0]);
         assert_eq!(

@@ -15,7 +15,7 @@ A janela do computador ganha o mesmo visual na v1.2.0. A tela da sessão, as Con
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.2.1, os arquivos são `RustEmuDroid-v1.2.1-windows-x86_64.zip` e `RustEmuDroid-v1.2.1-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.3.0, os arquivos são `RustEmuDroid-v1.3.0-windows-x86_64.zip` e `RustEmuDroid-v1.3.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -142,6 +142,8 @@ A partir da v1.1.0, cada perfil é uma **instância**: um Android com os própri
 
 Abra o gerenciador **RustEmuDroid Multi** com `rustemudroid manager` (no Windows, também por [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) em uma cópia do código). O botão de menu do gerenciador cria atalhos na área de trabalho e no menu Iniciar (no Linux, no menu de aplicativos), e `rustemudroid manager --shortcut` faz o mesmo.
 
+A partir da v1.3.0 o gerenciador também fica na bandeja do sistema (a área de notificação no Windows), com o ícone do app. Abrir o RustEmuDroid (a janela de sempre, os atalhos dela ou a janela de uma instância) o coloca lá quando ainda não está, com um ícone por pasta de dados, e fechar a janela do gerenciador o deixa lá. Um clique no ícone abre o gerenciador ou o traz para a frente. O menu dele abre o gerenciador, inicia cada instância desligada ou traz para a frente a janela de uma aberta, para todas e sai. **Sair** fecha só o gerenciador: as janelas das instâncias continuam rodando, e com Androids em execução ele pergunta antes se deve mantê-los ou parar todos. **Configurações do gerenciador → Manter o gerenciador na bandeja do sistema** desliga isso. No Linux o ícone usa o protocolo StatusNotifierItem pelo D-Bus, sem nada para instalar; numa área de trabalho sem bandeja ele não inicia, e fechar a janela do gerenciador o encerra como antes. [Notas da v1.3.0](docs/releases/v1.3.0.md)
+
 ![Gerenciador RustEmuDroid Multi com três instâncias do Android 11](docs/screenshots/pt-br/manager.png)
 
 - **Nova instância** cria um Android limpo a partir de uma imagem instalada ou uma **cópia** de outra instância parada, com resolução (Tablet, Celular, Ultrawide ou Personalizada, cada uma com o DPI), núcleos e memória. A cópia mantém esparsos os arquivos esparsos do Android e ocupa o espaço dos dados, não o tamanho total da imagem.
@@ -201,7 +203,7 @@ A partir da v0.37.0, o RustEmuDroid compartilha o Android que roda no seu PC com
 
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
-1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.2.1-debug-signed.apk` para baixar.
+1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.3.0-debug-signed.apk` para baixar.
 2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 
