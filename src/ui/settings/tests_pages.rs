@@ -39,6 +39,10 @@ fn every_option_set(dir: &Path) -> LaunchConfig {
     config.animate_mascot = false;
     config.locale = Locale::EsEs;
     config.game_profiles_off.insert("org.example.game".into());
+    config.look = crate::ui::look::Look {
+        accent: crate::ui::look::Accent::Violet,
+        corners: crate::ui::look::Corners::Rounded,
+    };
     config.remote = RemoteConfig {
         share_on_start: true,
         port: 50_000,
@@ -59,7 +63,7 @@ fn saved_keys(json: &serde_json::Value) -> Vec<String> {
     let mut keys = Vec::new();
     for (key, value) in json.as_object().unwrap() {
         match (key.as_str(), value) {
-            ("hardware" | "remote", serde_json::Value::Object(inner)) => {
+            ("hardware" | "remote" | "look", serde_json::Value::Object(inner)) => {
                 keys.extend(inner.keys().map(|inner| format!("{key}.{inner}")));
             }
             _ => keys.push(key.clone()),
@@ -193,6 +197,46 @@ fn a_file_of_the_previous_version_loads_and_saves_unchanged() {
     assert_eq!(serde_json::to_value(&loaded).unwrap(), older);
     assert_eq!(loaded.locale, Locale::EnUs);
     assert!(loaded.uma_vulkan() && loaded.performance_power() && !loaded.guest_drivers());
+    // Without a look: Home's default orange with angular corners.
+    assert_eq!(loaded.look, crate::ui::look::Look::default());
+}
+
+#[test]
+fn the_look_is_saved_only_once_chosen_and_survives_a_bad_value() {
+    use crate::ui::look::{Accent, Corners, Look};
+    let dir = tempfile::tempdir().unwrap();
+    let prefs = dir.path().join("launcher.json");
+    let mut config = LaunchConfig::load(None, dir.path().into(), None, &prefs);
+    assert_eq!(config.look, Look::default());
+    write_json(&prefs, &config).unwrap();
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&prefs).unwrap()).unwrap();
+    assert!(saved.get("look").is_none(), "{saved}");
+    config.look = Look {
+        accent: Accent::Green,
+        corners: Corners::Rounded,
+    };
+    write_json(&prefs, &config).unwrap();
+    let saved: serde_json::Value = serde_json::from_slice(&fs::read(&prefs).unwrap()).unwrap();
+    assert_eq!(
+        saved["look"],
+        serde_json::json!({"accent": "green", "corners": "rounded"})
+    );
+    let loaded = LaunchConfig::load(None, dir.path().into(), None, &prefs);
+    assert_eq!(loaded.look, config.look);
+    // A look this client does not know keeps the rest of the file.
+    let mut odd = saved.clone();
+    odd["look"] = serde_json::json!({"accent": "plaid", "corners": "rounded"});
+    odd["show_fps"] = serde_json::json!(false);
+    fs::write(&prefs, serde_json::to_vec(&odd).unwrap()).unwrap();
+    let loaded = LaunchConfig::load(None, dir.path().into(), None, &prefs);
+    assert_eq!(loaded.look.accent, Accent::Orange);
+    assert_eq!(loaded.look.corners, Corners::Rounded);
+    assert!(!loaded.show_fps);
+    odd["look"] = serde_json::json!("purple");
+    fs::write(&prefs, serde_json::to_vec(&odd).unwrap()).unwrap();
+    let loaded = LaunchConfig::load(None, dir.path().into(), None, &prefs);
+    assert_eq!(loaded.look, Look::default());
+    assert!(!loaded.show_fps);
 }
 
 fn texts(output: &egui::FullOutput) -> Vec<String> {

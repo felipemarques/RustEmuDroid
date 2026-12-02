@@ -93,6 +93,14 @@ pub(super) struct LaunchConfig {
         skip_serializing_if = "RemoteConfig::is_default"
     )]
     pub remote: RemoteConfig,
+    /// Accent colour and corner style, shared with Android Home. Older files
+    /// have none and take the default; written only when changed.
+    #[serde(
+        default,
+        deserialize_with = "lenient_choice",
+        skip_serializing_if = "super::look::Look::is_default"
+    )]
+    pub look: super::look::Look,
 }
 
 /// Remote play settings.
@@ -436,6 +444,7 @@ impl LaunchConfig {
             locale: Locale::default(),
             game_profiles_off: BTreeSet::new(),
             remote: RemoteConfig::default(),
+            look: Default::default(),
         }
     }
 

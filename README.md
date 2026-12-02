@@ -6,6 +6,8 @@ RustEmuDroid runs Android games and apps in one desktop window on x86-64 Windows
 
 ![RustEmuDroid with the Android game library open](docs/screenshots/en-us/games.png)
 
+From v1.2.0, Android Home has three tabs on its left rail. **Games** opens with **Continue playing**: the game you last opened from Home and a **PLAY** button, above your games in the order you open them most from Home, each with when you last played it. **Apps** shows everything else as icons. **Theme** picks the accent color (orange, magenta, cyan, violet, amber or green) and angular or rounded corners. The same choice is under **Settings → Display → Color and corners** on the computer, and changing it in one place changes both. The search box filters the open tab. Home counts only the games opened from Home and reads nothing from other apps.
+
 *The games in this screenshot were installed on the test profile. A new profile starts with the apps supplied by its Android image.*
 
 ## Run a prebuilt version
@@ -86,7 +88,7 @@ From v1.0.0, Settings (the gear in the title bar, or **Settings** on the session
 
 | Page | What it holds |
 |---|---|
-| **Display** | Refresh rate, FPS counter, window options and, on Windows, the picture in the panel. |
+| **Display** | Refresh rate, FPS counter, window options, on Windows the picture in the panel, and the accent color and corners shared with Android Home. |
 | **Performance** | On Windows: the best performance power mode, the performance engine and the Vulkan memory cache. |
 | **Graphics** | Rendering mode, Vulkan graphics card, shared Vulkan memory and the corrected Android graphics drivers. |
 | **Device** | Device model and camera. |
@@ -474,7 +476,7 @@ For a repeatable graphics test on Windows, try **FPS WW2 URP → Start Game → 
 | [Display and input](src/display.rs) | Subscribes to `EmulatorController.streamScreenshot` over authenticated local gRPC, retains the latest pending RGBA frame and forwards touch and key input. On Windows the panel by default holds the engine's render surface as a child window, so the engine presents straight into the client's window, and the client draws its overlays above it in a layered window, watches that the engine answers and that the picture lives, and falls back to copied frames by itself (v0.26.0). When frames are copied, on Windows the engine writes each frame into a named memory region the client creates, and the messages only announce it (v0.25.0, verified with the performance engine). On Linux, and whenever the engine refuses the region, does not write into it, shows no picture through it or a read fails, the pixels travel inside the messages. [Engine surface](src/display/engine_window.rs) · [Shared region](src/display/shared_frames.rs) · [When it is used and when the client falls back](src/display/adaptive_video/shared.rs) |
 | [Audio output](src/audio_output.rs) | Lists the computer's audio outputs and plans the engine's start for the chosen one: nothing changes for the system default, `QEMU_PA_SINK` on Linux, `-no-audio` on Windows. There the window plays the engine's audio stream on the chosen device, falls back to the default output and returns, and stops the device stream after 5 seconds of silence (v0.27.0). [Player](src/audio_output/windows.rs) · [Device choice](src/audio_output/windows/route.rs) · [Engine stream](src/display/audio.rs) |
 | [Instances](src/instances.rs) | The `instances.json` list, earlier profiles listed where they are, making, copying (sparse files stay sparse), renaming and deleting, each instance's `config.ini` keys, the measured disk space and the requests to the windows to close or move. [Manager](src/ui/manager.rs) · [Window side](src/ui/instance_window.rs) · [Command line](src/instances/cli.rs) |
-| [Android Home](android/home) | Native Android activity. Reads launcher entries through PackageManager and uses app banners or icons. The desktop client installs the embedded development APK through ADB. |
+| [Android Home](android/home) | Native Android activity with Games, Apps and Theme tabs. Reads launcher entries through PackageManager, uses app banners or icons and records its own launches for **Continue playing** and the order of Games. Exchanges the accent color and corners with the client through an ADB broadcast, and carries Inter and Space Grotesk under the SIL Open Font License. The desktop client installs the embedded development APK through ADB. |
 
 Run `cargo test --locked --features ui` for the offline tests. On Linux they also build and run the video memory protection library's own test, which needs a C compiler. [GitHub Actions](.github/workflows/build.yml) tests and builds release binaries for Windows and Ubuntu x86-64 on pushes, pull requests and manual runs. Guest tests require a local AVD. To repeat the native Windows close test, set `RUSTEMUDROID_TEST_STATE` to the absolute directory of an idle launcher profile, then run `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.
 

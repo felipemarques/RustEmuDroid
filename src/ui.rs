@@ -6,6 +6,7 @@ mod help;
 pub(crate) mod i18n;
 mod instance_options;
 mod instance_window;
+pub(crate) mod look;
 pub(crate) mod manager;
 mod mascot;
 mod prefs_problem;
@@ -547,6 +548,7 @@ impl Launcher {
                     });
                     let mut controls = Controls::new(adb, console, avd.clone());
                     controls.set_locale(self.config.locale);
+                    controls.set_look(self.config.look);
                     self.controls = Some(controls);
                     let mut display = Display::open(console, rpc, avd.clone(), ctx);
                     display.enable_native_texture(gl);
@@ -962,6 +964,7 @@ impl Launcher {
                 }
             }
             Some(Update::ThirtyTwoBit { apk, abis, .. }) => self.offer_thirty_two_bit(apk, abis),
+            Some(Update::HomeLook { sent, home }) => self.adopt_home_look(sent, home),
             _ => {}
         }
         self.watch_game_profiles(ctx);

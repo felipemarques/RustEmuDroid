@@ -27,12 +27,18 @@ with tempfile.TemporaryDirectory() as tmp:
     drawable = res / "drawable-nodpi"
     drawable.mkdir()
     shutil.copyfile(home.parents[1] / "assets/rustemudroid.png", drawable / "brand.png")
+    # The desktop client's fonts and their licences (SIL Open Font License 1.1).
+    fonts = work / "assets" / "fonts"
+    fonts.mkdir(parents=True)
+    for font in ("Inter-Regular.ttf", "Inter-SemiBold.ttf", "SpaceGrotesk-Bold.ttf",
+                 "Inter-OFL.txt", "SpaceGrotesk-OFL.txt", "README.txt"):
+        shutil.copyfile(home.parents[1] / "assets/fonts" / font, fonts / font)
     jar = args.android_jar.resolve()
     bt = args.build_tools.resolve()
     generated = work / "generated"
     generated.mkdir()
     run(bt / ("aapt" + suffix), "package", "-f", "-M", home / "AndroidManifest.xml",
-        "-S", res, "-I", jar, "-F", work / "home.apk", "-J", generated)
+        "-S", res, "-A", work / "assets", "-I", jar, "-F", work / "home.apk", "-J", generated)
     classes = work / "classes"
     classes.mkdir()
     run("javac", "--release", "8", "-encoding", "UTF-8", "-classpath", jar, "-d", classes,

@@ -2,6 +2,7 @@
 <resources>
     <string name="games">Jogos</string>
     <string name="apps">Aplicativos</string>
+    <string name="theme">Tema</string>
     <string name="search_games">Buscar jogo</string>
     <string name="search_apps">Buscar aplicativo</string>
     <string name="move_to_apps">Mover para Aplicativos</string>
@@ -10,4 +11,38 @@
     <string name="no_apps">Nenhum aplicativo instalado</string>
     <string name="no_results">Nenhum resultado</string>
     <string name="launch_failed">O Android não conseguiu abrir %1$s</string>
+    <string name="heading_games">Seus jogos</string>
+    <string name="heading_theme">Aparência</string>
+    <string name="kicker_theme">PERSONALIZAR</string>
+    <string name="continue_playing">CONTINUAR JOGANDO</string>
+    <string name="start_playing">COMECE A JOGAR</string>
+    <string name="play">JOGAR</string>
+    <string name="play_game">Jogar %1$s</string>
+    <string name="played_today">Jogado hoje</string>
+    <string name="played_yesterday">Jogado ontem</string>
+    <string name="never_played">Ainda não jogado</string>
+    <string name="theme_kicker">TEMA</string>
+    <string name="theme_note">A cor de destaque e os cantos valem para esta tela e para o RustEmuDroid no computador.</string>
+    <string name="corners_angular">Cantos angulares</string>
+    <string name="corners_rounded">Cantos arredondados</string>
+    <plurals name="games_installed">
+        <item quantity="one">%d JOGO INSTALADO</item>
+        <item quantity="other">%d JOGOS INSTALADOS</item>
+    </plurals>
+    <plurals name="apps_count">
+        <item quantity="one">%d APLICATIVO</item>
+        <item quantity="other">%d APLICATIVOS</item>
+    </plurals>
+    <plurals name="played_days">
+        <item quantity="one">Jogado há %d dia</item>
+        <item quantity="other">Jogado há %d dias</item>
+    </plurals>
+    <string-array name="accents">
+        <item>Laranja</item>
+        <item>Magenta</item>
+        <item>Ciano</item>
+        <item>Violeta</item>
+        <item>Âmbar</item>
+        <item>Verde</item>
+    </string-array>
 </resources>
