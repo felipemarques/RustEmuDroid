@@ -29,6 +29,8 @@ pub(super) struct InstanceSettings {
     mute: bool,
     mute_minimized: bool,
     saved_sound: (bool, bool),
+    /// The memory the engine gave Android at its last start, if it raised it.
+    ram_used: Option<u32>,
 }
 
 impl InstanceSettings {
@@ -49,13 +51,14 @@ impl InstanceSettings {
             state: state.to_owned(),
             android: instances::is_profile(&root),
             id: entry.map(|e| e.id.clone()),
-            root,
             hardware,
             saved_hardware: hardware,
             shape: Shape::of(hardware.screen),
             mute: sound.0,
             mute_minimized: sound.1,
             saved_sound: sound,
+            ram_used: avd_config::used_ram(&root).filter(|&used| used != hardware.ram_mb),
+            root,
         })
     }
 
@@ -211,6 +214,22 @@ pub(super) fn memory(ui: &mut egui::Ui, settings: &mut InstanceSettings, l: Loca
             }
         },
     );
+    if let Some(used) = settings.ram_used
+        && settings.hardware.ram_mb == settings.saved_hardware.ram_mb
+    {
+        theme::label(
+            ui,
+            &format!(
+                "{} {}.",
+                l.pick(
+                    "No último início, o motor deu ao Android",
+                    "At the last start, the engine gave Android",
+                    "En el último inicio, el motor dio a Android",
+                ),
+                avd_config::memory(used)
+            ),
+        );
+    }
 }
 
 pub(super) fn cores_note(ui: &mut egui::Ui, l: Locale) {

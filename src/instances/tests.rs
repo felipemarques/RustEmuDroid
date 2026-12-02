@@ -518,3 +518,26 @@ fn requests_reach_the_window_once() {
     assert!(session::client(root).is_none());
     assert_eq!(session::state(root), State::Stopped);
 }
+
+#[test]
+fn the_memory_shown_is_what_the_engine_gave_android_last_time() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    profile(root, "android-37.0");
+    let avd = root.join("avd/RustEmuDroid.avd");
+    let at = |name: &str, seconds: u64| {
+        let file = OpenOptions::new().write(true).open(avd.join(name)).unwrap();
+        file.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds))
+            .unwrap();
+    };
+    assert_eq!(avd_config::facts(root).memory_mb(), Some(8192));
+    // The engine raised the memory at the last start.
+    fs::write(avd.join("hardware-qemu.ini"), "hw.ramSize = 4096\n").unwrap();
+    at("config.ini", 1_000);
+    at("hardware-qemu.ini", 2_000);
+    let facts = avd_config::facts(root);
+    assert_eq!((facts.ram_mb, facts.memory_mb()), (Some(8192), Some(4096)));
+    // Settings changed since: the new setting is what counts.
+    at("config.ini", 3_000);
+    assert_eq!(avd_config::facts(root).memory_mb(), Some(8192));
+}

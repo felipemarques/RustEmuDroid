@@ -190,7 +190,7 @@ impl Manager {
             .iter()
             .filter(|r| r.state == State::Running)
             .collect();
-        let reserved: u32 = running.iter().filter_map(|r| r.facts.ram_mb).sum();
+        let reserved: u32 = running.iter().filter_map(|r| r.facts.memory_mb()).sum();
         let (running_count, total) = (running.len(), self.rows.len());
         egui::SidePanel::left("manager-rail")
             .exact_width(168.)
@@ -577,7 +577,7 @@ impl Manager {
         text(columns[3], &avd_config::android_label(row.facts.api), INK);
         text(
             columns[4],
-            &Hardware::cores_and_memory(row.facts.cores, row.facts.ram_mb),
+            &Hardware::cores_and_memory(row.facts.cores, row.facts.memory_mb()),
             INK,
         );
         text(

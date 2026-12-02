@@ -245,21 +245,27 @@ pub(super) fn caption(ui: &mut Ui, text: &str) {
 
 /// A whole number with − and + buttons.
 pub(super) fn stepper(ui: &mut Ui, value: &mut u32, range: std::ops::RangeInclusive<u32>) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 0.;
-        if ui.add_sized([36., 36.], egui::Button::new("−")).clicked() {
-            *value = value.saturating_sub(1).max(*range.start());
-        }
-        let (rect, _) = ui.allocate_exact_size(vec2(44., 36.), Sense::hover());
-        ui.painter().text(
-            rect.center(),
-            Align2::CENTER_CENTER,
-            value.to_string(),
-            FontId::proportional(15.),
-            INK,
-        );
-        if ui.add_sized([36., 36.], egui::Button::new("+")).clicked() {
-            *value = (*value + 1).min(*range.end());
-        }
-    });
+    // Left to right even inside a right-aligned row: − before +.
+    let size = vec2(36. + 44. + 36., 36.);
+    ui.allocate_ui_with_layout(
+        size,
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.spacing_mut().item_spacing.x = 0.;
+            if ui.add_sized([36., 36.], egui::Button::new("−")).clicked() {
+                *value = value.saturating_sub(1).max(*range.start());
+            }
+            let (rect, _) = ui.allocate_exact_size(vec2(44., 36.), Sense::hover());
+            ui.painter().text(
+                rect.center(),
+                Align2::CENTER_CENTER,
+                value.to_string(),
+                FontId::proportional(15.),
+                INK,
+            );
+            if ui.add_sized([36., 36.], egui::Button::new("+")).clicked() {
+                *value = (*value + 1).min(*range.end());
+            }
+        },
+    );
 }

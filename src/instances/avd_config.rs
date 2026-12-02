@@ -207,6 +207,10 @@ pub(crate) fn property<'a>(text: &'a str, name: &str) -> Option<&'a str> {
 pub(crate) struct Facts {
     pub cores: Option<u32>,
     pub ram_mb: Option<u32>,
+    /// The memory the engine gave Android at its last start, when the
+    /// settings have not changed since: it may raise a value an image needs
+    /// more than (its log says so).
+    pub ram_used_mb: Option<u32>,
     pub screen: Option<Screen>,
     pub play_store: bool,
     /// The Android API level of the image (`target=android-37.0`).
@@ -245,11 +249,32 @@ pub(crate) fn facts(root: &Path) -> Facts {
     Facts {
         cores: number(CORES),
         ram_mb: ram,
+        ram_used_mb: used_ram(root),
         screen,
         play_store: property(&config, "PlayStore.enabled")
             .is_some_and(|value| value.eq_ignore_ascii_case("true") || value == "yes")
             || property(&config, "tag.id").is_some_and(|tag| tag.contains("playstore")),
         api,
+    }
+}
+
+/// `hw.ramSize` of the engine's own record of the last start
+/// (`hardware-qemu.ini`), if it is newer than `config.ini`.
+pub(crate) fn used_ram(root: &Path) -> Option<u32> {
+    let avd = root.join("avd/RustEmuDroid.avd");
+    let modified = |name: &str| fs::metadata(avd.join(name)).and_then(|m| m.modified()).ok();
+    if modified("hardware-qemu.ini")? < modified("config.ini")? {
+        return None;
+    }
+    let text = fs::read_to_string(avd.join("hardware-qemu.ini")).ok()?;
+    property(&text, RAM)?.parse().ok()
+}
+
+impl Facts {
+    /// The memory Android has: what the engine used last time, else the
+    /// setting.
+    pub(crate) fn memory_mb(&self) -> Option<u32> {
+        self.ram_used_mb.or(self.ram_mb)
     }
 }
 

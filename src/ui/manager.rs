@@ -299,6 +299,12 @@ impl Manager {
     }
 
     pub(super) fn start(&mut self, id: &str) {
+        self.launch_one(id, true);
+    }
+
+    /// Opens an instance's window; `announce` says so in the toast (not in
+    /// a batch, whose own message stays).
+    fn launch_one(&mut self, id: &str, announce: bool) {
         let l = self.locale;
         let Some(row) = self.row(id) else { return };
         let name = row.instance.name.clone();
@@ -310,14 +316,16 @@ impl Manager {
             Ok(child) => {
                 self.children.push(child);
                 self.launched.insert(id.to_owned(), Instant::now());
-                self.say(format!(
-                    "{name} {}",
-                    l.pick(
-                        "iniciando em uma janela própria…",
-                        "starting in a window of its own…",
-                        "iniciándose en una ventana propia…",
-                    )
-                ));
+                if announce {
+                    self.say(format!(
+                        "{name} {}",
+                        l.pick(
+                            "iniciando em uma janela própria…",
+                            "starting in a window of its own…",
+                            "iniciándose en una ventana propia…",
+                        )
+                    ));
+                }
             }
             Err(error) => self.say(format!("{name}: {error}")),
         }
@@ -413,7 +421,7 @@ impl Manager {
             return;
         }
         if let Some(id) = self.batch.pop_front() {
-            self.start(&id);
+            self.launch_one(&id, false);
             self.next_start =
                 Instant::now() + Duration::from_secs(self.registry.manager.batch_interval.into());
         }

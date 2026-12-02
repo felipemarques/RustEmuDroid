@@ -505,7 +505,7 @@ fn list(base: &Path, l: Locale) -> Result<()> {
             instance.id.clone(),
             instance.name.clone(),
             avd_config::android_label(facts.api),
-            Hardware::cores_and_memory(facts.cores, facts.ram_mb),
+            Hardware::cores_and_memory(facts.cores, facts.memory_mb()),
             facts.screen.map_or_else(|| "—".to_owned(), Screen::short),
             disk::human(disk::usage(&root, base), l),
             state_label(state, l).to_owned(),

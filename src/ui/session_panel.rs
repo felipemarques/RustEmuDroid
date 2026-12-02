@@ -443,7 +443,8 @@ impl ProfileFacts {
                 (!image.is_empty()).then(|| std::path::Path::new(image)),
             ),
             cores: number("hw.cpu.ncore"),
-            ram_mb: number("hw.ramSize"),
+            // What the engine gave Android, when it raised the setting.
+            ram_mb: crate::instances::avd_config::used_ram(state).or(number("hw.ramSize")),
             screen: number("hw.lcd.width").zip(number("hw.lcd.height")),
             refresh: number("hw.lcd.vsync").and_then(|hz| u16::try_from(hz).ok()),
         }
