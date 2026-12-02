@@ -119,15 +119,16 @@ impl Launcher {
         if let Some(view) = *self.remote.panel.lock().unwrap() {
             let [left, top, right, bottom] = view.rect;
             println!(
-                "remote_host_panel window={} rect={left},{top},{right},{bottom} rotation={}",
-                view.window, view.rotation
+                "remote_host_panel window={} rect={left},{top},{right},{bottom} rotation={} covered={}",
+                view.window, view.rotation, view.covered
             );
         }
         crate::remote::cli::print_host_stats(&status);
     }
 
-    /// Once per frame, after the panel is drawn: where it showed Android.
-    pub(super) fn publish_panel_view(&mut self, frame: &eframe::Frame) {
+    /// Once per frame, after everything over the panel is drawn: where it
+    /// showed Android, and whether the client's own windows cover it.
+    pub(super) fn publish_panel_view(&mut self, ctx: &egui::Context, frame: &eframe::Frame) {
         let sharing = self.remote.host.is_some();
         let tap = sharing.then(|| self.remote.frames.clone());
         if let Some(display) = &mut self.display {
@@ -143,12 +144,11 @@ impl Launcher {
                     window: window_handle(frame)?,
                     rect,
                     rotation,
+                    covered: client_ui_over(ctx, rect),
+                    cleared: None,
                 })
             });
-        let mut shared = self.remote.panel.lock().unwrap();
-        if *shared != view {
-            *shared = view;
-        }
+        crate::remote::publish_view(&self.remote.panel, view, Instant::now());
     }
 
     /// Once per frame: the remote windows and what keeps the host current.
@@ -357,6 +357,55 @@ impl Launcher {
     }
 }
 
+/// Whether the client draws anything of its own over the picture at `rect`
+/// (physical pixels of the window's client area) in this frame: a window,
+/// dialog, menu, popup or tooltip, or the window's bars laid over the
+/// picture in fullscreen. What the panel draws on the picture itself (the
+/// controls' key hints, the picture) is part of the play picture.
+fn client_ui_over(ctx: &egui::Context, rect: [i32; 4]) -> bool {
+    let scale = ctx.pixels_per_point();
+    let picture = egui::Rect::from_min_max(
+        egui::pos2(rect[0] as f32 / scale, rect[1] as f32 / scale),
+        egui::pos2(rect[2] as f32 / scale, rect[3] as f32 / scale),
+    )
+    // Something that only touches the picture's edge does not cover it.
+    .shrink(1.0);
+    if !picture.is_positive() {
+        return false;
+    }
+    // The panels leave less room than the picture takes: bars lie over it.
+    if !ctx.available_rect().expand(1.0).contains_rect(picture) {
+        return true;
+    }
+    let layers: Vec<egui::LayerId> = ctx.memory(|memory| {
+        memory
+            .layer_ids()
+            .filter(|id| id.order != egui::Order::Background)
+            .collect()
+    });
+    let transforms: Vec<_> = layers
+        .iter()
+        .map(|id| ctx.layer_transform_to_global(*id))
+        .collect();
+    ctx.graphics(|graphics| {
+        layers.iter().zip(transforms).any(|(id, transform)| {
+            graphics.get(*id).is_some_and(|list| {
+                list.all_entries().any(|clipped| {
+                    if matches!(clipped.shape, egui::Shape::Noop) {
+                        return false;
+                    }
+                    let shown = clipped
+                        .shape
+                        .visual_bounding_rect()
+                        .intersect(clipped.clip_rect);
+                    let shown = transform.map_or(shown, |t| t * shown);
+                    shown.is_positive() && shown.intersects(picture)
+                })
+            })
+        })
+    })
+}
+
 /// The client's top-level window.
 #[cfg(windows)]
 fn window_handle(frame: &eframe::Frame) -> Option<isize> {
@@ -370,4 +419,76 @@ fn window_handle(frame: &eframe::Frame) -> Option<isize> {
 #[cfg(not(windows))]
 fn window_handle(_: &eframe::Frame) -> Option<isize> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Whether `client_ui_over` finds something of the client's own over
+    /// `picture` (pixels, at one pixel per point) in a frame of a 1000×600
+    /// window: the panel draws the picture and a key hint on it, then
+    /// `draw` adds whatever else.
+    fn covered(bars: bool, picture: [i32; 4], draw: impl Fn(&egui::Context)) -> bool {
+        let ctx = egui::Context::default();
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1000., 600.),
+            )),
+            ..Default::default()
+        };
+        let mut found = false;
+        // Windows know their size from the second frame on.
+        for _ in 0..3 {
+            let _ = ctx.run(input.clone(), |ctx| {
+                if bars {
+                    egui::TopBottomPanel::top("bar").show(ctx, |ui| ui.label("tools"));
+                }
+                egui::CentralPanel::default().show(ctx, |ui| {
+                    let [left, top, right, bottom] = picture.map(|v| v as f32);
+                    let rect =
+                        egui::Rect::from_min_max(egui::pos2(left, top), egui::pos2(right, bottom));
+                    ui.painter()
+                        .rect_filled(rect, 0., egui::Color32::DARK_GREEN);
+                    ui.painter()
+                        .circle_filled(rect.center(), 20., egui::Color32::WHITE);
+                });
+                draw(ctx);
+                found = client_ui_over(ctx, picture);
+            });
+        }
+        found
+    }
+
+    #[test]
+    fn only_the_client_own_windows_over_the_picture_cover_it() {
+        let picture = [100, 50, 900, 500];
+        // The picture with its key hint: Android's picture to share.
+        assert!(!covered(false, picture, |_| {}));
+        // A window or dialog over it.
+        assert!(covered(false, picture, |ctx| {
+            egui::Window::new("Settings")
+                .fixed_pos([300., 200.])
+                .show(ctx, |ui| ui.label("theme"));
+        }));
+        // A tooltip or menu over it.
+        assert!(covered(false, picture, |ctx| {
+            egui::Area::new("tip".into())
+                .order(egui::Order::Tooltip)
+                .fixed_pos([880., 480.])
+                .show(ctx, |ui| ui.label("Settings"));
+        }));
+        // A window beside the picture leaves it alone.
+        assert!(!covered(false, picture, |ctx| {
+            egui::Area::new("beside".into())
+                .order(egui::Order::Middle)
+                .fixed_pos([910., 510.])
+                .show(ctx, |ui| ui.label("x"));
+        }));
+        // Fullscreen: the bars shown over the picture cover it; with the
+        // picture below them, they do not.
+        assert!(covered(true, [0, 0, 1000, 600], |_| {}));
+        assert!(!covered(true, [0, 60, 1000, 600], |_| {}));
+    }
 }

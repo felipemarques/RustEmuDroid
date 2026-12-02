@@ -24,7 +24,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
     thread,
-    time::{Instant, SystemTime},
+    time::{Duration, Instant, SystemTime},
 };
 use tokio::sync::mpsc;
 
@@ -86,11 +86,58 @@ pub(crate) struct PanelView {
     pub rect: [i32; 4],
     /// The engine's quarter turns of the picture shown.
     pub rotation: i32,
+    /// The client draws its own windows, dialogs, menus, tooltips or bars
+    /// over the picture. They stay on this computer: a paired device never
+    /// controls the client, so it gets Android's picture from elsewhere
+    /// meanwhile and touches what it sees.
+    pub covered: bool,
+    /// When the client's own windows last left the picture; none: not since
+    /// the panel started showing it.
+    pub cleared: Option<Instant>,
+}
+
+/// The window's picture goes back to the sessions only once the client's
+/// own windows have been off the picture this long: a tooltip that comes
+/// and goes does not switch the stream back and forth, and a picture taken
+/// while one was still shown never leaves.
+pub(crate) const COVER_CLEAR: Duration = Duration::from_millis(500);
+
+impl PanelView {
+    /// This view, shown at `now` after `previous`: notes when the client's
+    /// own windows left the picture.
+    pub(crate) fn after(mut self, previous: Option<&PanelView>, now: Instant) -> Self {
+        if !self.covered {
+            self.cleared = match previous {
+                Some(previous) if previous.covered => Some(now),
+                Some(previous) => previous.cleared,
+                None => None,
+            };
+        }
+        self
+    }
+
+    /// Whether the window's picture shows Android only at `now`, with no
+    /// window of the client's own over it.
+    pub(crate) fn android_only(&self, now: Instant) -> bool {
+        !self.covered
+            && self
+                .cleared
+                .is_none_or(|at| now.saturating_duration_since(at) >= COVER_CLEAR)
+    }
 }
 
 /// The panel's latest [`PanelView`]; `None` while the panel does not show
 /// Android's picture.
 pub(crate) type PanelWatch = Arc<Mutex<Option<PanelView>>>;
+
+/// Puts what the panel showed in this frame into `watch`.
+pub(crate) fn publish_view(watch: &PanelWatch, view: Option<PanelView>, now: Instant) {
+    let mut shared = watch.lock().unwrap();
+    let view = view.map(|view| view.after(shared.as_ref(), now));
+    if *shared != view {
+        *shared = view;
+    }
+}
 
 /// What the panel shows about the host.
 #[derive(Clone, Debug, Default)]
@@ -265,4 +312,49 @@ pub(crate) fn computer_name() -> String {
                 .filter(|name| !name.is_empty())
         })
         .unwrap_or_else(|| "RustEmuDroid".into())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn view(covered: bool) -> PanelView {
+        PanelView {
+            window: 1,
+            rect: [0, 0, 1600, 900],
+            rotation: 0,
+            covered,
+            cleared: None,
+        }
+    }
+
+    #[test]
+    fn the_window_picture_comes_back_only_after_the_client_windows_stay_away() {
+        let watch = PanelWatch::default();
+        let start = Instant::now();
+        let at = |ms| start + Duration::from_millis(ms);
+        publish_view(&watch, Some(view(false)), at(0));
+        let shown = |ms| watch.lock().unwrap().unwrap().android_only(at(ms));
+        assert!(shown(0), "never covered: the window at once");
+        // A window of the client opens over the picture: off at once.
+        publish_view(&watch, Some(view(true)), at(100));
+        assert!(!shown(100));
+        // Still open, with no frame drawn for a long time.
+        assert!(!shown(5_000));
+        // It closes; the window's picture waits for the clear time.
+        publish_view(&watch, Some(view(false)), at(6_000));
+        assert!(!shown(6_000));
+        assert!(!shown(6_000 + COVER_CLEAR.as_millis() as u64 - 1));
+        // A tooltip blinks before the time is up: it starts again.
+        publish_view(&watch, Some(view(true)), at(6_300));
+        publish_view(&watch, Some(view(false)), at(6_350));
+        publish_view(&watch, Some(view(false)), at(6_500));
+        assert!(!shown(6_700));
+        assert!(shown(6_350 + COVER_CLEAR.as_millis() as u64));
+        // The panel stops showing Android, then shows it again.
+        publish_view(&watch, None, at(8_000));
+        assert!(watch.lock().unwrap().is_none());
+        publish_view(&watch, Some(view(false)), at(8_100));
+        assert!(shown(8_100));
+    }
 }

@@ -2,9 +2,12 @@
 //! and records the touches it gets; the host shares it on the loopback
 //! interface with the software encoder; a client pairs with the link,
 //! decodes, reads the numbers back, touches, asks for a keyframe, lives
-//! through packet loss, and is refused once unpaired or revoked.
+//! through packet loss, and is refused once unpaired or revoked. The host
+//! runs as in the panel, whose picture the client's own window covers: the
+//! device gets Android's picture only, at the size the panel shows it, and
+//! its touches reach Android.
 use super::{
-    EngineLink, HostCommand, HostOptions, RemoteHost,
+    EngineLink, HostCommand, HostOptions, PanelView, PanelWatch, RemoteHost,
     client::{ClientOptions, ClientState, RemoteClient, Target},
 };
 use crate::display::fake_engine::{FakeEngine, Files, read_barcode};
@@ -85,6 +88,17 @@ fn a_paired_client_sees_the_frames_touches_android_and_is_refused_once_revoked()
     options.bind = vec!["127.0.0.1".parse().unwrap()];
     options.encoder = EncoderChoice::Software;
     options.loss = Some(loss.clone());
+    // The panel shows Android at 480×270 under a window of the client's own
+    // (no real window: it is never captured while covered).
+    let panel = PanelWatch::default();
+    *panel.lock().unwrap() = Some(PanelView {
+        window: 0,
+        rect: [0, 0, 480, 270],
+        rotation: 0,
+        covered: true,
+        cleared: None,
+    });
+    options.panel = Some(panel.clone());
     let host = RemoteHost::start_with(
         EngineLink::Direct(channel),
         temp.path().join("host"),
@@ -167,6 +181,21 @@ fn a_paired_client_sees_the_frames_touches_android_and_is_refused_once_revoked()
         "behind the engine: {} of {drawn}",
         seen.last().unwrap()
     );
+    // From the engine, never from the covered window; on Windows (where the
+    // window is a source) at the size the panel shows.
+    wait_for(Duration::from_secs(5), "the session's source", || {
+        host.status().sessions[0].stats.source == "engine"
+    });
+    let size = {
+        let shared = phone.shared.lock().unwrap();
+        let frame = &shared.picture.as_ref().unwrap().frame;
+        [frame.width, frame.height]
+    };
+    if cfg!(windows) {
+        assert_eq!(size, [480, 270]);
+    } else {
+        assert_eq!(size, [640, 360]);
+    }
 
     // A touch reaches the engine with the remote ids and the engine's pixels.
     phone.send(Body::Touch(Touch {

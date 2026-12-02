@@ -611,6 +611,7 @@ impl Media {
                 subscribe,
                 panel: self.options.panel.clone(),
                 panel_frames: self.options.panel_frames.clone(),
+                engine_box: size.clone(),
             };
             std::thread::Builder::new()
                 .name("remote encoder".into())

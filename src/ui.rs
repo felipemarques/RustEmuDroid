@@ -911,7 +911,6 @@ impl eframe::App for Launcher {
             self.remote.engine_gone();
         }
         self.show_main(ctx, frame);
-        self.publish_panel_view(frame);
         if !self.external_dialog_open() {
             self.remote_frame(ctx);
         }
@@ -928,6 +927,9 @@ impl eframe::App for Launcher {
         }
         self.show_runtime_setup(ctx);
         self.show_prefs_problem(ctx);
+        // Once everything over the panel is drawn, before it shows: remote
+        // play never sends a picture with the client's own windows on it.
+        self.publish_panel_view(ctx, frame);
         // Last: whatever this frame drew over the panel stays visible over
         // an engine surface held by the client's window.
         if let Some(display) = &mut self.display {

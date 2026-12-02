@@ -9,7 +9,12 @@
 //!   minimised, from that window as the compositor shows it (`window`): the
 //!   remote device sees what the person at the computer sees, the engine does
 //!   no work for it, and the picture stays on the graphics card from the
-//!   compositor to the encoder.
+//!   compositor to the encoder. The client's own windows, dialogs, menus and
+//!   tooltips stay on this computer: while one is over the picture (and for
+//!   [`super::COVER_CLEAR`] after), the pictures come from the sources below,
+//!   at the size the window's had, so the remote device sees and touches
+//!   Android only. The controls' key hints are part of the play picture and
+//!   stay.
 //! - Otherwise from the frames the panel receives itself, while it copies
 //!   the engine's frames (`source::PanelFrames`): still no work for the
 //!   engine.
@@ -78,6 +83,8 @@ pub(super) struct Pictures {
     pub panel: Option<PanelWatch>,
     /// The frames the panel receives, when the host runs in the panel.
     pub panel_frames: Option<Arc<PanelFrames>>,
+    /// The box the engine fits its frames into (see `source::request_box`).
+    pub engine_box: watch::Sender<[u32; 2]>,
 }
 
 /// A picture this much before its turn still counts as on time.
@@ -214,6 +221,10 @@ pub(super) fn run(
     let mut source_said = false;
     let mut from_panel = false;
     let mut panel_seen = 0u64;
+    // While the client's own windows cover the panel's: the size its
+    // pictures have, which the other sources keep.
+    #[cfg_attr(not(windows), allow(unused_mut))]
+    let mut hold: Option<[u32; 2]> = None;
     loop {
         #[cfg(windows)]
         if let Some(panel) = &pictures.panel {
@@ -228,6 +239,9 @@ pub(super) fn run(
             ) {
                 window::Step::Ended => return,
                 window::Step::Working => {
+                    if hold.take().is_some() {
+                        release_box(&pictures.engine_box, &controls);
+                    }
                     if !from_window {
                         from_window = true;
                         source_said = true;
@@ -238,7 +252,19 @@ pub(super) fn run(
                     }
                     continue;
                 }
-                window::Step::Unavailable => {}
+                window::Step::Covered(size) => {
+                    // Before the engine's stream starts: its frames come at
+                    // the size the window's pictures have.
+                    if hold != Some(size) {
+                        hold = Some(size);
+                        hold_box(&pictures.engine_box, size);
+                    }
+                }
+                window::Step::Unavailable => {
+                    if hold.take().is_some() {
+                        release_box(&pictures.engine_box, &controls);
+                    }
+                }
             }
         }
         let panel_frames = pictures
@@ -255,8 +281,13 @@ pub(super) fn run(
             from_panel = panel_frames.is_some();
             let _ = pictures.subscribe.send(!from_panel);
             report.lock().unwrap().source = if from_panel { "panel" } else { "engine" };
+            // Kept while the client's windows cover the panel's: the stream
+            // goes back to the window with a keyframe and without waiting
+            // for a new encoder.
             #[cfg(windows)]
-            window.forget_encoder();
+            if hold.is_none() {
+                window.forget_encoder();
+            }
         }
         // With a window to go back to, it is looked at again soon.
         let wait = if pictures.panel.is_some() {
@@ -285,6 +316,10 @@ pub(super) fn run(
         if !pacing.due(&controls, now) {
             continue;
         }
+        let frame = match hold {
+            Some(size) => held(frame, size),
+            None => frame,
+        };
         let fps = target_fps(&controls);
         let bitrate = target_bitrate(&controls);
         let size = [frame.width, frame.height];
@@ -311,6 +346,12 @@ pub(super) fn run(
                     pacing.policy = KeyframePolicy::default();
                 }
                 Err(error) => {
+                    // The card may have no encoder left while the window's
+                    // is kept: that one goes first.
+                    #[cfg(windows)]
+                    if window.forget_encoder() {
+                        continue;
+                    }
                     report.lock().unwrap().error = Some(error.to_string());
                     std::thread::sleep(Duration::from_millis(500));
                     continue;
@@ -365,6 +406,82 @@ pub(super) fn fit(size: [u32; 2], side: u32) -> [u32; 2] {
     [even(size[0]), even(size[1])]
 }
 
+/// Asks the engine for frames of `size` (the box it fits them into).
+#[cfg_attr(not(windows), allow(dead_code))]
+fn hold_box(engine_box: &watch::Sender<[u32; 2]>, size: [u32; 2]) {
+    let side = size[0].max(size[1]);
+    engine_box.send_if_modified(|current| {
+        let changed = *current != [side, side];
+        *current = [side, side];
+        changed
+    });
+}
+
+/// Gives the engine's box back to the session's quality.
+#[cfg_attr(not(windows), allow(dead_code))]
+fn release_box(engine_box: &watch::Sender<[u32; 2]>, controls: &Controls) {
+    let side = controls.side.load(Ordering::Relaxed);
+    if side > 0 {
+        hold_box(engine_box, [side, side]);
+    }
+}
+
+/// `frame` at `size`, the size the window's pictures had, when it shows the
+/// same picture at another size (a size the engine rounded otherwise, or the
+/// panel's own frames); a turned picture stays as it is.
+fn held(frame: SourceFrame, size: [u32; 2]) -> SourceFrame {
+    let [width, height] = [frame.width, frame.height];
+    if [width, height] == size || width == 0 || height == 0 || size[0] == 0 || size[1] == 0 {
+        return frame;
+    }
+    let ratio = |w: u32, h: u32| w as f64 / h as f64;
+    if (ratio(width, height) / ratio(size[0], size[1]) - 1.0).abs() > 0.02 {
+        return frame;
+    }
+    SourceFrame {
+        width: size[0],
+        height: size[1],
+        pixels: resize(&frame.pixels, [width, height], size).into(),
+        ..frame
+    }
+}
+
+/// RGBA pixels of `from` scaled to `to`, bilinear.
+fn resize(rgba: &[u8], from: [u32; 2], to: [u32; 2]) -> Vec<u8> {
+    let [fw, fh] = [from[0] as usize, from[1] as usize];
+    let [tw, th] = [to[0] as usize, to[1] as usize];
+    let mut out = vec![0u8; tw * th * 4];
+    // Where each target column or row samples the source: the two source
+    // pixels and the weight of the second, in 256ths.
+    let positions = |target: usize, source: usize| -> Vec<(usize, usize, u32)> {
+        let scale = source as f64 / target as f64;
+        (0..target)
+            .map(|t| {
+                let at = ((t as f64 + 0.5) * scale - 0.5).clamp(0.0, (source - 1) as f64);
+                let low = at.floor() as usize;
+                let high = (low + 1).min(source - 1);
+                (low, high, ((at - low as f64) * 256.0) as u32)
+            })
+            .collect()
+    };
+    let mix = |a: u32, b: u32, w: u32| (a * (256 - w) + b * w) >> 8;
+    let columns = positions(tw, fw);
+    for (y, (top, bottom, wy)) in positions(th, fh).into_iter().enumerate() {
+        let top = &rgba[top * fw * 4..(top + 1) * fw * 4];
+        let bottom = &rgba[bottom * fw * 4..(bottom + 1) * fw * 4];
+        let line = &mut out[y * tw * 4..(y + 1) * tw * 4];
+        for (pixel, &(left, right, wx)) in line.chunks_exact_mut(4).zip(&columns) {
+            for (c, value) in pixel.iter_mut().enumerate() {
+                let sample = |row: &[u8], x: usize| row[x * 4 + c] as u32;
+                let upper = mix(sample(top, left), sample(top, right), wx);
+                let lower = mix(sample(bottom, left), sample(bottom, right), wx);
+                *value = mix(upper, lower, wy) as u8;
+            }
+        }
+    }
+    out
+}
+
 #[cfg(windows)]
 mod window {
     //! Pictures from the panel's window, scaled and converted on the
@@ -377,6 +494,9 @@ mod window {
     pub(super) enum Step {
         /// The window gives pictures (or a picture was skipped).
         Working,
+        /// The client's own windows cover the panel's picture, whose
+        /// pictures would be sent at this size: the engine's stream is used.
+        Covered([u32; 2]),
         /// No pictures from the window now: the engine's stream is used.
         Unavailable,
         /// The session is over.
@@ -402,6 +522,18 @@ mod window {
     const FIRST_PICTURE: Duration = Duration::from_secs(2);
     const RETRY: Duration = Duration::from_secs(5);
 
+    /// Why the window's pictures were not sent lately.
+    #[derive(Clone, Copy, PartialEq, Eq)]
+    enum Away {
+        /// They are.
+        No,
+        /// The client's own windows covered the panel's picture.
+        Covered,
+        /// Anything else (no picture in the panel, a minimised window, a
+        /// failure).
+        Other,
+    }
+
     pub(super) struct WindowPath {
         choice: EncoderChoice,
         capture: Option<(WindowCapture, isize, Instant)>,
@@ -412,6 +544,12 @@ mod window {
         surfaces: bool,
         retry_at: Option<Instant>,
         seq: u32,
+        /// Until the window gives a new picture: why the stream comes from
+        /// elsewhere.
+        away: Away,
+        /// The stream came from elsewhere since the window's last picture:
+        /// the next one is a keyframe.
+        resumed: bool,
     }
 
     impl WindowPath {
@@ -424,12 +562,15 @@ mod window {
                 surfaces: choice != EncoderChoice::Software,
                 retry_at: None,
                 seq: 0,
+                away: Away::No,
+                resumed: false,
             }
         }
 
-        /// The next stream from the window starts with a new encoder.
-        pub(super) fn forget_encoder(&mut self) {
-            self.encoder = None;
+        /// The next stream from the window starts with a new encoder;
+        /// whether there was one.
+        pub(super) fn forget_encoder(&mut self) -> bool {
+            self.encoder.take().is_some()
         }
 
         fn give_up(&mut self, report: &Mutex<Report>, error: String) -> Step {
@@ -437,7 +578,32 @@ mod window {
             self.capture = None;
             self.encoder = None;
             self.retry_at = Some(Instant::now() + RETRY);
+            self.away = Away::Other;
+            self.resumed = true;
             Step::Unavailable
+        }
+
+        /// The window's pictures are not sent now (`step` says why). Those
+        /// that came meanwhile may show the client's own windows, or be old
+        /// by the time the window is used again: they are let go, and the
+        /// window counts as giving pictures again only once a new one comes.
+        fn away(&mut self, step: Step) -> Step {
+            if let Some((capture, _, _)) = &mut self.capture {
+                let _ = capture.next(Duration::ZERO);
+            }
+            self.away = match step {
+                Step::Covered(_) => Away::Covered,
+                _ => Away::Other,
+            };
+            self.resumed = true;
+            step
+        }
+
+        /// The size the window's pictures of `view` are sent at.
+        fn size(view: &PanelView, controls: &Controls) -> [u32; 2] {
+            let [left, top, right, bottom] = view.rect;
+            let size = [(right - left).max(0) as u32, (bottom - top).max(0) as u32];
+            fit(size, controls.side.load(Ordering::Relaxed))
         }
 
         #[allow(clippy::too_many_arguments)]
@@ -456,8 +622,12 @@ mod window {
             }
             let view: Option<PanelView> = *panel.lock().unwrap();
             let Some(view) = view else {
-                return Step::Unavailable;
+                return self.away(Step::Unavailable);
             };
+            latest.set_rotation(view.rotation);
+            if !view.android_only(Instant::now()) {
+                return self.away(Step::Covered(Self::size(&view, controls)));
+            }
             if self.retry_at.is_some_and(|at| Instant::now() < at) {
                 return Step::Unavailable;
             }
@@ -478,24 +648,40 @@ mod window {
             }
             let (capture, _, started) = self.capture.as_mut().unwrap();
             if capture.minimised() {
-                return Step::Unavailable;
+                return self.away(Step::Unavailable);
             }
-            latest.set_rotation(view.rotation);
             let picture = match capture.next(Duration::from_millis(50)) {
                 Ok(Some(picture)) => picture,
                 Ok(None) => {
                     if !self.pictured && started.elapsed() > FIRST_PICTURE {
                         return self.give_up(report, "the window gave no picture".into());
                     }
-                    return if self.pictured {
-                        Step::Working
-                    } else {
-                        Step::Unavailable
+                    // Back from elsewhere, a still window may give no new
+                    // picture for a while: the other source goes on, at the
+                    // window's size after the client's windows covered it.
+                    return match self.away {
+                        Away::No if self.pictured => Step::Working,
+                        Away::Covered => Step::Covered(Self::size(&view, controls)),
+                        _ => Step::Unavailable,
                     };
                 }
                 Err(error) => return self.give_up(report, error.to_string()),
             };
+            // The client's windows may have come over the picture while it
+            // was awaited: then it is not sent.
+            let view = match *panel.lock().unwrap() {
+                Some(view) if view.android_only(Instant::now()) => view,
+                Some(view) => {
+                    drop(picture);
+                    return self.away(Step::Covered(Self::size(&view, controls)));
+                }
+                None => {
+                    drop(picture);
+                    return self.away(Step::Unavailable);
+                }
+            };
             self.pictured = true;
+            self.away = Away::No;
             let received_us = unix_us();
             let now = Instant::now();
             if !pacing.due(controls, now) {
@@ -562,6 +748,9 @@ mod window {
                 if changed.is_ok() {
                     *current = bitrate;
                 }
+            }
+            if std::mem::take(&mut self.resumed) {
+                pacing.policy = KeyframePolicy::default();
             }
             let keyframe = pacing.policy.due(now);
             let started = Instant::now();
@@ -727,6 +916,7 @@ mod tests {
                         subscribe,
                         panel: None,
                         panel_frames: None,
+                        engine_box: watch::channel([0, 0]).0,
                     },
                     controls,
                     report,
@@ -793,6 +983,51 @@ mod tests {
         assert!(pacing.due(&controls, soon));
         pacing.sent(&controls, soon);
         assert!(!pacing.due(&controls, later + Duration::from_millis(20)));
+    }
+
+    #[test]
+    fn under_the_client_windows_other_frames_keep_the_window_size() {
+        // The panel's own frames, larger than the window's pictures were:
+        // scaled to their size, colours kept.
+        let mut big = frame(7, 1);
+        big.width = 1600;
+        big.height = 900;
+        big.pixels = Bytes::from(
+            (0..1600 * 900)
+                .flat_map(|i| {
+                    if i % 1600 < 800 {
+                        [255, 0, 0, 255]
+                    } else {
+                        [0, 0, 255, 255]
+                    }
+                })
+                .collect::<Vec<u8>>(),
+        );
+        let scaled = held(big.clone(), [1280, 720]);
+        assert_eq!((scaled.width, scaled.height), (1280, 720));
+        assert_eq!(scaled.pixels.len(), 1280 * 720 * 4);
+        assert_eq!((scaled.seq, scaled.timestamp_us), (7, 1));
+        let at = |x: usize, y: usize| &scaled.pixels[(y * 1280 + x) * 4..][..4];
+        assert_eq!(at(10, 10), [255, 0, 0, 255]);
+        assert_eq!(at(1270, 700), [0, 0, 255, 255]);
+        // The same size, or a turned picture: as they are.
+        assert_eq!(held(big.clone(), [1600, 900]).width, 1600);
+        let turned = held(big, [720, 1280]);
+        assert_eq!((turned.width, turned.height), (1600, 900));
+    }
+
+    #[test]
+    fn the_engine_box_follows_the_window_size_and_goes_back() {
+        let (engine_box, mut boxes) = watch::channel([1280, 1280]);
+        let controls = Controls::default();
+        controls.side.store(1280, Ordering::Relaxed);
+        hold_box(&engine_box, [960, 540]);
+        assert_eq!(*boxes.borrow_and_update(), [960, 960]);
+        // A turned picture fits the same box: the engine's stream goes on.
+        hold_box(&engine_box, [540, 960]);
+        assert!(!boxes.has_changed().unwrap());
+        release_box(&engine_box, &controls);
+        assert_eq!(*boxes.borrow_and_update(), [1280, 1280]);
     }
 
     #[test]
