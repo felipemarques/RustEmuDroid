@@ -76,7 +76,7 @@ On an idle test profile, write each resulting list using `"$adb" -s "$serial" sh
 
 Starting in v0.24.1, the Linux client handles two memory features that the stock Android Emulator turns on by itself for one family of host Vulkan devices, those served by one particular kernel graphics driver and its open-source Vulkan driver. It prepares this for the Host GPU and Automatic modes, when `/sys/class/drm` lists a card of that family (PCI vendor `0x1002`) and the selected Vulkan adapter does not name another vendor.
 
-On Linux the Automatic GPU mode currently ends in the emulator's software renderer, because the client starts the engine with `-no-window` (the engine log shows `emuglConfig_init: vulkan_mode_selected:lavapipe`). This handling matters with the Host GPU mode.
+Up to v1.2.0 the Automatic GPU mode always ended in the emulator's software renderer on Linux, because the client started the engine with `-no-window` (the engine log shows `emuglConfig_init: vulkan_mode_selected:lavapipe`). From v1.2.1 the panel starts the engine with a hidden window when an X server and the window's libraries are present, so the engine chooses for itself; under WSL it still chose `lavapipe`, and no Linux PC with a graphics card of this family has run it yet. This handling matters with the Host GPU mode.
 
 | Emulator feature | Effect on a card of this family | What the client does |
 |---|---|---|

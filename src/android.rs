@@ -1385,17 +1385,114 @@ fn selected_vulkan_is_cpu(log: &str) -> bool {
 }
 
 /// The window flag of the engine under the RustEmuDroid panel. `-no-window`
-/// selects the headless engine, which plays no sound on Linux; a hidden
-/// engine window keeps the engine's sound. On Windows the panel may instead
-/// hold the engine's own window (`engine_window`), which needs no flag.
-const fn panel_window_flag(engine_window: bool) -> Option<&'static str> {
+/// selects the headless engine, which plays no sound; a hidden engine window
+/// keeps the engine's sound. On Linux that window needs an X server (Wayland
+/// desktops provide one through `DISPLAY`), so without one the engine runs
+/// headless and silent. On Windows the panel may instead hold the engine's
+/// own window (`engine_window`), which needs no flag.
+fn panel_window_flag(engine_window: bool) -> Option<&'static str> {
+    window_flag_for(
+        engine_window,
+        env::var_os("DISPLAY").is_some_and(|display| !display.is_empty()),
+    )
+}
+
+const fn window_flag_for(engine_window: bool, x_display: bool) -> Option<&'static str> {
     if cfg!(target_os = "linux") {
-        Some("-no-window")
+        if x_display {
+            Some("-qt-hide-window")
+        } else {
+            Some("-no-window")
+        }
     } else if engine_window {
         None
     } else {
         Some("-qt-hide-window")
     }
+}
+
+/// On Linux the hidden engine window loads system libraries that the
+/// headless engine does not (X11 session, sound server, certificates). When
+/// one is missing the windowed engine can not start at all, so the panel keeps
+/// the headless engine, which boots without sound, and says what is missing.
+/// Elsewhere, or when nothing is missing or `ldd` can not tell, the flag stays.
+fn linux_window_libraries(
+    flag: &'static str,
+    emulator: &Path,
+    locale: Locale,
+    notice: impl FnOnce(String),
+) -> &'static str {
+    if !cfg!(target_os = "linux") || flag != "-qt-hide-window" {
+        return flag;
+    }
+    let missing = missing_window_libraries(emulator);
+    if missing.is_empty() {
+        return flag;
+    }
+    notice(format!(
+        "{}: {}",
+        locale.pick(
+            "O Android vai abrir sem som. Para ter som, instale estas bibliotecas do sistema e reinicie o Android",
+            "Android will open without sound. For sound, install these system libraries and restart Android",
+            "Android se abrirá sin sonido. Para tener sonido, instala estas bibliotecas del sistema y reinicia Android",
+        ),
+        missing.join(", ")
+    ));
+    "-no-window"
+}
+
+/// The libraries of the windowed engine and of its X11 window plugin that the
+/// system lacks, as `ldd` resolves them with the engine's own library folders.
+fn missing_window_libraries(emulator: &Path) -> Vec<String> {
+    let Some(root) = emulator.parent() else {
+        return Vec::new();
+    };
+    let lib = root.join("lib64");
+    let Ok(library_path) = env::join_paths([lib.clone(), lib.join("qt").join("lib")]) else {
+        return Vec::new();
+    };
+    let mut missing = Vec::new();
+    for binary in [
+        root.join("qemu")
+            .join("linux-x86_64")
+            .join("qemu-system-x86_64"),
+        lib.join("qt")
+            .join("plugins")
+            .join("platforms")
+            .join("libqxcbAndroidEmu.so"),
+    ] {
+        if !binary.is_file() {
+            continue;
+        }
+        let Ok(output) = Command::new("ldd")
+            .arg(&binary)
+            .env("LD_LIBRARY_PATH", &library_path)
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .output()
+        else {
+            return Vec::new();
+        };
+        for name in libraries_not_found(&String::from_utf8_lossy(&output.stdout)) {
+            if !missing.contains(&name) {
+                missing.push(name);
+            }
+        }
+    }
+    missing
+}
+
+/// `libxkbfile.so.1 => not found` lines of `ldd`'s output.
+fn libraries_not_found(ldd: &str) -> Vec<String> {
+    ldd.lines()
+        .filter_map(|line| {
+            let (name, target) = line.trim().split_once("=>")?;
+            target
+                .trim()
+                .starts_with("not found")
+                .then(|| name.trim().to_owned())
+        })
+        .collect()
 }
 
 /// Whether an engine started with these arguments can play sound itself.
@@ -1820,6 +1917,9 @@ pub fn boot(
         let socket = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
         let rpc = socket.local_addr()?.port();
         if let Some(flag) = panel_window_flag(engine_window) {
+            let flag = linux_window_libraries(flag, &engine_sdk.emulator, sdk.locale, |notice| {
+                notify(BootEvent::SoundNotice(notice));
+            });
             command.arg(flag);
         }
         command
@@ -2576,6 +2676,55 @@ mod tests {
                 super::panel_engine_plays_sound(),
                 super::panel_window_flag(engine_window) != Some("-no-window")
             );
+        }
+    }
+
+    #[test]
+    fn missing_libraries_are_read_from_ldd() {
+        let ldd = "\tlinux-vdso.so.1 (0x00007ffd)\n\
+                   \tlibpulse.so.0 => /lib/x86_64-linux-gnu/libpulse.so.0 (0x0000)\n\
+                   \tlibxkbfile.so.1 => not found\n\
+                   \tlibSM.so.6 => not found\n\
+                   \t/lib64/ld-linux-x86-64.so.2 (0x0000)\n";
+        assert_eq!(
+            super::libraries_not_found(ldd),
+            ["libxkbfile.so.1", "libSM.so.6"]
+        );
+        assert!(super::libraries_not_found("").is_empty());
+    }
+
+    #[test]
+    fn only_the_hidden_window_on_linux_is_checked_for_libraries() {
+        // An engine folder without binaries: nothing can be found missing.
+        let engine = std::path::Path::new("/nonexistent/emulator/emulator");
+        for flag in ["-no-window", "-qt-hide-window"] {
+            let mut told = false;
+            let chosen = super::linux_window_libraries(flag, engine, Locale::EnUs, |_| told = true);
+            assert_eq!(chosen, flag);
+            assert!(!told);
+        }
+    }
+
+    #[test]
+    fn the_panel_keeps_the_engine_sound_wherever_a_window_can_exist() {
+        use super::window_flag_for;
+        for engine_window in [false, true] {
+            if cfg!(target_os = "linux") {
+                // A desktop session: hidden window, with sound.
+                assert_eq!(
+                    window_flag_for(engine_window, true),
+                    Some("-qt-hide-window")
+                );
+                // No X server: only the headless engine can start.
+                assert_eq!(window_flag_for(engine_window, false), Some("-no-window"));
+            } else {
+                for x_display in [false, true] {
+                    assert_ne!(
+                        window_flag_for(engine_window, x_display),
+                        Some("-no-window")
+                    );
+                }
+            }
         }
     }
 

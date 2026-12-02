@@ -4,6 +4,12 @@
 
 Last updated 2026-12-02. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
+### Handoff · 2026-12-02, Android's sound on Linux and clicks on client windows, v1.2.1
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| Linux panel engine with sound, and clicks over client windows kept out of Android, as v1.2.1 ([notes](docs/releases/v1.2.1.md)) | Branch `fix/linux-sound` from `main` (`5ef3e63`, v1.2.0) with `fix/clicks-over-windows` (`178cafb`) fast-forwarded in. `src/android.rs`: `panel_window_flag` → `window_flag_for(engine_window, x_display)` gives `-qt-hide-window` on Linux when `DISPLAY` is set (else `-no-window`); `linux_window_libraries` runs `ldd` (`missing_window_libraries`, `LD_LIBRARY_PATH` = engine `lib64` and `lib64/qt/lib`) on `qemu/linux-x86_64/qemu-system-x86_64` and `lib64/qt/plugins/platforms/libqxcbAndroidEmu.so`, and on any `not found` falls back to `-no-window` with a `BootEvent::SoundNotice` naming the libraries. `panel_engine_plays_sound` (Settings text) only reads `DISPLAY`, not the libraries. `src/display.rs`: `covered_by_client` drops pressed pointer buttons and wheel events over another egui layer. | Live in Ubuntu 24.04 / WSL2 on 2026-12-02 (portable runtime `~/WORKSPACES/rustemudroid-portable-qa-v090/portable/runtime`, test apps in `~/WORKSPACES/linux-sound-test`, ports from 5570; the WSL user was added to `kvm` and `libxkbfile1 libsm6 libice6 pulseaudio-utils` plus the CI build packages and `cmake` were installed there): windowed engine played touch sounds (−32 dB vs −91 dB silence) with a `qemu` sink input; without `DISPLAY` or without the libraries it booted headless and silent, the latter with the notice. Not checked: a Linux PC with a GPU (what **Automatic** picks there), a chosen Linux output device, pure Wayland. |
+
 ### Handoff · 2026-12-02, the lit look in the desktop client and Android Home v2, v1.2.0
 
 | Work item | State | Where to continue |
