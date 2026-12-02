@@ -320,6 +320,33 @@ pub(super) fn run(
             Some(size) => held(frame, size),
             None => frame,
         };
+        // Under the client's windows the window's encoder, still open, takes
+        // these frames: opening another took 0.3 to 0.7 s on the test PC,
+        // a freeze the remote device would see at every switch.
+        #[cfg(windows)]
+        if hold.is_some() {
+            match window.encode_frame(&frame, &controls, &mut pacing, now) {
+                Some(Ok(encoded)) => {
+                    let spent = now.elapsed();
+                    if !deliver(
+                        encoded,
+                        Origin::from(&frame),
+                        spent,
+                        &mut pacing,
+                        &report,
+                        &session,
+                    ) {
+                        return;
+                    }
+                    continue;
+                }
+                Some(Err(error)) => {
+                    window.forget_encoder();
+                    report.lock().unwrap().error = Some(error.to_string());
+                }
+                None => {}
+            }
+        }
         let fps = target_fps(&controls);
         let bitrate = target_bitrate(&controls);
         let size = [frame.width, frame.height];
@@ -522,6 +549,13 @@ mod window {
     const FIRST_PICTURE: Duration = Duration::from_secs(2);
     const RETRY: Duration = Duration::from_secs(5);
 
+    /// `timestamp_us`, or just after `last` when it is not later: the
+    /// encoder's pictures keep their order whatever their source.
+    fn next_time(last: &mut u64, timestamp_us: u64) -> u64 {
+        *last = timestamp_us.max(*last + 1);
+        *last
+    }
+
     /// Why the window's pictures were not sent lately.
     #[derive(Clone, Copy, PartialEq, Eq)]
     enum Away {
@@ -550,6 +584,11 @@ mod window {
         /// The stream came from elsewhere since the window's last picture:
         /// the next one is a keyframe.
         resumed: bool,
+        /// The encoder took frames of another source since the window's
+        /// last picture.
+        lent: bool,
+        /// The time of the last picture given to the encoder.
+        last_time: u64,
     }
 
     impl WindowPath {
@@ -564,6 +603,8 @@ mod window {
                 seq: 0,
                 away: Away::No,
                 resumed: false,
+                lent: false,
+                last_time: 0,
             }
         }
 
@@ -597,6 +638,49 @@ mod window {
             };
             self.resumed = true;
             step
+        }
+
+        /// Encodes `frame`, of another source, with the window's encoder
+        /// when one of its size is open (none: there is none); the first
+        /// after the window's own pictures is a keyframe.
+        pub(super) fn encode_frame(
+            &mut self,
+            frame: &SourceFrame,
+            controls: &Controls,
+            pacing: &mut Pacing,
+            now: Instant,
+        ) -> Option<Result<Vec<EncodedFrame>, remote_core::codec::CodecError>> {
+            let fps = target_fps(controls);
+            let (encoder, size, open_fps, current) = self.encoder.as_mut()?;
+            if *size != [frame.width, frame.height] || *open_fps != fps {
+                return None;
+            }
+            let bitrate = target_bitrate(controls);
+            let encoder: &mut dyn Encoder = match encoder {
+                Gpu::Surface(encoder) => encoder,
+                Gpu::Memory(encoder) => encoder.as_mut(),
+            };
+            if *current != bitrate && encoder.set_bitrate(bitrate).is_ok() {
+                *current = bitrate;
+            }
+            if !std::mem::replace(&mut self.lent, true) {
+                pacing.policy = KeyframePolicy::default();
+            }
+            let keyframe = pacing.policy.due(now);
+            let timestamp_us = next_time(&mut self.last_time, frame.timestamp_us);
+            let encoded = encoder.encode(
+                &RawFrame {
+                    width: frame.width,
+                    height: frame.height,
+                    rgba: &frame.pixels,
+                    timestamp_us,
+                },
+                keyframe,
+            );
+            if encoded.is_ok() {
+                pacing.sent(controls, now);
+            }
+            Some(encoded)
         }
 
         /// The size the window's pictures of `view` are sent at.
@@ -752,9 +836,10 @@ mod window {
             if std::mem::take(&mut self.resumed) {
                 pacing.policy = KeyframePolicy::default();
             }
+            self.lent = false;
             let keyframe = pacing.policy.due(now);
             let started = Instant::now();
-            let timestamp_us = picture.time_us;
+            let timestamp_us = next_time(&mut self.last_time, picture.time_us);
             let encoded = match encoder {
                 Gpu::Surface(encoder) => {
                     let texture = match encoder.surface() {
