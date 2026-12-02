@@ -3,7 +3,8 @@
 //! The icon lives in a small process of its own, `manager --tray`, one per
 //! data folder. It has no window: "Open the manager" starts the manager's
 //! window as its own process, and closing that window ends that process
-//! while the icon stays. Each open of RustEmuDroid starts the icon when it is
+//! while the icon stays. "Open RustEmuDroid Remote" does the same for the
+//! remote window. Each open of RustEmuDroid starts the icon when it is
 //! not there yet.
 //!
 //! - `manager-tray.lock`: held by the icon's process.
@@ -18,7 +19,7 @@ mod windows;
 use std::{
     fs::{self, OpenOptions},
     path::{Path, PathBuf},
-    process::{Command, Stdio},
+    process::{Child, Command, Stdio},
     time::{Duration, Instant, SystemTime},
 };
 
@@ -75,8 +76,8 @@ pub(crate) fn take(base: &Path, since: SystemTime) -> Option<Request> {
     }
 }
 
-/// Another process holds this lock file.
-fn held(path: &Path) -> bool {
+/// Another process (or another open of the file) holds this lock file.
+pub(crate) fn held(path: &Path) -> bool {
     let Ok(file) = OpenOptions::new().read(true).open(path) else {
         return false;
     };
@@ -198,6 +199,8 @@ pub(crate) struct Line {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Open,
+    /// Brings the remote window forward, or opens it.
+    Remote,
     /// Starts the instance, or brings its window forward when it is open.
     Instance(String),
     StopAll,
@@ -255,6 +258,14 @@ pub(crate) fn menu(l: Locale, lines: &[Line]) -> Vec<Item> {
             action: Some(Action::Open),
             default: true,
         },
+        entry(
+            l.pick(
+                "Abrir o RustEmuDroid Remote",
+                "Open RustEmuDroid Remote",
+                "Abrir RustEmuDroid Remote",
+            ),
+            Action::Remote,
+        ),
         Item::Separator,
     ];
     if lines.is_empty() {
@@ -361,6 +372,8 @@ pub(crate) struct Model {
     pub lines: Vec<Line>,
     pub enabled: bool,
     last_open: Option<Instant>,
+    /// The remote window this icon started, while it runs.
+    remote: Option<Child>,
 }
 
 impl Model {
@@ -373,6 +386,7 @@ impl Model {
             lines: vec![],
             enabled: true,
             last_open: None,
+            remote: None,
         };
         model.refresh();
         model
@@ -380,6 +394,12 @@ impl Model {
 
     /// Reads the list, each instance's state and the setting again.
     pub(crate) fn refresh(&mut self) {
+        // Collects the remote window's process once it has ended.
+        if let Some(child) = &mut self.remote
+            && !matches!(child.try_wait(), Ok(None))
+        {
+            self.remote = None;
+        }
         self.locale = self
             .asked
             .or_else(|| super::saved_locale(&self.base))
@@ -412,6 +432,7 @@ impl Model {
     pub(crate) fn perform(&mut self, action: &Action) -> Flow {
         match action {
             Action::Open => self.open_manager(),
+            Action::Remote => self.open_remote(),
             Action::Instance(id) => self.instance(id),
             Action::StopAll => self.stop_all(),
             Action::Quit { stop } => {
@@ -450,6 +471,20 @@ impl Model {
         match started {
             Ok(child) => let_go(child),
             Err(error) => eprintln!("RustEmuDroid: {error}"),
+        }
+    }
+
+    /// Brings the data folder's remote window to the front, or opens it, as
+    /// "Connect to another computer" does. One window: while the one started
+    /// from here is still coming up, a click starts no other.
+    fn open_remote(&mut self) {
+        self.refresh();
+        allow_foreground();
+        let starting = self.remote.is_some();
+        match crate::ui::remote_app::show(&self.base, self.locale, starting) {
+            Ok(Some(child)) => self.remote = Some(child),
+            Ok(None) => {}
+            Err(error) => eprintln!("RustEmuDroid Remote: {error}"),
         }
     }
 
@@ -671,6 +706,7 @@ mod tests {
                 actions(&idle),
                 [
                     Action::Open,
+                    Action::Remote,
                     Action::Instance("a".into()),
                     Action::Quit { stop: false }
                 ]
@@ -692,6 +728,7 @@ mod tests {
                 actions(&busy),
                 [
                     Action::Open,
+                    Action::Remote,
                     Action::Instance("a".into()),
                     Action::Instance("b".into()),
                     Action::Instance("c".into()),
@@ -713,18 +750,50 @@ mod tests {
             assert!(matches!(&busy[0], Item::Action { default: true, .. }));
         }
         let none = menu(Locale::EnUs, &[]);
-        assert_eq!(actions(&none), [Action::Open, Action::Quit { stop: false }]);
+        assert_eq!(
+            actions(&none),
+            [Action::Open, Action::Remote, Action::Quit { stop: false }]
+        );
         let many: Vec<Line> = (0..LISTED + 3)
             .map(|n| line(&format!("i{n}"), State::Stopped))
             .collect();
         let long = menu(Locale::EnUs, &many);
-        assert_eq!(actions(&long).len(), 1 + LISTED + 1);
+        assert_eq!(actions(&long).len(), 2 + LISTED + 1);
         assert!(long.iter().any(|item| matches!(
             item,
             Item::Action { action: None, label, .. } if label.contains("3 more")
         )));
         assert_eq!(tooltip(Locale::EnUs, &many), super::super::TITLE);
         assert!(tooltip(Locale::PtBr, &[line("a", State::Running)]).ends_with("1 em execução"));
+    }
+
+    #[test]
+    fn the_remote_window_is_offered_right_after_the_manager_in_every_language() {
+        let labels: Vec<_> = Locale::ALL
+            .into_iter()
+            .map(|l| {
+                let items = menu(l, &[line("a", State::Running)]);
+                let Item::Action {
+                    label,
+                    action: Some(Action::Remote),
+                    default: false,
+                } = &items[1]
+                else {
+                    panic!("{l:?}: {:?}", items[1]);
+                };
+                assert!(matches!(&items[2], Item::Separator));
+                assert!(label.contains("RustEmuDroid Remote"), "{label}");
+                label.clone()
+            })
+            .collect();
+        assert_eq!(
+            labels,
+            [
+                "Abrir o RustEmuDroid Remote",
+                "Open RustEmuDroid Remote",
+                "Abrir RustEmuDroid Remote",
+            ]
+        );
     }
 
     #[test]

@@ -1,20 +1,33 @@
 //! Windows: finding an instance's window by its process, asking it to close,
 //! moving it, and the manager's shortcuts.
 
-use std::{ffi::c_void, path::Path};
+use std::{
+    ffi::c_void,
+    path::{Path, PathBuf},
+};
 
-use windows_sys::Win32::{
-    Foundation::{CloseHandle, HWND, LPARAM, RECT},
-    Graphics::Gdi::{GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow},
-    System::Threading::{
-        GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
-        QueryFullProcessImageNameW,
+use windows_sys::{
+    Win32::{
+        Foundation::{CloseHandle, HWND, LPARAM, RECT},
+        Graphics::Gdi::{
+            GetMonitorInfoW, MONITOR_DEFAULTTONEAREST, MONITORINFO, MonitorFromWindow,
+        },
+        System::Com::{
+            CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
+            CoTaskMemFree, CoUninitialize,
+        },
+        System::Threading::{
+            GetExitCodeProcess, OpenProcess, PROCESS_NAME_WIN32, PROCESS_QUERY_LIMITED_INFORMATION,
+            QueryFullProcessImageNameW,
+        },
+        UI::Shell::SHGetKnownFolderPath,
+        UI::WindowsAndMessaging::{
+            EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowRect, GetWindowTextW,
+            GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, PostMessageW,
+            SW_RESTORE, SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WM_CLOSE,
+        },
     },
-    UI::WindowsAndMessaging::{
-        EnumWindows, GW_OWNER, GetClassNameW, GetWindow, GetWindowRect, GetWindowTextW,
-        GetWindowThreadProcessId, IsIconic, IsWindowVisible, IsZoomed, PostMessageW, SW_RESTORE,
-        SWP_NOACTIVATE, SWP_NOZORDER, SetWindowPos, ShowWindow, WM_CLOSE,
-    },
+    core::GUID,
 };
 
 use super::layout::Rect;
@@ -148,8 +161,40 @@ pub(crate) fn place(window: HWND, rect: Rect) -> bool {
 
 /// Makes "RustEmuDroid Multi" shortcuts on the desktop and in the Start menu
 /// that open the manager on `base`. Returns the files written.
-pub(crate) fn create_shortcuts(base: &Path, name: &str) -> crate::Result<Vec<std::path::PathBuf>> {
+pub(crate) fn create_shortcuts(base: &Path, name: &str) -> crate::Result<Vec<PathBuf>> {
     create_shortcuts_for(base, name, "manager")
+}
+
+/// Set, shortcuts go to `<folder>\Desktop` and `<folder>\Programs` instead
+/// of the user's desktop and Start menu, so a test leaves those alone.
+pub(crate) const SHORTCUT_FOLDER: &str = "RUSTEMUDROID_SHORTCUT_FOLDER";
+
+/// Where shortcuts go: the desktop and the Start menu.
+fn shortcut_folders() -> Vec<PathBuf> {
+    if let Some(folder) = std::env::var_os(SHORTCUT_FOLDER).filter(|value| !value.is_empty()) {
+        let folder = PathBuf::from(folder);
+        return vec![folder.join("Desktop"), folder.join("Programs")];
+    }
+    const DESKTOP: GUID = GUID::from_u128(0xb4bfcc3a_db2c_424c_b029_7fe99a87c641);
+    const PROGRAMS: GUID = GUID::from_u128(0xa77f5d77_2e2b_44c3_a6a2_aba601054a51);
+    [known_folder(&DESKTOP), known_folder(&PROGRAMS)]
+        .into_iter()
+        .flatten()
+        .collect()
+}
+
+fn known_folder(id: &GUID) -> Option<PathBuf> {
+    let mut raw = std::ptr::null_mut();
+    // SAFETY: a known folder ID and an out pointer freed below.
+    unsafe {
+        if SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut raw) < 0 {
+            return None;
+        }
+        let length = (0..).take_while(|&i| *raw.add(i) != 0).count();
+        let path = String::from_utf16_lossy(std::slice::from_raw_parts(raw, length));
+        CoTaskMemFree(raw.cast());
+        Some(path.into())
+    }
 }
 
 /// Shortcuts named `name` on the desktop and in the Start menu that run
@@ -158,152 +203,227 @@ pub(crate) fn create_shortcuts_for(
     base: &Path,
     name: &str,
     subcommand: &'static str,
-) -> crate::Result<Vec<std::path::PathBuf>> {
-    let exe = std::env::current_exe()?;
-    let base = base.to_owned();
-    let name = name.to_owned();
-    // A thread of its own, with its own COM apartment.
-    std::thread::spawn(move || {
-        shortcuts(&exe, &base, &name, subcommand).map_err(|error| error.to_string())
-    })
-    .join()
-    .map_err(|_| "shortcut thread")?
-    .map_err(Into::into)
+) -> crate::Result<Vec<PathBuf>> {
+    let link = Link::new(&std::env::current_exe()?, base, subcommand);
+    let (name, folders) = (name.to_owned(), shortcut_folders());
+    on_com_thread(move || write_links(&link, &name, &folders))
+}
+
+/// The shortcuts that [`create_shortcuts_for`] makes are all there and run
+/// this program's `subcommand` on `base`.
+pub(crate) fn shortcuts_present(base: &Path, name: &str, subcommand: &str) -> bool {
+    let Ok(exe) = std::env::current_exe() else {
+        return false;
+    };
+    let link = Link::new(&exe, base, subcommand);
+    let (name, folders) = (name.to_owned(), shortcut_folders());
+    on_com_thread(move || Ok(links_present(&link, &name, &folders))).unwrap_or(false)
+}
+
+/// What a shortcut runs.
+#[derive(Clone, Debug)]
+struct Link {
+    exe: PathBuf,
+    arguments: String,
+}
+
+impl Link {
+    fn new(exe: &Path, base: &Path, subcommand: &str) -> Self {
+        Self {
+            exe: exe.to_owned(),
+            arguments: format!("--state-dir \"{}\" {subcommand}", base.display()),
+        }
+    }
+
+    fn same(&self, other: &Self) -> bool {
+        self.arguments == other.arguments
+            && self
+                .exe
+                .to_string_lossy()
+                .eq_ignore_ascii_case(&other.exe.to_string_lossy())
+    }
 }
 
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain([0]).collect()
 }
 
-fn shortcuts(
-    exe: &Path,
-    base: &Path,
-    name: &str,
-    subcommand: &str,
-) -> crate::Result<Vec<std::path::PathBuf>> {
-    use windows_sys::{
-        Win32::{
-            System::Com::{
-                CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED, CoCreateInstance, CoInitializeEx,
-                CoTaskMemFree, CoUninitialize,
-            },
-            UI::Shell::SHGetKnownFolderPath,
-        },
-        core::GUID,
-    };
-    const CLSID_SHELL_LINK: GUID = GUID::from_u128(0x00021401_0000_0000_c000_000000000046);
-    const IID_SHELL_LINK: GUID = GUID::from_u128(0x000214f9_0000_0000_c000_000000000046);
-    const IID_PERSIST_FILE: GUID = GUID::from_u128(0x0000010b_0000_0000_c000_000000000046);
-    const DESKTOP: GUID = GUID::from_u128(0xb4bfcc3a_db2c_424c_b029_7fe99a87c641);
-    const PROGRAMS: GUID = GUID::from_u128(0xa77f5d77_2e2b_44c3_a6a2_aba601054a51);
-
-    struct Com(*mut c_void);
-    impl Com {
-        unsafe fn method<F: Copy>(&self, index: usize) -> F {
-            unsafe {
-                let table = *(self.0 as *const *const usize);
-                std::mem::transmute_copy(&*table.add(index))
-            }
-        }
-    }
-    impl Drop for Com {
-        fn drop(&mut self) {
-            if !self.0.is_null() {
-                unsafe {
-                    let release: unsafe extern "system" fn(*mut c_void) -> u32 = self.method(2);
-                    release(self.0);
-                }
-            }
-        }
-    }
-    let check = |hr: i32, what: &str| -> crate::Result<()> {
-        if hr < 0 {
-            Err(format!("{what}: 0x{:08X}", hr as u32).into())
-        } else {
-            Ok(())
-        }
-    };
-    let folder = |id: &GUID| -> Option<std::path::PathBuf> {
-        let mut raw = std::ptr::null_mut();
-        // SAFETY: a known folder ID and an out pointer freed below.
-        unsafe {
-            if SHGetKnownFolderPath(id, 0, std::ptr::null_mut(), &mut raw) < 0 {
-                return None;
-            }
-            let length = (0..).take_while(|&i| *raw.add(i) != 0).count();
-            let path = String::from_utf16_lossy(std::slice::from_raw_parts(raw, length));
-            CoTaskMemFree(raw.cast());
-            Some(path.into())
-        }
-    };
-    let arguments = format!("--state-dir \"{}\" {subcommand}", base.display());
-    // SAFETY: COM calls through the documented vtable order of IShellLinkW
-    // and IPersistFile, on pointers owned by `Com`.
-    unsafe {
-        let initialized = CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) >= 0;
-        let result = (|| {
-            let mut written = Vec::new();
-            for target in [folder(&DESKTOP), folder(&PROGRAMS)].into_iter().flatten() {
-                let mut raw = std::ptr::null_mut();
-                check(
-                    CoCreateInstance(
-                        &CLSID_SHELL_LINK,
-                        std::ptr::null_mut(),
-                        CLSCTX_INPROC_SERVER,
-                        &IID_SHELL_LINK,
-                        &mut raw,
-                    ),
-                    "ShellLink",
-                )?;
-                let link = Com(raw);
-                type SetText = unsafe extern "system" fn(*mut c_void, *const u16) -> i32;
-                type SetIcon = unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32;
-                let set_path: SetText = link.method(20);
-                let set_arguments: SetText = link.method(11);
-                let set_directory: SetText = link.method(9);
-                let set_description: SetText = link.method(7);
-                let set_icon: SetIcon = link.method(17);
-                let exe_text = wide(&exe.to_string_lossy());
-                check(set_path(link.0, exe_text.as_ptr()), "SetPath")?;
-                check(
-                    set_arguments(link.0, wide(&arguments).as_ptr()),
-                    "SetArguments",
-                )?;
-                if let Some(directory) = exe.parent() {
-                    check(
-                        set_directory(link.0, wide(&directory.to_string_lossy()).as_ptr()),
-                        "SetWorkingDirectory",
-                    )?;
-                }
-                check(
-                    set_description(link.0, wide(name).as_ptr()),
-                    "SetDescription",
-                )?;
-                check(set_icon(link.0, exe_text.as_ptr(), 0), "SetIconLocation")?;
-                let query: unsafe extern "system" fn(
-                    *mut c_void,
-                    *const GUID,
-                    *mut *mut c_void,
-                ) -> i32 = link.method(0);
-                let mut raw = std::ptr::null_mut();
-                check(query(link.0, &IID_PERSIST_FILE, &mut raw), "IPersistFile")?;
-                let file = Com(raw);
-                let save: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32 =
-                    file.method(6);
-                let path = target.join(format!("{name}.lnk"));
-                check(
-                    save(file.0, wide(&path.to_string_lossy()).as_ptr(), 1),
-                    "Save",
-                )?;
-                written.push(path);
-            }
-            Ok(written)
-        })();
+/// Runs `work` on a thread of its own, with its own COM apartment.
+fn on_com_thread<T: Send + 'static>(
+    work: impl FnOnce() -> crate::Result<T> + Send + 'static,
+) -> crate::Result<T> {
+    std::thread::spawn(move || {
+        // SAFETY: initialised and uninitialised on this thread only.
+        let initialized =
+            unsafe { CoInitializeEx(std::ptr::null(), COINIT_APARTMENTTHREADED as u32) } >= 0;
+        let result = work().map_err(|error| error.to_string());
         if initialized {
-            CoUninitialize();
+            unsafe { CoUninitialize() };
         }
         result
+    })
+    .join()
+    .map_err(|_| "shortcut thread")?
+    .map_err(Into::into)
+}
+
+const IID_PERSIST_FILE: GUID = GUID::from_u128(0x0000010b_0000_0000_c000_000000000046);
+
+/// A COM object, released when dropped.
+struct Com(*mut c_void);
+
+impl Com {
+    unsafe fn method<F: Copy>(&self, index: usize) -> F {
+        unsafe {
+            let table = *(self.0 as *const *const usize);
+            std::mem::transmute_copy(&*table.add(index))
+        }
     }
+}
+
+impl Drop for Com {
+    fn drop(&mut self) {
+        if !self.0.is_null() {
+            unsafe {
+                let release: unsafe extern "system" fn(*mut c_void) -> u32 = self.method(2);
+                release(self.0);
+            }
+        }
+    }
+}
+
+fn check(hr: i32, what: &str) -> crate::Result<()> {
+    if hr < 0 {
+        Err(format!("{what}: 0x{:08X}", hr as u32).into())
+    } else {
+        Ok(())
+    }
+}
+
+/// A shell link and its file side (IShellLinkW, IPersistFile). Call on a
+/// thread with COM initialised.
+unsafe fn shell_link() -> crate::Result<(Com, Com)> {
+    const CLSID_SHELL_LINK: GUID = GUID::from_u128(0x00021401_0000_0000_c000_000000000046);
+    const IID_SHELL_LINK: GUID = GUID::from_u128(0x000214f9_0000_0000_c000_000000000046);
+    // SAFETY: COM calls through the documented vtable order of IUnknown, on
+    // pointers owned by `Com`.
+    unsafe {
+        let mut raw = std::ptr::null_mut();
+        check(
+            CoCreateInstance(
+                &CLSID_SHELL_LINK,
+                std::ptr::null_mut(),
+                CLSCTX_INPROC_SERVER,
+                &IID_SHELL_LINK,
+                &mut raw,
+            ),
+            "ShellLink",
+        )?;
+        let link = Com(raw);
+        let query: unsafe extern "system" fn(*mut c_void, *const GUID, *mut *mut c_void) -> i32 =
+            link.method(0);
+        let mut raw = std::ptr::null_mut();
+        check(query(link.0, &IID_PERSIST_FILE, &mut raw), "IPersistFile")?;
+        Ok((link, Com(raw)))
+    }
+}
+
+fn write_links(link: &Link, name: &str, folders: &[PathBuf]) -> crate::Result<Vec<PathBuf>> {
+    let mut written = Vec::new();
+    for folder in folders {
+        std::fs::create_dir_all(folder)?;
+        let path = folder.join(format!("{name}.lnk"));
+        // SAFETY: COM calls through the documented vtable order of
+        // IShellLinkW and IPersistFile, on pointers owned by `Com`.
+        unsafe {
+            let (shell, file) = shell_link()?;
+            type SetText = unsafe extern "system" fn(*mut c_void, *const u16) -> i32;
+            type SetIcon = unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32;
+            let set_path: SetText = shell.method(20);
+            let set_arguments: SetText = shell.method(11);
+            let set_directory: SetText = shell.method(9);
+            let set_description: SetText = shell.method(7);
+            let set_icon: SetIcon = shell.method(17);
+            let exe = wide(&link.exe.to_string_lossy());
+            check(set_path(shell.0, exe.as_ptr()), "SetPath")?;
+            check(
+                set_arguments(shell.0, wide(&link.arguments).as_ptr()),
+                "SetArguments",
+            )?;
+            if let Some(directory) = link.exe.parent() {
+                check(
+                    set_directory(shell.0, wide(&directory.to_string_lossy()).as_ptr()),
+                    "SetWorkingDirectory",
+                )?;
+            }
+            check(
+                set_description(shell.0, wide(name).as_ptr()),
+                "SetDescription",
+            )?;
+            check(set_icon(shell.0, exe.as_ptr(), 0), "SetIconLocation")?;
+            let save: unsafe extern "system" fn(*mut c_void, *const u16, i32) -> i32 =
+                file.method(6);
+            check(
+                save(file.0, wide(&path.to_string_lossy()).as_ptr(), 1),
+                "Save",
+            )?;
+        }
+        written.push(path);
+    }
+    Ok(written)
+}
+
+/// What the shortcut file at `path` runs, if it can be read.
+fn read_link(path: &Path) -> Option<Link> {
+    if !path.is_file() {
+        return None;
+    }
+    type GetPath = unsafe extern "system" fn(*mut c_void, *mut u16, i32, *mut c_void, u32) -> i32;
+    type GetText = unsafe extern "system" fn(*mut c_void, *mut u16, i32) -> i32;
+    let text = |buffer: &[u16]| {
+        let length = buffer.iter().position(|&c| c == 0).unwrap_or(buffer.len());
+        String::from_utf16_lossy(&buffer[..length])
+    };
+    // SAFETY: COM calls through the documented vtable order of IShellLinkW
+    // and IPersistFile, on pointers owned by `Com`, with buffers and their
+    // lengths.
+    unsafe {
+        let (shell, file) = shell_link().ok()?;
+        let load: unsafe extern "system" fn(*mut c_void, *const u16, u32) -> i32 = file.method(5);
+        // STGM_READ.
+        if load(file.0, wide(&path.to_string_lossy()).as_ptr(), 0) < 0 {
+            return None;
+        }
+        let get_path: GetPath = shell.method(3);
+        let get_arguments: GetText = shell.method(10);
+        let mut exe = vec![0u16; 4096];
+        // S_FALSE (1): the shortcut runs no file.
+        if get_path(
+            shell.0,
+            exe.as_mut_ptr(),
+            exe.len() as i32,
+            std::ptr::null_mut(),
+            0,
+        ) != 0
+        {
+            return None;
+        }
+        let mut arguments = vec![0u16; 4096];
+        if get_arguments(shell.0, arguments.as_mut_ptr(), arguments.len() as i32) < 0 {
+            return None;
+        }
+        Some(Link {
+            exe: text(&exe).into(),
+            arguments: text(&arguments),
+        })
+    }
+}
+
+fn links_present(link: &Link, name: &str, folders: &[PathBuf]) -> bool {
+    !folders.is_empty()
+        && folders.iter().all(|folder| {
+            read_link(&folder.join(format!("{name}.lnk"))).is_some_and(|found| found.same(link))
+        })
 }
 
 /// A visible top-level window of a RustEmuDroid process with exactly this
@@ -341,5 +461,62 @@ pub(crate) fn bring_to_front(window: HWND) {
             ShowWindow(window, SW_RESTORE);
         }
         SetForegroundWindow(window);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_shortcut_counts_only_when_every_copy_runs_this_program_on_this_folder() {
+        let temp = tempfile::tempdir().unwrap();
+        let folders = [temp.path().join("Desktop"), temp.path().join("Programs")];
+        let exe = Path::new(r"C:\Apps\Rust Emu\rustemudroid.exe");
+        let base = Path::new(r"D:\data folder");
+        let link = Link::new(exe, base, "remote");
+        assert_eq!(link.arguments, r#"--state-dir "D:\data folder" remote"#);
+        let name = "RustEmuDroid Remote";
+        let present = |link: &Link, folders: &[PathBuf]| {
+            let (link, folders) = (link.clone(), folders.to_vec());
+            on_com_thread(move || Ok(links_present(&link, name, &folders))).unwrap()
+        };
+        assert!(!present(&link, &folders));
+        let written = {
+            let (link, folders) = (link.clone(), folders.to_vec());
+            on_com_thread(move || write_links(&link, name, &folders)).unwrap()
+        };
+        assert_eq!(
+            written,
+            folders
+                .iter()
+                .map(|folder| folder.join("RustEmuDroid Remote.lnk"))
+                .collect::<Vec<_>>()
+        );
+        assert!(present(&link, &folders));
+        // The path's case does not matter on Windows.
+        let upper = Link::new(
+            Path::new(r"C:\APPS\RUST EMU\RUSTEMUDROID.EXE"),
+            base,
+            "remote",
+        );
+        assert!(present(&upper, &folders));
+        // Another data folder, another program or another window: not this one.
+        assert!(!present(
+            &Link::new(exe, Path::new(r"D:\other"), "remote"),
+            &folders
+        ));
+        assert!(!present(
+            &Link::new(Path::new(r"C:\Old\rustemudroid.exe"), base, "remote"),
+            &folders
+        ));
+        assert!(!present(&Link::new(exe, base, "manager"), &folders));
+        // One copy gone (or no place to look): make them again.
+        std::fs::remove_file(&written[1]).unwrap();
+        assert!(!present(&link, &folders));
+        assert!(!present(&link, &[]));
+        // A file that is not a shortcut.
+        std::fs::write(&written[1], b"not a shortcut").unwrap();
+        assert!(!present(&link, &folders));
     }
 }

@@ -550,10 +550,16 @@ pub(crate) fn shortcuts(base: &Path, l: Locale) -> Result<Vec<PathBuf>> {
     Ok(written)
 }
 
-/// `remote --shortcut`: shortcuts that open the remote window
-/// ("RustEmuDroid Remote") on this data folder.
+/// The name of the remote window's shortcuts.
+const REMOTE_NAME: &str = "RustEmuDroid Remote";
+/// The remote window's entry in the Linux applications menu.
+#[cfg(not(windows))]
+const REMOTE_ENTRY: &str = "rustemudroid-remote.desktop";
+
+/// `remote --shortcut` and the remote window's button: shortcuts that open
+/// the remote window ("RustEmuDroid Remote") on this data folder.
 pub(crate) fn remote_shortcut(base: &Path, l: Locale) -> Result<Vec<PathBuf>> {
-    let name = "RustEmuDroid Remote";
+    let name = REMOTE_NAME;
     #[cfg(windows)]
     {
         let _ = l;
@@ -574,9 +580,29 @@ pub(crate) fn remote_shortcut(base: &Path, l: Locale) -> Result<Vec<PathBuf>> {
         );
         let folder = applications_folder()?;
         std::fs::create_dir_all(&folder)?;
-        let path = folder.join("rustemudroid-remote.desktop");
+        let path = folder.join(REMOTE_ENTRY);
         std::fs::write(&path, entry)?;
         Ok(vec![path])
+    }
+}
+
+/// The shortcuts that [`remote_shortcut`] makes are there and open the
+/// remote window of this program on this data folder.
+pub(crate) fn remote_shortcut_present(base: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        super::windows_desktop::shortcuts_present(base, REMOTE_NAME, "remote")
+    }
+    #[cfg(not(windows))]
+    {
+        let (Ok(exe), Ok(folder)) = (std::env::current_exe(), applications_folder()) else {
+            return false;
+        };
+        std::fs::read_to_string(folder.join(REMOTE_ENTRY)).is_ok_and(|entry| {
+            entry
+                .lines()
+                .any(|line| line == exec_line(&exe, base, "remote"))
+        })
     }
 }
 
@@ -594,19 +620,28 @@ fn applications_folder() -> Result<PathBuf> {
 /// window class is the entry's name, which the remote window sets.
 #[cfg(not(windows))]
 fn desktop_entry(name: &str, comment: &str, exe: &Path, base: &Path, subcommand: &str) -> String {
-    let quote = |path: &Path| format!("\"{}\"", path.display().to_string().replace('"', "\\\""));
     format!(
         "[Desktop Entry]
 Type=Application
 Name={name}
 Comment={comment}
-Exec={} --state-dir {} {subcommand}
+{}
 Terminal=false
 Categories=Game;Emulator;
 StartupWMClass=rustemudroid-{subcommand}
 ",
+        exec_line(exe, base, subcommand),
+    )
+}
+
+/// The `Exec=` line of an entry that runs `subcommand` on `base` (Linux).
+#[cfg(not(windows))]
+fn exec_line(exe: &Path, base: &Path, subcommand: &str) -> String {
+    let quote = |path: &Path| format!("\"{}\"", path.display().to_string().replace('"', "\\\""));
+    format!(
+        "Exec={} --state-dir {} {subcommand}",
         quote(exe),
-        quote(base),
+        quote(base)
     )
 }
 
@@ -676,5 +711,17 @@ mod tests {
         );
         let text = std::fs::read_to_string(&written[0]).unwrap();
         assert!(text.contains("Comment=Jogar no Android de outro PC"));
+        // Made for this data folder, in any language; not for another.
+        assert!(remote_shortcut_present(temp.path()));
+        assert!(!remote_shortcut_present(&temp.path().join("other")));
+        let exe = std::env::current_exe().unwrap();
+        std::fs::write(
+            &written[0],
+            text.replace(&exe.display().to_string(), "/old/rustemudroid"),
+        )
+        .unwrap();
+        assert!(!remote_shortcut_present(temp.path()));
+        std::fs::remove_file(&written[0]).unwrap();
+        assert!(!remote_shortcut_present(temp.path()));
     }
 }

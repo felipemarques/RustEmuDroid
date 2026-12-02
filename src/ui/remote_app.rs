@@ -2,8 +2,10 @@
 //! apart from this computer's Android. The window lists the computers this
 //! one is paired with and takes a pairing link; once connected it shows the
 //! other computer's screen, and Disconnect brings the list back. It starts
-//! no Android. `rustemudroid remote` opens it, and so does "Connect to
-//! another computer" in the RustEmuDroid window.
+//! no Android. `rustemudroid remote` opens it, and so do "Connect to
+//! another computer" in the RustEmuDroid window, "Open RustEmuDroid Remote"
+//! in the manager's tray menu and the window's own shortcut, which its
+//! "Create shortcut" button makes.
 use super::{
     ERROR, INK, MUTED, PANEL, chrome,
     look::Look,
@@ -36,6 +38,26 @@ const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 /// How long the reason for a session without sound shows in full; after
 /// that a short note stays, with the reason on hover.
 const SOUND_NOTICE: Duration = Duration::from_secs(15);
+/// Held by the remote window of a data folder while it is open, so the tray
+/// and "Connect to another computer" bring that one forward.
+const LOCK: &str = "remote-window.lock";
+/// The process of the window that holds [`LOCK`].
+const PID: &str = "remote-window.pid";
+
+/// Takes the data folder's remote window lock, when no other window holds it.
+fn claim(base: &Path) -> Option<std::fs::File> {
+    std::fs::create_dir_all(base).ok()?;
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(base.join(LOCK))
+        .ok()?;
+    lock.try_lock().ok()?;
+    std::fs::write(base.join(PID), std::process::id().to_string()).ok()?;
+    Some(lock)
+}
 
 /// What the window takes from the data folder's settings file.
 struct Saved {
@@ -71,8 +93,20 @@ fn saved(base: &Path) -> Saved {
 }
 
 /// Opens the window on the data folder `base`; with `link`, it connects to
-/// that pairing link at once.
+/// that pairing link at once. Without one, when the folder's window is open
+/// already, that window comes forward instead.
 pub(crate) fn run(base: PathBuf, link: Option<String>, locale: Option<Locale>) -> Result<()> {
+    let _claim = match claim(&base) {
+        Some(claim) => Some(claim),
+        // Opened again (its shortcut, say): the open window comes forward.
+        None if link.is_none() && super::manager::tray::held(&base.join(LOCK)) => {
+            show(&base, locale.unwrap_or_default(), true)?;
+            return Ok(());
+        }
+        // With a link to connect to, a second window opens; the first stays
+        // the one brought forward.
+        None => None,
+    };
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/rustemudroid.png"))?;
     let brand = egui::ColorImage::from_rgba_unmultiplied(
         [icon.width as usize, icon.height as usize],
@@ -91,6 +125,11 @@ pub(crate) fn run(base: PathBuf, link: Option<String>, locale: Option<Locale>) -
     };
     let saved = saved(&base);
     let locale = locale.or(saved.locale).unwrap_or_default();
+    let shortcut = if crate::instances::cli::remote_shortcut_present(&base) {
+        Shortcut::Present
+    } else {
+        Shortcut::Missing
+    };
     eframe::run_native(
         TITLE,
         options,
@@ -98,6 +137,8 @@ pub(crate) fn run(base: PathBuf, link: Option<String>, locale: Option<Locale>) -
             let brand = super::install_window(creation, brand);
             Ok(Box::new(RemoteApp {
                 brand,
+                base,
+                shortcut,
                 locale,
                 look: saved.look,
                 connect: ConnectDialog::new(saved.directory.clone()),
@@ -112,12 +153,32 @@ pub(crate) fn run(base: PathBuf, link: Option<String>, locale: Option<Locale>) -
     Ok(())
 }
 
-/// Brings a remote window to the front (Windows), or opens one on `base`.
+/// Brings the remote window of `base` to the front (Windows), or opens one.
 pub(super) fn open(base: &Path, locale: Locale) -> Result<()> {
-    #[cfg(windows)]
-    if let Some(window) = crate::instances::windows_desktop::find_titled(TITLE) {
-        crate::instances::windows_desktop::bring_to_front(window);
-        return Ok(());
+    show(base, locale, false).map(drop)
+}
+
+/// [`open`], for a caller that knows a window it started is still
+/// `starting`: then it starts no other. Returns the process started.
+pub(super) fn show(
+    base: &Path,
+    locale: Locale,
+    starting: bool,
+) -> Result<Option<std::process::Child>> {
+    if super::manager::tray::held(&base.join(LOCK)) {
+        // Open (or coming up): only Windows lets one program raise another's.
+        #[cfg(windows)]
+        if let Some(window) = std::fs::read_to_string(base.join(PID))
+            .ok()
+            .and_then(|pid| pid.trim().parse().ok())
+            .and_then(crate::instances::windows_desktop::main_window)
+        {
+            crate::instances::windows_desktop::bring_to_front(window);
+        }
+        return Ok(None);
+    }
+    if starting {
+        return Ok(None);
     }
     let mut command = std::process::Command::new(std::env::current_exe()?);
     command
@@ -139,12 +200,25 @@ pub(super) fn open(base: &Path, locale: Locale) -> Result<()> {
         // Not tied to the window that opened it.
         command.process_group(0);
     }
-    command.spawn()?;
-    Ok(())
+    Ok(Some(command.spawn()?))
+}
+
+/// The window's shortcuts on this data folder.
+enum Shortcut {
+    /// Not there, or made for another copy of the program or data folder.
+    Missing,
+    /// There already.
+    Present,
+    /// Just made: the files written.
+    Made(Vec<PathBuf>),
+    Failed(String),
 }
 
 struct RemoteApp {
     brand: egui::TextureHandle,
+    /// The data folder.
+    base: PathBuf,
+    shortcut: Shortcut,
     locale: Locale,
     look: Look,
     directory: PathBuf,
@@ -202,11 +276,65 @@ impl RemoteApp {
                                 });
                             });
                         });
+                        ui.add_space(12.);
+                        self.shortcut_row(ui, locale);
                     });
                 });
             });
         if let Some(target) = chosen {
             self.connect_to(target, ctx);
+        }
+    }
+
+    /// "Create shortcut", or where the shortcut is once it exists.
+    fn shortcut_row(&mut self, ui: &mut egui::Ui, locale: Locale) {
+        let place = if cfg!(windows) {
+            locale.pick(
+                "Na área de trabalho e no menu Iniciar, para abrir esta janela sem abrir o Android deste PC.",
+                "On the desktop and in the Start menu, to open this window without starting this computer's Android.",
+                "En el escritorio y en el menú Inicio, para abrir esta ventana sin iniciar el Android de este equipo.",
+            )
+        } else {
+            locale.pick(
+                "No menu de aplicativos, para abrir esta janela sem abrir o Android deste PC.",
+                "In the applications menu, to open this window without starting this computer's Android.",
+                "En el menú de aplicaciones, para abrir esta ventana sin iniciar el Android de este equipo.",
+            )
+        };
+        let created = locale.pick("Atalho criado", "Shortcut created", "Acceso directo creado");
+        match &self.shortcut {
+            Shortcut::Missing | Shortcut::Failed(_) => {
+                let button = theme::button(locale.pick(
+                    "Criar atalho",
+                    "Create shortcut",
+                    "Crear acceso directo",
+                ))
+                .small();
+                if ui.add(button).on_hover_text(place).clicked() {
+                    self.shortcut = match crate::instances::cli::remote_shortcut(&self.base, locale)
+                    {
+                        Ok(paths) => Shortcut::Made(paths),
+                        Err(error) => Shortcut::Failed(error.to_string()),
+                    };
+                }
+                if let Shortcut::Failed(error) = &self.shortcut {
+                    ui.colored_label(ERROR, error);
+                }
+            }
+            Shortcut::Present => {
+                ui.label(RichText::new(created).size(12.).color(MUTED))
+                    .on_hover_text(place);
+            }
+            Shortcut::Made(paths) => {
+                ui.label(RichText::new(format!("{created}:")).size(12.).color(MUTED));
+                for path in paths {
+                    ui.label(
+                        RichText::new(path.display().to_string())
+                            .size(12.)
+                            .color(MUTED),
+                    );
+                }
+            }
         }
     }
 
@@ -459,6 +587,28 @@ fn show_view(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_first_window_of_a_data_folder_is_the_one_brought_forward() {
+        let temp = tempfile::tempdir().unwrap();
+        let base = temp.path().join("data");
+        let lock = base.join(LOCK);
+        assert!(!super::super::manager::tray::held(&lock));
+        // Another window's process is coming up: nothing else starts.
+        assert!(show(&base, Locale::EnUs, true).unwrap().is_none());
+        let first = claim(&base).expect("the first window takes the folder");
+        assert_eq!(
+            std::fs::read_to_string(base.join(PID)).unwrap(),
+            std::process::id().to_string()
+        );
+        assert!(super::super::manager::tray::held(&lock));
+        // A second window does not take it, and a click starts no third.
+        assert!(claim(&base).is_none());
+        assert!(show(&base, Locale::EnUs, false).unwrap().is_none());
+        drop(first);
+        assert!(!super::super::manager::tray::held(&lock));
+        assert!(claim(&base).is_some());
+    }
 
     #[test]
     fn the_window_takes_the_data_folder_settings() {
