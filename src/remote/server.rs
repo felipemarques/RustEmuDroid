@@ -193,18 +193,39 @@ pub(super) async fn listen(options: &HostOptions) -> Result<Vec<TcpListener>, St
     if addresses.is_empty() {
         return Err("no private network address".into());
     }
-    let mut listeners = vec![];
     let mut errors = vec![];
-    for ip in addresses {
-        match TcpListener::bind(SocketAddr::new(ip, options.port)).await {
-            Ok(listener) => listeners.push(listener),
-            Err(error) => errors.push(format!("{ip}: {error}")),
+    // Another instance of this computer may share on the port already: the
+    // next ones are tried, and the pairing link names the one taken.
+    for port in candidate_ports(options.port) {
+        let mut listeners = vec![];
+        errors.clear();
+        for ip in &addresses {
+            match TcpListener::bind(SocketAddr::new(*ip, port)).await {
+                Ok(listener) => listeners.push(listener),
+                Err(error) => errors.push(format!("{ip}: {error}")),
+            }
+        }
+        if !listeners.is_empty() {
+            return Ok(listeners);
         }
     }
-    if listeners.is_empty() {
-        return Err(errors.join("; "));
-    }
-    Ok(listeners)
+    Err(errors.join("; "))
+}
+
+/// The port asked for, then the next 15 (none for port 0, any free port).
+fn candidate_ports(port: u16) -> impl Iterator<Item = u16> {
+    let extra = if port == 0 { 0 } else { 15 };
+    (0..=extra).filter_map(move |offset| port.checked_add(offset))
+}
+
+#[cfg(test)]
+#[test]
+fn a_busy_sharing_port_falls_back_to_the_next_ones() {
+    assert_eq!(candidate_ports(0).collect::<Vec<_>>(), [0]);
+    let ports: Vec<_> = candidate_ports(47800).collect();
+    assert_eq!(ports.len(), 16);
+    assert_eq!((ports[0], ports[15]), (47800, 47815));
+    assert_eq!(candidate_ports(u16::MAX).count(), 1);
 }
 
 /// Runs the server until `commands` says stop or closes.

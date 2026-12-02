@@ -42,10 +42,21 @@ impl Launcher {
                         Color32::WHITE,
                     );
                     let name = brand.left_center() + vec2(38., -6.);
+                    // A window opened for an instance shows its name.
+                    let title = self.presence.chosen.as_ref().map_or_else(
+                        || "RustEmuDroid".to_owned(),
+                        |chosen| {
+                            let mut name: String = chosen.name.chars().take(12).collect();
+                            if chosen.name.chars().count() > 12 {
+                                name.push('…');
+                            }
+                            name
+                        },
+                    );
                     p.text(
                         name,
                         Align2::LEFT_CENTER,
-                        "RustEmuDroid",
+                        title,
                         super::theme::display(ctx, 15.),
                         INK,
                     );
@@ -139,6 +150,19 @@ impl Launcher {
                         if Tool::Settings.button(ui, locale) {
                             self.open_settings();
                         }
+                        ui.add_space(4.);
+                        if super::instance_options::instances_button(ui, locale)
+                            && let Some(base) = self.prefs_file.parent()
+                            && let Err(error) = super::instance_options::open_manager(
+                                base,
+                                &self.config.sdk,
+                                locale,
+                            )
+                        {
+                            self.status = error.to_string();
+                            self.failed = true;
+                        }
+                        ui.add_space(4.);
                         if let Some(message) =
                             self.controls.as_ref().and_then(|c| c.message.as_ref())
                         {

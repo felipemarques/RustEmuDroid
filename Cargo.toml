@@ -10,12 +10,12 @@ resolver = "3"
 
 [package]
 name = "rustemudroid"
-version = "1.0.0"
+version = "1.1.0"
 edition = "2024"
 license = "AGPL-3.0-only"
 
 [features]
-ui = ["dep:eframe", "dep:tonic", "dep:prost", "dep:tokio", "dep:bytemuck", "dep:rfd", "dep:serde", "dep:ash", "dep:gilrs", "dep:png", "dep:raw-window-handle", "dep:remote-core", "dep:remote-codec", "dep:if-addrs", "dep:qrcode"]
+ui = ["dep:eframe", "dep:tonic", "dep:prost", "dep:tokio", "dep:bytemuck", "dep:rfd", "dep:ash", "dep:gilrs", "dep:png", "dep:raw-window-handle", "dep:remote-core", "dep:remote-codec", "dep:if-addrs", "dep:qrcode"]
 
 [dependencies]
 png = { version = "0.18", optional = true }
@@ -26,7 +26,7 @@ prost = { version = "0.13", optional = true }
 tokio = { version = "1", optional = true, features = ["rt", "time", "sync", "macros", "net", "io-util"] }
 bytemuck = { version = "1", optional = true }
 rfd = { version = "0.15.4", optional = true }
-serde = { version = "1", features = ["derive"], optional = true }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tempfile = "3"
 reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
@@ -51,7 +51,7 @@ cc = "1"
 
 [target.'cfg(windows)'.dependencies]
 raw-window-handle = { version = "0.6", optional = true }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_SystemServices", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_UI_Shell", "Win32_System_Com"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Authorization", "Win32_System_JobObjects", "Win32_System_Registry", "Win32_System_Threading", "Win32_System_Diagnostics_ToolHelp", "Win32_System_LibraryLoader", "Win32_System_Memory", "Win32_System_Power", "Win32_System_RemoteDesktop", "Win32_System_SystemServices", "Win32_UI_WindowsAndMessaging", "Win32_UI_HiDpi", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_UI_Shell", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Ioctl"] }
 
 [target.'cfg(windows)'.dev-dependencies]
 winit = { version = "0.30", default-features = false }

@@ -151,6 +151,25 @@ fn cli_command(l: Locale) -> Command {
                 ))
             })
         });
+    let command = command.mut_subcommand("instances", |cmd| instances_help(cmd, l));
+    #[cfg(feature = "ui")]
+    let command = command.mut_subcommand("manager", |cmd| {
+        arguments(
+            cmd.about(l.pick(
+                "Abre o gerenciador de instâncias (RustEmuDroid Multi).",
+                "Open the instance manager (RustEmuDroid Multi).",
+                "Abre el gestor de instancias (RustEmuDroid Multi).",
+            )),
+            [(
+                "shortcut",
+                l.pick(
+                    "Cria atalhos do gerenciador para esta pasta de dados (área de trabalho e menu Iniciar no Windows, menu de aplicativos no Linux) e sai.",
+                    "Make shortcuts that open the manager on this data folder (desktop and Start menu on Windows, applications menu on Linux), then exit.",
+                    "Crea accesos directos al gestor para esta carpeta de datos (escritorio y menú Inicio en Windows, menú de aplicaciones en Linux) y sale.",
+                ),
+            )],
+        )
+    });
     #[cfg(feature = "ui")]
     let command = command.mut_subcommand("ui", |cmd| {
         ui_help(cmd, l).about(l.pick(
@@ -204,7 +223,358 @@ fn ui_help(command: Command, l: Locale) -> Command {
                 "Initial desktop rendering mode.",
                 "Modo de renderizado inicial de la interfaz.",
             )),
+            ("instance", l.pick(
+                "Abre esta instância (nome, ID ou número de instances list) em vez do perfil das Configurações.",
+                "Open this instance (name, ID or number from instances list) instead of the profile in Settings.",
+                "Abre esta instancia (nombre, ID o número de instances list) en lugar del perfil de los Ajustes.",
+            )),
     ])
+}
+
+fn instances_help(command: Command, l: Locale) -> Command {
+    let which = l.pick(
+        "Instância: nome, ID ou número de instances list.",
+        "Instance: name, ID or number from instances list.",
+        "Instancia: nombre, ID o número de instances list.",
+    );
+    let several = l.pick(
+        "Instâncias: nome, ID ou número de instances list.",
+        "Instances: name, ID or number from instances list.",
+        "Instancias: nombre, ID o número de instances list.",
+    );
+    let timeout = l.pick(
+        "Tempo máximo de espera, em segundos.",
+        "Longest wait, in seconds.",
+        "Tiempo máximo de espera, en segundos.",
+    );
+    let hardware = |cmd: Command| {
+        arguments(
+            cmd,
+            [
+                (
+                    "cores",
+                    l.pick(
+                        "Núcleos do processador.",
+                        "Processor cores.",
+                        "Núcleos del procesador.",
+                    ),
+                ),
+                (
+                    "ram",
+                    l.pick("Memória em MB.", "Memory in MB.", "Memoria en MB."),
+                ),
+                (
+                    "screen",
+                    l.pick(
+                        "Tela: LARGURAxALTURA@DPI, como 1280x720@240.",
+                        "Screen: WIDTHxHEIGHT@DPI, such as 1280x720@240.",
+                        "Pantalla: ANCHOxALTO@DPI, como 1280x720@240.",
+                    ),
+                ),
+            ],
+        )
+    };
+    command
+        .about(l.pick(
+            "Várias instâncias do Android: listar, criar, copiar, iniciar e parar.",
+            "Several Android instances: list, create, copy, start and stop them.",
+            "Varias instancias de Android: enumerar, crear, copiar, iniciar y detener.",
+        ))
+        .mut_subcommand("list", |cmd| {
+            cmd.about(l.pick(
+                "Lista as instâncias, o que cada uma usa e se está rodando.",
+                "List the instances, what each one uses and whether it runs.",
+                "Enumera las instancias, lo que usa cada una y si está en ejecución.",
+            ))
+        })
+        .mut_subcommand("create", |cmd| {
+            arguments(hardware(cmd).about(l.pick(
+                "Cria uma instância com um Android limpo.",
+                "Create an instance with a clean Android.",
+                "Crea una instancia con un Android limpio.",
+            )), [
+                ("name", l.pick("Nome da instância.", "Name of the instance.", "Nombre de la instancia.")),
+                ("image", l.pick("Imagem do Android.", "Android image.", "Imagen de Android.")),
+            ])
+        })
+        .mut_subcommand("clone", |cmd| {
+            arguments(hardware(cmd).about(l.pick(
+                "Copia os apps e dados de uma instância parada para uma nova.",
+                "Copy the apps and data of a stopped instance into a new one.",
+                "Copia las aplicaciones y los datos de una instancia detenida a una nueva.",
+            )), [
+                ("source", which),
+                ("name", l.pick("Nome da nova instância.", "Name of the new instance.", "Nombre de la nueva instancia.")),
+            ])
+        })
+        .mut_subcommand("rename", |cmd| {
+            arguments(cmd.about(l.pick(
+                "Muda o nome de uma instância.",
+                "Rename an instance.",
+                "Cambia el nombre de una instancia.",
+            )), [
+                ("instance", which),
+                ("name", l.pick("Novo nome.", "New name.", "Nuevo nombre.")),
+            ])
+        })
+        .mut_subcommand("set", |cmd| {
+            arguments(hardware(cmd).about(l.pick(
+                "Muda núcleos, memória, tela e som de uma instância. Vale no próximo início do Android.",
+                "Change an instance's cores, memory, screen and sound. Applies the next time Android starts.",
+                "Cambia los núcleos, la memoria, la pantalla y el sonido de una instancia. Se aplica la próxima vez que se inicie Android.",
+            )), [
+                ("instance", which),
+                ("mute", l.pick("Android sem som.", "Android without sound.", "Android sin sonido.")),
+                ("mute_minimized", l.pick(
+                    "Sem som enquanto a janela estiver minimizada.",
+                    "No sound while the window is minimised.",
+                    "Sin sonido mientras la ventana esté minimizada.",
+                )),
+            ])
+        })
+        .mut_subcommand("delete", |cmd| {
+            arguments(cmd.about(l.pick(
+                "Apaga uma instância parada, com os apps e dados dela.",
+                "Delete a stopped instance with its apps and data.",
+                "Borra una instancia detenida con sus aplicaciones y datos.",
+            )), [
+                ("instance", which),
+                ("yes", l.pick(
+                    "Confirma que os apps e dados serão apagados.",
+                    "Confirm that the apps and data will be deleted.",
+                    "Confirma que se borrarán las aplicaciones y los datos.",
+                )),
+            ])
+        })
+        .mut_subcommand("start", |cmd| {
+            arguments(cmd.about(l.pick(
+                "Abre a janela de cada instância, que inicia o Android dela.",
+                "Open each instance's window, which starts its Android.",
+                "Abre la ventana de cada instancia, que inicia su Android.",
+            )), [
+                ("instances", several),
+                ("interval", l.pick(
+                    "Segundos entre um início e o próximo. Padrão: o do gerenciador.",
+                    "Seconds between one start and the next. Default: the manager's.",
+                    "Segundos entre un inicio y el siguiente. Predeterminado: el del gestor.",
+                )),
+                ("wait", l.pick(
+                    "Espera o Android de cada uma terminar de iniciar.",
+                    "Wait until each one's Android has finished starting.",
+                    "Espera a que el Android de cada una termine de iniciarse.",
+                )),
+                ("timeout", timeout),
+            ])
+        })
+        .mut_subcommand("arrange", |cmd| {
+            arguments(cmd.about(l.pick(
+                "Organiza as janelas das instâncias abertas, como o botão Organizar janelas do gerenciador.",
+                "Arrange the open instances' windows, as the manager's Arrange windows button does.",
+                "Organiza las ventanas de las instancias abiertas, como el botón Organizar ventanas del gestor.",
+            )), [
+                ("layout", l.pick(
+                    "Grade (grid) ou cascata (cascade). Padrão: a do gerenciador.",
+                    "Grid or cascade. Default: the manager's.",
+                    "Cuadrícula (grid) o cascada (cascade). Predeterminado: el del gestor.",
+                )),
+                ("per_row", l.pick(
+                    "Janelas por linha na grade. Padrão: o do gerenciador.",
+                    "Windows per row in the grid. Default: the manager's.",
+                    "Ventanas por fila en la cuadrícula. Predeterminado: el del gestor.",
+                )),
+            ])
+        })
+        .mut_subcommand("stop", |cmd| {
+            arguments(cmd.about(l.pick(
+                "Desliga o Android das instâncias e fecha as janelas delas.",
+                "Shut down the instances' Android and close their windows.",
+                "Apaga el Android de las instancias y cierra sus ventanas.",
+            )), [
+                ("instances", several),
+                ("timeout", timeout),
+            ])
+        })
+}
+
+#[cfg(test)]
+#[test]
+fn instance_commands_parse_and_have_help_in_every_language() {
+    use crate::instances::cli::Command as Instances;
+    let parse = |args: &[&str]| parse_args(args.iter().map(OsString::from).collect());
+    let action = |args: &[&str]| match parse(args) {
+        Ok(Cli {
+            command: crate::Action::Instances { action },
+            ..
+        }) => action,
+        Ok(_) => panic!("{args:?}: another command"),
+        Err((error, _)) => panic!("{args:?}: {error}"),
+    };
+    assert!(matches!(
+        action(&["rustemudroid", "instances", "list"]),
+        Instances::List
+    ));
+    assert!(matches!(
+        action(&[
+            "rustemudroid",
+            "instances",
+            "create",
+            "Farm 1",
+            "--image",
+            "android11",
+            "--cores",
+            "2",
+            "--ram",
+            "3072",
+            "--screen",
+            "1280x720@240",
+        ]),
+        Instances::Create {
+            image: crate::runtime_install::ImageChoice::Android11,
+            ..
+        }
+    ));
+    assert!(matches!(
+        action(&[
+            "rustemudroid",
+            "instances",
+            "clone",
+            "0",
+            "Copy",
+            "--cores",
+            "2"
+        ]),
+        Instances::Clone { .. }
+    ));
+    assert!(matches!(
+        action(&["rustemudroid", "instances", "rename", "a", "b"]),
+        Instances::Rename { .. }
+    ));
+    assert!(matches!(
+        action(&[
+            "rustemudroid",
+            "instances",
+            "set",
+            "a",
+            "--mute",
+            "on",
+            "--mute-minimized",
+            "off"
+        ]),
+        Instances::Set {
+            mute: Some(true),
+            mute_minimized: Some(false),
+            ..
+        }
+    ));
+    assert!(matches!(
+        action(&["rustemudroid", "instances", "delete", "a", "--yes"]),
+        Instances::Delete { yes: true, .. }
+    ));
+    assert!(matches!(
+        action(&[
+            "rustemudroid",
+            "instances",
+            "start",
+            "a",
+            "b",
+            "--interval",
+            "0",
+            "--wait"
+        ]),
+        Instances::Start {
+            interval: Some(0),
+            wait: true,
+            ..
+        }
+    ));
+    assert!(matches!(
+        action(&["rustemudroid", "instances", "stop", "a"]),
+        Instances::Stop { .. }
+    ));
+    assert!(matches!(
+        action(&[
+            "rustemudroid",
+            "instances",
+            "arrange",
+            "--layout",
+            "cascade"
+        ]),
+        Instances::Arrange {
+            layout: Some(crate::instances::Arrangement::Cascade),
+            per_row: None
+        }
+    ));
+    // A screen without its DPI, a start without an instance, an unknown
+    // image and a switch that is neither on nor off are refused.
+    for args in [
+        &[
+            "rustemudroid",
+            "instances",
+            "create",
+            "x",
+            "--screen",
+            "1280x720",
+        ][..],
+        &["rustemudroid", "instances", "start"],
+        &[
+            "rustemudroid",
+            "instances",
+            "create",
+            "x",
+            "--image",
+            "android9",
+        ],
+        &["rustemudroid", "instances", "set", "x", "--mute", "maybe"],
+    ] {
+        assert!(parse(args).is_err(), "{args:?}");
+    }
+    #[cfg(feature = "ui")]
+    {
+        assert!(matches!(
+            parse(&["rustemudroid", "ui", "--instance", "Farm 1"]),
+            Ok(Cli {
+                command: crate::Action::Ui {
+                    instance: Some(_),
+                    ..
+                },
+                ..
+            })
+        ));
+        assert!(matches!(
+            parse(&["rustemudroid", "manager", "--shortcut"]),
+            Ok(Cli {
+                command: crate::Action::Manager { shortcut: true },
+                ..
+            })
+        ));
+    }
+    for locale in [Locale::PtBr, Locale::EnUs, Locale::EsEs] {
+        let mut command = cli_command(locale);
+        let instances = command.find_subcommand_mut("instances").unwrap();
+        assert!(instances.get_about().is_some());
+        for name in [
+            "list", "create", "clone", "rename", "set", "delete", "start", "arrange", "stop",
+        ] {
+            let sub = instances.find_subcommand(name).unwrap();
+            assert!(sub.get_about().is_some(), "{name}");
+            for argument in sub.get_arguments() {
+                assert!(
+                    argument.get_help().is_some(),
+                    "{name} {}",
+                    argument.get_id()
+                );
+            }
+        }
+    }
+    // The Spanish help is Spanish, not the Portuguese doc comments.
+    let mut command = cli_command(Locale::EsEs);
+    let about = command
+        .find_subcommand_mut("instances")
+        .and_then(|command| command.find_subcommand("clone"))
+        .and_then(|command| command.get_about())
+        .unwrap()
+        .to_string();
+    assert!(about.starts_with("Copia las aplicaciones"), "{about}");
 }
 
 #[cfg(feature = "ui")]

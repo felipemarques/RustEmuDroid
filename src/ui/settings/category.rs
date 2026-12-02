@@ -52,14 +52,14 @@ impl Category {
     pub(in crate::ui) fn blurb(self, l: Locale) -> &'static str {
         match self {
             Self::Display => l.pick(
-                "Taxa de atualização, contador de FPS e janela.",
-                "Refresh rate, FPS counter and window.",
-                "Frecuencia de actualización, contador de FPS y ventana.",
+                "Resolução, taxa de atualização, contador de FPS e janela.",
+                "Resolution, refresh rate, FPS counter and window.",
+                "Resolución, frecuencia de actualización, contador de FPS y ventana.",
             ),
             Self::Performance => l.pick(
-                "Modo de energia e motor do Android.",
-                "Power mode and Android's engine.",
-                "Modo de energía y motor de Android.",
+                "Núcleos e memória desta instância, modo de energia e motor.",
+                "This instance's cores and memory, power mode and engine.",
+                "Núcleos y memoria de esta instancia, modo de energía y motor.",
             ),
             Self::Graphics => l.pick(
                 "Como o Android desenha na sua placa de vídeo.",
@@ -105,17 +105,18 @@ impl Category {
         use Setting::*;
         match self {
             Self::Display => &[
+                Resolution,
                 RefreshRate,
                 FpsCounter,
                 FitVideo,
                 AnimateMascot,
                 PanelPicture,
             ],
-            Self::Performance => &[PowerMode, PerformanceEngine, VulkanCache],
+            Self::Performance => &[Cores, Memory, PowerMode, PerformanceEngine, VulkanCache],
             Self::Graphics => &[Rendering, VulkanAdapter, SharedVulkanMemory, GuestDrivers],
             Self::Device => &[DeviceModel, Camera],
             Self::Games => &[GameProfiles, ArmTranslation, ThirtyTwoBitApps],
-            Self::Audio => &[AudioOutput],
+            Self::Audio => &[AudioOutput, Mute],
             Self::Shortcuts => &[ShortcutList],
             Self::Remote => &[RemotePlay],
             Self::System => &[
@@ -141,12 +142,17 @@ impl Category {
 /// An option of Settings, or an action it offers.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(in crate::ui) enum Setting {
+    /// The instance's screen (its `config.ini`).
+    Resolution,
     RefreshRate,
     FpsCounter,
     FitVideo,
     AnimateMascot,
     /// Windows.
     PanelPicture,
+    /// The instance's processor cores and memory (its `config.ini`).
+    Cores,
+    Memory,
     /// Windows.
     PowerMode,
     /// Windows.
@@ -166,6 +172,8 @@ pub(in crate::ui) enum Setting {
     /// Where apps with 32-bit code run: the Android 11 profile.
     ThirtyTwoBitApps,
     AudioOutput,
+    /// The instance's sound options (`instances.json`).
+    Mute,
     ShortcutList,
     RemotePlay,
     Language,
@@ -213,6 +221,8 @@ impl Setting {
             Self::Language => &["locale"],
             Self::AndroidProfile => &["state", "image"],
             Self::Folders => &["sdk", "image", "state"],
+            // Kept with the instance, not in `launcher.json`.
+            Self::Resolution | Self::Cores | Self::Memory | Self::Mute => &[],
             Self::ThirtyTwoBitApps
             | Self::ShortcutList
             | Self::LauncherOutput
@@ -224,6 +234,10 @@ impl Setting {
     /// The text that names the option on its page.
     pub(in crate::ui) fn title(self, l: Locale) -> &'static str {
         match self {
+            Self::Resolution => l.pick("Resolução", "Resolution", "Resolución"),
+            Self::Cores => l.pick("Núcleos", "Cores", "Núcleos"),
+            Self::Memory => l.pick("Memória", "Memory", "Memoria"),
+            Self::Mute => l.pick("Silenciar", "Mute", "Silenciar"),
             Self::RefreshRate => l.pick(
                 "Taxa de atualização",
                 "Refresh rate",

@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use eframe::egui;
 
-use super::{ERROR, Launcher, Locale, MUTED, runtime_setup, theme, write_json};
+use super::{ERROR, Launcher, Locale, MUTED, runtime_setup, theme};
 use crate::runtime_install::ImageChoice;
 
 #[derive(Clone, Debug, PartialEq)]
@@ -63,7 +63,7 @@ impl Launcher {
                 let mut config = self.config.clone();
                 config.state.clone_from(state);
                 config.image.clone_from(image);
-                write_json(&self.prefs_file, &config)?;
+                super::instance_window::save_prefs(&self.prefs_file, &self.presence, &config)?;
                 self.config = config;
                 self.settings = None;
                 self.images = Default::default();

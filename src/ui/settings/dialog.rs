@@ -7,11 +7,12 @@ use std::{collections::VecDeque, path::Path};
 use super::category::{Category, Setting};
 use super::{
     AdapterList, AudioOutputList, LaunchConfig, PanelChoice, ProfileImages, audio_output_section,
-    camera_label, current_monitor_rate, game_profiles_section, remote_settings, write_json,
+    camera_label, current_monitor_rate, game_profiles_section, remote_settings,
 };
 #[cfg(windows)]
 use super::{performance_engine_picker, performance_power_toggle, vulkan_cache_runtime_picker};
 use crate::android::Camera;
+use crate::ui::instance_options::{self, InstanceSettings};
 use crate::ui::{
     Action, BootStage, Gpu, Launcher, Locale, game_profiles::GameRuntime, gpu_label, help::HelpTab,
     path_input, theme,
@@ -28,6 +29,8 @@ struct Requests {
     android_settings: bool,
     check_boot: bool,
     page: Option<Category>,
+    /// Open the instance manager.
+    manager: bool,
 }
 
 /// What the pages read besides the draft.
@@ -49,6 +52,8 @@ struct Page<'a> {
     android_ready: bool,
     /// No Android session or startup check is running.
     idle: bool,
+    /// The window was opened for this instance (`ui --instance`).
+    instance_window: Option<&'a str>,
 }
 
 impl Launcher {
@@ -59,6 +64,13 @@ impl Launcher {
         self.images.sdk = None;
         self.settings_page = Category::default();
         self.settings = Some(self.config.clone());
+        self.instance_settings = self.prefs_file.parent().and_then(|base| {
+            crate::ui::instance_options::InstanceSettings::load(
+                base,
+                &self.config.state,
+                self.config.locale,
+            )
+        });
     }
 
     pub(in crate::ui) fn show_settings(
@@ -86,7 +98,19 @@ impl Launcher {
             .api_level(&draft.state, &draft.image)
             .filter(|&api| api <= crate::android::OLDER_ANDROID_API)
             .map(crate::android::android_name);
-        let profile = self.images.profile_title(&draft.state, locale);
+        let profile = match &self.presence.chosen {
+            Some(chosen) => format!(
+                "{}: {}",
+                locale.pick("Instância", "Instance", "Instancia"),
+                chosen.name
+            ),
+            None => self.images.profile_title(&draft.state, locale),
+        };
+        // The instance options belong to the profile Settings opened with.
+        let mut instance = self
+            .instance_settings
+            .as_mut()
+            .filter(|options| options.state == draft.state);
         let brand = self.brand.id();
         let mut category = self.settings_page;
         let mut requests = Requests::default();
@@ -108,6 +132,7 @@ impl Launcher {
             android_ready: self.stage == BootStage::Booted
                 && self.controls.as_ref().is_some_and(|c| !c.busy()),
             idle: self.task.is_none(),
+            instance_window: self.presence.chosen.as_ref().map(|c| c.name.as_str()),
         };
         let screen = ctx.content_rect();
         let size = vec2(
@@ -207,7 +232,7 @@ impl Launcher {
                     .auto_shrink([false, false])
                     .show(&mut content, |ui| {
                         ui.set_width(ui.available_width() - 12.);
-                        show_page(ui, category, draft, &page, &mut requests);
+                        show_page(ui, category, draft, &page, &mut instance, &mut requests);
                         ui.add_space(8.);
                     });
 
@@ -276,11 +301,23 @@ impl Launcher {
         };
         if apply {
             let changed = draft.boot_changed(&self.config);
-            if let Err(error) = write_json(&self.prefs_file, draft) {
+            if let Err(error) =
+                crate::ui::instance_window::save_prefs(&self.prefs_file, &self.presence, draft)
+            {
                 self.status = error.to_string();
                 self.failed = true;
                 self.settings = None;
                 return;
+            }
+            if let Some(options) = self
+                .instance_settings
+                .as_mut()
+                .filter(|options| options.state == draft.state && options.changed())
+                && let Some(base) = self.prefs_file.parent()
+                && let Err(error) = options.save(base, locale)
+            {
+                self.status = error.to_string();
+                self.failed = true;
             }
             let language_changed = self.config.locale != draft.locale;
             let games_changed = self.config.game_profiles_off != draft.game_profiles_off;
@@ -323,6 +360,14 @@ impl Launcher {
         }
         if requests.setup {
             self.open_runtime_setup();
+        }
+        if requests.manager
+            && let Some(base) = self.prefs_file.parent()
+            && let Err(error) =
+                crate::ui::instance_options::open_manager(base, &self.config.sdk, locale)
+        {
+            self.status = error.to_string();
+            self.failed = true;
         }
         // Over Settings, which stays open with its changes.
         if let Some(tab) = requests.help {
@@ -428,24 +473,34 @@ fn show_page(
     category: Category,
     draft: &mut LaunchConfig,
     page: &Page<'_>,
+    instance: &mut Option<&mut InstanceSettings>,
     requests: &mut Requests,
 ) {
     match category {
-        Category::Display => display(ui, draft, page),
-        Category::Performance => performance(ui, draft, page),
+        Category::Display => display(ui, draft, page, instance),
+        Category::Performance => performance(ui, draft, page, instance),
         Category::Graphics => graphics(ui, draft, page),
         Category::Device => device(ui, draft, page),
         Category::Games => games(ui, draft, page, requests),
-        Category::Audio => audio(ui, draft, page),
+        Category::Audio => audio(ui, draft, page, instance),
         Category::Shortcuts => shortcuts(ui, page.locale),
         Category::Remote => remote(ui, draft, page, requests),
         Category::System => system(ui, draft, page, requests),
     }
 }
 
-fn display(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {
+fn display(
+    ui: &mut egui::Ui,
+    draft: &mut LaunchConfig,
+    page: &Page<'_>,
+    instance: &mut Option<&mut InstanceSettings>,
+) {
     let l = page.locale;
-    // Per-instance resolution presets join this page with several instances.
+    if let Some(instance) = instance {
+        theme::setting_row(ui, Setting::Resolution.title(l), |ui| {
+            instance_options::resolution(ui, instance, l);
+        });
+    }
     theme::setting_row(ui, Setting::RefreshRate.title(l), |ui| {
         let default_rate = l.pick(
             "Usar a taxa do perfil",
@@ -563,9 +618,22 @@ fn display(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {
     }
 }
 
-fn performance(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {
+fn performance(
+    ui: &mut egui::Ui,
+    draft: &mut LaunchConfig,
+    page: &Page<'_>,
+    instance: &mut Option<&mut InstanceSettings>,
+) {
     let l = page.locale;
-    // Processor cores and memory per instance join this page with several instances.
+    if let Some(instance) = instance {
+        theme::setting_row(ui, Setting::Cores.title(l), |ui| {
+            instance_options::cores(ui, instance, l);
+        });
+        theme::setting_row(ui, Setting::Memory.title(l), |ui| {
+            instance_options::memory(ui, instance, l);
+        });
+        theme::setting_row(ui, "", |ui| instance_options::cores_note(ui, l));
+    }
     #[cfg(windows)]
     {
         theme::setting_row(ui, Setting::PowerMode.title(l), |ui| {
@@ -777,18 +845,37 @@ fn games(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>, requests:
                 "Instalar la imagen en Sistema",
             )
         };
-        if ui.link(link).clicked() {
+        if page.instance_window.is_none() && ui.link(link).clicked() {
             requests.page = Some(Category::System);
+        }
+        if ui
+            .link(l.pick(
+                "Criar uma instância Android 11 no gerenciador",
+                "Make an Android 11 instance in the manager",
+                "Crear una instancia Android 11 en el gestor",
+            ))
+            .clicked()
+        {
+            requests.manager = true;
         }
     });
 }
 
-fn audio(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {
+fn audio(
+    ui: &mut egui::Ui,
+    draft: &mut LaunchConfig,
+    page: &Page<'_>,
+    instance: &mut Option<&mut InstanceSettings>,
+) {
     let l = page.locale;
     theme::setting_row(ui, Setting::AudioOutput.title(l), |ui| {
         audio_output_section(ui, draft, page.audio_outputs, page.audio_session, l);
     });
-    // Muting per instance joins this page with several instances.
+    if let Some(instance) = instance {
+        theme::setting_row(ui, Setting::Mute.title(l), |ui| {
+            instance_options::sound(ui, instance, l);
+        });
+    }
 }
 
 fn shortcuts(ui: &mut egui::Ui, l: Locale) {
@@ -911,15 +998,41 @@ fn system(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>, requests
         });
     });
     theme::setting_row(ui, Setting::AndroidProfile.title(l), |ui| {
-        profile_cards(ui, draft, page.images, l);
-        theme::label(
-            ui,
-            l.pick(
-                "Cada perfil tem seus próprios aplicativos e dados.",
-                "Each profile has its own apps and data.",
-                "Cada perfil tiene sus propias aplicaciones y datos.",
-            ),
-        );
+        match page.instance_window {
+            // This window belongs to one instance: others open in their own.
+            Some(name) => {
+                ui.label(RichText::new(name).size(14.).strong());
+                theme::label(
+                    ui,
+                    l.pick(
+                        "Esta janela abre sempre esta instância. Crie, copie e abra as outras no gerenciador.",
+                        "This window always opens this instance. Make, copy and open the others in the manager.",
+                        "Esta ventana abre siempre esta instancia. Crea, copia y abre las demás en el gestor.",
+                    ),
+                );
+            }
+            None => {
+                profile_cards(ui, draft, page.images, l);
+                theme::label(
+                    ui,
+                    l.pick(
+                        "Cada perfil tem seus próprios aplicativos e dados.",
+                        "Each profile has its own apps and data.",
+                        "Cada perfil tiene sus propias aplicaciones y datos.",
+                    ),
+                );
+            }
+        }
+        if ui
+            .add(theme::button(l.pick(
+                "Abrir o gerenciador de instâncias",
+                "Open the instance manager",
+                "Abrir el gestor de instancias",
+            )))
+            .clicked()
+        {
+            requests.manager = true;
+        }
         if ui
             .add(theme::button(crate::ui::runtime_setup::install_label(l)))
             .clicked()
@@ -942,15 +1055,17 @@ fn system(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>, requests
             l.pick("Imagem de sistema", "System image", "Imagen del sistema"),
             &mut draft.image,
         );
-        path_input(
-            ui,
-            l.pick(
-                "Diretório do perfil",
-                "Profile folder",
-                "Carpeta del perfil",
-            ),
-            &mut draft.state,
-        );
+        if page.instance_window.is_none() {
+            path_input(
+                ui,
+                l.pick(
+                    "Diretório do perfil",
+                    "Profile folder",
+                    "Carpeta del perfil",
+                ),
+                &mut draft.state,
+            );
+        }
     });
     theme::setting_row(
         ui,

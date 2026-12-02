@@ -43,7 +43,7 @@ pub(crate) use performance::{
 use std::{
     env,
     ffi::OsStr,
-    fs::{self, OpenOptions},
+    fs::{self, File, OpenOptions},
     io::{self, Write},
     net::{Ipv4Addr, TcpListener},
     path::{Path, PathBuf, absolute},
@@ -824,16 +824,125 @@ fn write_once(path: &Path, content: &str, identity_keys: &[&str]) -> Result<()> 
     Ok(())
 }
 
+/// Takes the profile's session lock, trying again for a moment: the manager
+/// tests the lock (with a shared lock let go at once) to show whether an
+/// instance runs.
+fn lock_soon(lease: &File) -> std::result::Result<(), fs::TryLockError> {
+    let deadline = Instant::now() + Duration::from_secs(2);
+    loop {
+        match lease.try_lock() {
+            Err(fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                sleep(Duration::from_millis(50));
+            }
+            other => return other,
+        }
+    }
+}
+
+/// Held from choosing the console and ADB ports until the engine listens on
+/// them, so that two sessions starting together never choose the same pair.
+/// Shared by every RustEmuDroid of this user, whatever its data folder.
+struct PortLease(Option<File>);
+
+impl PortLease {
+    const FILE: &str = "rustemudroid-ports.lock";
+
+    fn take(stop: &AtomicBool) -> Self {
+        let Ok(file) = OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(env::temp_dir().join(Self::FILE))
+        else {
+            return Self(None);
+        };
+        // A session that never lets go (it cannot: the lock ends with its
+        // process) is not waited for forever.
+        let deadline = Instant::now() + Duration::from_secs(60);
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Self(Some(file)),
+                Err(fs::TryLockError::WouldBlock)
+                    if Instant::now() < deadline && !stop.load(Ordering::Acquire) =>
+                {
+                    sleep(Duration::from_millis(100));
+                }
+                Err(_) => return Self(None),
+            }
+        }
+    }
+
+    /// Lets go once the engine accepts connections on its console port, it
+    /// has exited, or after half a minute.
+    fn release_when_listening(self, port: u16, vm: &mut RunningProcess, stop: &AtomicBool) {
+        if self.0.is_none() {
+            return;
+        }
+        let address = std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, port));
+        let deadline = Instant::now() + Duration::from_secs(30);
+        while Instant::now() < deadline && !stop.load(Ordering::Acquire) {
+            if std::net::TcpStream::connect_timeout(&address, Duration::from_millis(250)).is_ok()
+                || !matches!(vm.0.try_wait(), Ok(None))
+            {
+                break;
+            }
+            sleep(Duration::from_millis(100));
+        }
+    }
+}
+
+impl Drop for PortLease {
+    fn drop(&mut self) {
+        if let Some(file) = &self.0 {
+            let _ = file.unlock();
+        }
+    }
+}
+
+/// `RUSTEMUDROID_FIRST_CONSOLE_PORT` starts the search further up (an even
+/// port from 5554 to 5584), for test sessions that must leave the first
+/// pairs to the ones people use. Without it the search starts at 5554.
+const FIRST_PORT_ENV: &str = "RUSTEMUDROID_FIRST_CONSOLE_PORT";
+
+fn first_console_port(value: Option<&str>) -> u16 {
+    value
+        .and_then(|value| value.trim().parse::<u16>().ok())
+        .filter(|port| (5554..=5584).contains(port) && port % 2 == 0)
+        .unwrap_or(5554)
+}
+
+/// The first console and ADB port pair nobody uses, held until the engine is
+/// started. A pair is in use when either port cannot be bound here or already
+/// answers (a listener bound to every address leaves the loopback bindable).
 fn free_port_pair() -> Result<(u16, TcpListener, TcpListener)> {
-    for port in (5554..=5584).step_by(2) {
+    let first = first_console_port(env::var(FIRST_PORT_ENV).ok().as_deref());
+    let answers = |port: u16| {
+        std::net::TcpStream::connect_timeout(
+            &std::net::SocketAddr::from((Ipv4Addr::LOCALHOST, port)),
+            Duration::from_millis(100),
+        )
+        .is_ok()
+    };
+    for port in (first..=5584).step_by(2) {
         if let (Ok(console), Ok(adb)) = (
             TcpListener::bind((Ipv4Addr::LOCALHOST, port)),
             TcpListener::bind((Ipv4Addr::LOCALHOST, port + 1)),
         ) {
-            return Ok((port, console, adb));
+            // Our own listeners answer too: test the pair with them closed.
+            drop((console, adb));
+            if answers(port) || answers(port + 1) {
+                continue;
+            }
+            if let (Ok(console), Ok(adb)) = (
+                TcpListener::bind((Ipv4Addr::LOCALHOST, port)),
+                TcpListener::bind((Ipv4Addr::LOCALHOST, port + 1)),
+            ) {
+                return Ok((port, console, adb));
+            }
         }
     }
-    Err("Nenhum par de portas livres para console e ADB entre 5554 e 5585.".into())
+    Err(format!("Nenhum par de portas livres para console e ADB entre {first} e 5585.").into())
 }
 
 #[derive(Default, Clone, Copy, PartialEq, clap::ValueEnum)]
@@ -948,6 +1057,8 @@ pub struct BootOptions {
     /// The device model preset chosen for every app (Settings); a game's
     /// restart (`game.device`) takes precedence.
     pub device: Option<String>,
+    /// Android starts without sound (an instance's option).
+    pub mute: bool,
 }
 
 /// What the running Android started with, for game profiles.
@@ -1340,6 +1451,7 @@ pub fn boot(
         game_profiles,
         gpu_identity,
         device,
+        mute,
     } = options;
     if stop.load(Ordering::Acquire) {
         return Ok(());
@@ -1426,7 +1538,7 @@ pub fn boot(
         .create(true)
         .truncate(false)
         .open(profile.root.join("vm-session.lock"))?;
-    match lease.try_lock() {
+    match lock_soon(&lease) {
         Ok(()) => {}
         Err(fs::TryLockError::WouldBlock) => {
             return Err(sdk
@@ -1672,6 +1784,8 @@ pub fn boot(
         command.args([window_flag, "-no-audio"]);
     }
 
+    // Until the engine listens on its ports, no other session chooses any.
+    let port_lease = PortLease::take(stop);
     let (port, console, adb_port) = free_port_pair()?;
     let serial = format!("emulator-{port}");
     command.arg("-port").arg(port.to_string());
@@ -1718,7 +1832,7 @@ pub fn boot(
         None
     };
     // After the window flags, before -qemu: everything after it goes to the engine core.
-    let audio = audio_output::plan(
+    let mut audio = audio_output::plan(
         &hardware.audio_output,
         &hardware.audio_output_name,
         || audio_output::inventory(sdk.locale),
@@ -1730,6 +1844,21 @@ pub fn boot(
         },
         sdk.locale,
     );
+    if mute {
+        audio = audio_output::Plan {
+            no_audio: true,
+            messages: vec![
+                sdk.locale
+                    .pick(
+                        "Som do Android desligado nesta instância.",
+                        "Android's sound is off in this instance.",
+                        "Sonido de Android desactivado en esta instancia.",
+                    )
+                    .into(),
+            ],
+            ..Default::default()
+        };
+    }
     apply_audio_plan(&mut command, &audio);
     for message in &audio.messages {
         notify(BootEvent::Message(message.clone()));
@@ -1804,6 +1933,7 @@ pub fn boot(
             )
         )
     })?;
+    port_lease.release_when_listening(port, &mut vm, stop);
 
     notify(BootEvent::Starting(format!(
         "{} {AVD} / {serial}. {}: {}. Log: {}",
@@ -3086,4 +3216,56 @@ mod tests {
             assert!(parse_image(image).is_err(), "{image}");
         }
     }
+}
+
+#[cfg(test)]
+#[test]
+fn sessions_choose_their_ports_one_at_a_time() {
+    let stop = AtomicBool::new(false);
+    let first = PortLease::take(&stop);
+    assert!(first.0.is_some());
+    let (send, receive) = std::sync::mpsc::channel();
+    let waiter = std::thread::spawn(move || {
+        let stop = AtomicBool::new(false);
+        let started = Instant::now();
+        let second = PortLease::take(&stop);
+        send.send(started.elapsed()).unwrap();
+        second.0.is_some()
+    });
+    sleep(Duration::from_millis(400));
+    // The second session waits while the first one chooses its ports.
+    assert!(receive.try_recv().is_err());
+    drop(first);
+    assert!(waiter.join().unwrap());
+    assert!(receive.recv().unwrap() >= Duration::from_millis(350));
+    // A session asked to stop does not wait for the lease.
+    let held = PortLease::take(&stop);
+    let stopping = AtomicBool::new(true);
+    let started = Instant::now();
+    assert!(PortLease::take(&stopping).0.is_none());
+    assert!(started.elapsed() < Duration::from_secs(5));
+    drop(held);
+}
+
+#[cfg(test)]
+#[test]
+fn a_port_pair_in_use_is_left_alone() {
+    assert_eq!(first_console_port(None), 5554);
+    assert_eq!(first_console_port(Some("5570")), 5570);
+    for wrong in ["5571", "5000", "5586", "x"] {
+        assert_eq!(first_console_port(Some(wrong)), 5554, "{wrong}");
+    }
+    // Whatever pair is chosen, it is not one that something listens on.
+    let taken = TcpListener::bind((Ipv4Addr::UNSPECIFIED, 0)).unwrap();
+    let (port, console, adb) = free_port_pair().unwrap();
+    assert_eq!(port % 2, 0);
+    assert!((5554..=5584).contains(&port));
+    assert_ne!(
+        console.local_addr().unwrap().port(),
+        taken.local_addr().unwrap().port()
+    );
+    drop(adb);
+    // A pair held by another session is skipped.
+    let (next, ..) = free_port_pair().unwrap();
+    assert_ne!(next, port);
 }

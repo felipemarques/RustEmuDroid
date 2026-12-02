@@ -10,6 +10,9 @@ mod display;
 #[cfg(windows)]
 mod engine_parking;
 mod game_profiles;
+// The window parts (manager, the windows' own side) are in the desktop build.
+#[cfg_attr(not(feature = "ui"), allow(dead_code))]
+mod instances;
 mod launcher_prefs;
 mod locale;
 #[cfg(feature = "ui")]
@@ -64,6 +67,16 @@ enum Action {
         /// Modo de renderização inicial do painel.
         #[arg(long, value_enum)]
         gpu: Option<Gpu>,
+        /// Abre esta instância (nome, ID ou número) em vez do perfil das Configurações.
+        #[arg(long, value_name = "ID")]
+        instance: Option<String>,
+    },
+    /// Abre o gerenciador de instâncias (RustEmuDroid Multi).
+    #[cfg(feature = "ui")]
+    Manager {
+        /// Cria atalhos do gerenciador para esta pasta de dados e sai.
+        #[arg(long)]
+        shortcut: bool,
     },
     #[cfg(feature = "ui")]
     #[command(hide = true)]
@@ -135,6 +148,12 @@ enum Action {
     Profiles {
         #[command(subcommand)]
         action: ProfilesAction,
+    },
+
+    /// Várias instâncias do Android: listar, criar, copiar, iniciar e parar.
+    Instances {
+        #[command(subcommand)]
+        action: instances::cli::Command,
     },
 }
 
@@ -324,12 +343,26 @@ fn run(cli: Cli) -> Result<()> {
         (error, language)
     });
     #[cfg(feature = "ui")]
-    if let Action::Ui { gpu, .. } = &cli.command {
+    if let Action::Ui { gpu, instance, .. } = &cli.command {
         // The window explains a broken preferences file and waits for the user.
         if let Err((error, language)) = &prefs {
             eprintln!("RustEmuDroid: {}", error.message(*language));
         }
-        return ui::run(cli.sdk, state, ui::Startup::Android, *gpu, cli.lang);
+        let startup = match instance {
+            Some(key) => ui::Startup::Instance(key.clone()),
+            None => ui::Startup::Android,
+        };
+        return ui::run(cli.sdk, state, startup, *gpu, cli.lang);
+    }
+    #[cfg(feature = "ui")]
+    if let Action::Manager { shortcut } = &cli.command {
+        if *shortcut {
+            for path in instances::cli::shortcut(&state, language)? {
+                println!("{}", path.display());
+            }
+            return Ok(());
+        }
+        return ui::manager::run(cli.sdk, state, cli.lang);
     }
     #[cfg(feature = "ui")]
     if let Action::Remote { action } = &cli.command {
@@ -354,13 +387,24 @@ fn run(cli: Cli) -> Result<()> {
     // Refused before anything starts: the desktop client would not use this
     // data directory either until the user decides about the file.
     prefs.map_err(|(error, language)| error.cli_message(language))?;
+    if let Action::Instances { action } = &cli.command {
+        return instances::cli::run(action, &state, cli.sdk, cli.lang);
+    }
     let sdk = Sdk::find_localized(cli.sdk, language)?;
     let profile = Profile::localized(state, language);
 
     match cli.command {
-        Action::RuntimeSetup(_) | Action::AudioOutputs | Action::Profiles { .. } => unreachable!(),
+        Action::RuntimeSetup(_)
+        | Action::AudioOutputs
+        | Action::Profiles { .. }
+        | Action::Instances { .. } => unreachable!(),
         #[cfg(feature = "ui")]
-        Action::Ui { .. } | Action::GpuInventory | Action::Remote { .. } => unreachable!(),
+        Action::Ui { .. }
+        | Action::GpuInventory
+        | Action::Remote { .. }
+        | Action::Manager { .. } => {
+            unreachable!()
+        }
         Action::Doctor => {
             let runtime = if sdk.is_standalone() {
                 language.pick(
@@ -431,6 +475,7 @@ fn run(cli: Cli) -> Result<()> {
                 game_profiles: game_profiles::Catalog::load(None, [], language),
                 gpu_identity: None,
                 device: device_model,
+                mute: false,
             },
             &std::sync::atomic::AtomicBool::new(false),
             |event| println!("{event}"),

@@ -132,6 +132,35 @@ As Configurações mostram uma opção apenas para os ajustes que o motor lista.
 
 Na mesma página, em **Energia**, **Modo de energia de melhor desempenho do Windows enquanto o Android estiver aberto** ativa o modo de energia Melhor desempenho do Windows enquanto o Android está aberto e restaura o anterior ao fechar. Funciona com qualquer motor, vem desligado e não é usado na bateria. [Medição mais recente com este motor](#benchmark-mais-recente) · [Séries anteriores e limites](docs/performance-history.pt-BR.md#motor-de-desempenho-em-mailbox-sem-limite)
 
+## Várias instâncias
+
+A partir da v1.1.0, cada perfil é uma **instância**: um Android com os próprios apps, contas e dados, que pode rodar ao mesmo tempo que outras, cada uma na sua janela. A imagem do Android fica no runtime, compartilhada só para leitura; cada instância guarda apenas o que grava. Os perfis de versões anteriores (Original, Android 17 e Android 11) aparecem como instâncias no lugar onde já estavam: nada é movido nem apagado, e só o arquivo `instances.json` é criado na pasta de dados.
+
+Abra o gerenciador **RustEmuDroid Multi** com `rustemudroid manager` (no Windows, também por [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) em uma cópia do código). O botão de menu do gerenciador cria atalhos na área de trabalho e no menu Iniciar (no Linux, no menu de aplicativos), e `rustemudroid manager --shortcut` faz o mesmo.
+
+![Gerenciador RustEmuDroid Multi com três instâncias do Android 11](docs/screenshots/pt-br/manager.png)
+
+- **Nova instância** cria um Android limpo a partir de uma imagem instalada ou uma **cópia** de outra instância parada, com resolução (Tablet, Celular, Ultrawide ou Personalizada, cada uma com o DPI), núcleos e memória. A cópia mantém esparsos os arquivos esparsos do Android e ocupa o espaço dos dados, não o tamanho total da imagem.
+- A engrenagem de cada linha muda nome, resolução, núcleos, memória e som (**Silenciar o Android**; **Silenciar quando a janela for minimizada**, no Windows) e apaga a instância, com confirmação. Núcleos, memória e tela vão para o `config.ini` da instância, só essas chaves, e valem no próximo início do Android. Copiar e apagar ficam bloqueados enquanto a instância está aberta.
+- **Iniciar selecionadas** abre uma janela por instância, com o intervalo escolhido entre uma e outra; **Parar selecionadas** pede a cada janela que desligue o Android e feche, como o botão de fechar; **Organizar janelas** coloca as janelas abertas em grade ou cascata na área livre da tela do gerenciador. No Linux, organizar funciona no X11; no Wayland o sistema não deixa um programa mover as janelas de outro.
+- Na janela de cada instância, o botão **Instâncias** da barra de título abre o gerenciador (ou o traz para frente), e as **Configurações** mostram as opções daquela instância: **Exibição → Resolução**, **Desempenho → Núcleos** e **Memória**, **Áudio → Silenciar**. Ali o perfil não pode ser trocado: cada instância abre na própria janela.
+- O disco de cada instância é medido (o espaço ocupado de fato pelos arquivos dela), e núcleos, memória e resolução vêm do `config.ini`. O estado é ao vivo: desligada, iniciando ou rodando, com o serial ADB.
+
+![Diálogo Nova instância com imagem, origem, resolução, núcleos e memória](docs/screenshots/pt-br/manager-new.png)
+
+Para várias instâncias ao mesmo tempo, 2 núcleos e 3 GB em cada costumam bastar. Cada sessão escolhe portas de console e ADB livres sem disputar com outra que inicia no mesmo momento, e o ADB de cada janela fica no serial que ela verificou. Com **Núcleos dedicados para o Android** do motor de desempenho, as instâncias prendem os processadores virtuais aos mesmos núcleos; desligue essa opção nas instâncias que rodam juntas. No PC de testes com Windows, duas instâncias do Android 11 com 2 núcleos e 3 GB iniciaram juntas (36,2 s e 28,4 s até `sys.boot_completed=1`), foram organizadas lado a lado e desligaram normalmente em 4 s; a cópia de uma delas levou 2,2 s. [Notas da versão, em inglês](docs/releases/v1.1.0.md)
+
+```sh
+rustemudroid instances list
+rustemudroid instances create "Farm 1" --image android11 --cores 2 --ram 3072 --screen 1280x720@240
+rustemudroid instances clone "Farm 1" "Farm 2"
+rustemudroid instances start "Farm 1" "Farm 2" --interval 5 --wait
+rustemudroid instances arrange --layout grid --per-row 2
+rustemudroid instances stop "Farm 1" "Farm 2"
+```
+
+`instances` também tem `rename`, `set` (núcleos, memória, tela e som) e `delete --yes`. Uma instância é indicada pelo nome, pelo ID ou pelo número em `instances list`, e `rustemudroid ui --instance <nome>` abre a janela de uma delas.
+
 ## Perfis de jogos
 
 A partir da v0.30.0 o cliente aplica sozinho ajustes a alguns jogos, pelo nome do pacote Android: uma tabela embutida que vem com o cliente e as suas próprias entradas em `game-profiles.json`, ao lado do `launcher.json` (elas vêm primeiro). Uma entrada pode valer só para gráficos integrados ou para placa dedicada; o cliente lê no log do motor qual placa ele escolheu para o Android. **Configurações → Jogos → Perfis de jogos** mostra a placa, o perfil em uso enquanto o jogo está em primeiro plano e uma chave por jogo para manter os padrões.
@@ -291,7 +320,7 @@ cargo build --locked --release --features ui
 cargo run --locked --release --features ui -- ui
 ```
 
-No Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) compila a versão de produção e abre a janela, ou traz a instância existente para frente. Para compilar apenas a ferramenta de linha de comando, omita `--features ui`. No Linux, a compilação também gera uma pequena biblioteca em C com o `cc` (parte do `build-essential`), que o cliente carrega no motor com as placas de vídeo que precisam dela.
+No Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) compila a versão de produção e abre a janela, ou traz a instância existente para frente. [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) faz o mesmo com o gerenciador de instâncias. Para compilar apenas a ferramenta de linha de comando, omita `--features ui`. No Linux, a compilação também gera uma pequena biblioteca em C com o `cc` (parte do `build-essential`), que o cliente carrega no motor com as placas de vídeo que precisam dela.
 
 ## Linha de comando, dados e logs
 
@@ -309,7 +338,7 @@ cargo run --locked -- --state-dir .rustemudroid/emulator init --system-dir "<pas
 cargo run --locked --release --features ui -- --state-dir .rustemudroid/emulator ui
 ```
 
-Use o mesmo `--state-dir` em `init`, `boot` e `ui`. O padrão é `.rustemudroid/windows/` ou `.rustemudroid/linux/` a partir do diretório de trabalho. O `launcher.json` guarda preferências. O perfil ativo contém o AVD e os arquivos `boot-*.log`. O comando `boot --check` aguarda `sys.boot_completed=1` e desliga a VM testada. `--timeout` ajusta o limite de boot em segundos. `--engine sdk` seleciona explicitamente o motor do SDK. O RustEmuDroid escolhe portas livres e verifica o caminho do AVD antes de pedir o desligamento.
+Use o mesmo `--state-dir` em `init`, `boot` e `ui`. O padrão é `.rustemudroid/windows/` ou `.rustemudroid/linux/` a partir do diretório de trabalho. O `launcher.json` guarda preferências. O perfil ativo contém o AVD e os arquivos `boot-*.log`. O comando `RUSTEMUDROID_FIRST_CONSOLE_PORT` (uma porta par de 5554 a 5584) faz a busca de portas começar mais acima, para sessões de teste que precisam deixar os primeiros pares livres. `boot --check` aguarda `sys.boot_completed=1` e desliga a VM testada. `--timeout` ajusta o limite de boot em segundos. `--engine sdk` seleciona explicitamente o motor do SDK. O RustEmuDroid escolhe portas livres e verifica o caminho do AVD antes de pedir o desligamento.
 
 No Windows, `boot --vulkan-cache-runtime <pasta>` inicia o perfil com um motor de cache Vulkan preparado, e `boot --performance-engine <pasta>` inicia com um motor de desempenho e suas opções padrão, sem a opção do kernel. Os dois não podem ser combinados. O motor de desempenho grava `hw.gltransport` no `config.ini` do perfil e registra as linhas originais em `rustemudroid-performance.json`, ao lado dele. O próximo início sem o motor restaura essas linhas.
 
@@ -444,6 +473,7 @@ Para comparar as placas no Windows, abra **FPS WW2 URP → Start Game → Level 
 | [Proteção da memória de vídeo](native/linux/userptr_guard.c) | Pequena biblioteca em C para Linux, compilada junto com o cliente e carregada no motor quando a placa de vídeo do computador precisa dela. |
 | [Vídeo e entrada](src/display.rs) | Assina `EmulatorController.streamScreenshot` pelo gRPC local autenticado, guarda o quadro RGBA pendente mais recente e encaminha eventos de toque e teclado. No Windows, o painel mantém por padrão a superfície de imagem do motor como janela filha, então o motor apresenta direto na janela do cliente; o cliente desenha suas sobreposições acima dela numa janela em camadas, vigia se o motor responde e se a imagem está viva, e volta sozinho aos quadros copiados (v0.26.0). Quando os quadros são copiados, no Windows o motor grava cada quadro em uma região de memória nomeada que o cliente cria, e as mensagens apenas o anunciam (v0.25.0, verificado com o motor de desempenho). No Linux, e sempre que o motor recusa a região, não grava nela, não mostra imagem por ela ou uma leitura falha, os pixels viajam dentro das mensagens. [Superfície do motor](src/display/engine_window.rs) · [Região compartilhada](src/display/shared_frames.rs) · [Quando ela é usada e quando o cliente volta ao caminho anterior](src/display/adaptive_video/shared.rs) |
 | [Saída de áudio](src/audio_output.rs) | Lista as saídas de áudio do computador e planeja o início do motor para a escolhida: nada muda com o padrão do sistema, `QEMU_PA_SINK` no Linux, `-no-audio` no Windows. Lá a janela toca o fluxo de áudio do motor no dispositivo escolhido, passa para a saída padrão e volta, e para o fluxo do dispositivo depois de 5 segundos de silêncio (v0.27.0). [Reprodutor](src/audio_output/windows.rs) · [Escolha do dispositivo](src/audio_output/windows/route.rs) · [Fluxo do motor](src/display/audio.rs) |
+| [Instâncias](src/instances.rs) | A lista `instances.json`, os perfis de versões anteriores no lugar onde estão, criar, copiar (arquivos esparsos continuam esparsos), renomear e apagar, as chaves do `config.ini` de cada instância, o espaço medido em disco e os pedidos às janelas para fechar ou se mover. [Gerenciador](src/ui/manager.rs) · [Lado da janela](src/ui/instance_window.rs) · [Linha de comando](src/instances/cli.rs) |
 | [Home do Android](android/home) | Activity nativa que consulta o PackageManager e exibe banners ou ícones dos apps. O cliente instala o APK de desenvolvimento embutido via ADB. |
 
 Execute `cargo test --locked --features ui` para rodar a suíte offline. No Linux, ela também compila e executa o teste próprio da biblioteca de proteção da memória de vídeo, o que exige um compilador C. O [workflow do GitHub Actions](.github/workflows/build.yml) testa e compila executáveis release para Windows e Ubuntu x86-64 em pushes, pull requests e execuções manuais. Os testes com Android real precisam de um AVD local. Para repetir o teste de fechamento da janela no Windows, aponte `RUSTEMUDROID_TEST_STATE` para o diretório absoluto de um perfil ocioso e execute `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.

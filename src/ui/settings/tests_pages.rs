@@ -251,6 +251,12 @@ fn every_page_shows_its_options_in_the_three_languages() {
                 };
                 for category in Category::ALL {
                     app.settings = Some(config.clone());
+                    // The profile's instance options, as Settings reads them on opening.
+                    app.instance_settings = crate::ui::instance_options::InstanceSettings::load(
+                        dir.path(),
+                        &config.state,
+                        locale,
+                    );
                     app.settings_page = category;
                     // Scrolled down step by step: everything the page has.
                     let mut shown = Vec::new();
@@ -360,4 +366,99 @@ fn a_category_click_shows_its_page_and_keeps_the_draft() {
     }
     assert!(app.settings.as_ref().unwrap().adaptive_video);
     assert!(!prefs.exists(), "nothing saved before Save");
+}
+
+#[test]
+fn an_instance_window_shows_its_instance_and_saves_its_options() {
+    use crate::ui::instance_options::InstanceSettings;
+    use crate::ui::instance_window::{Chosen, Presence};
+    let dir = tempfile::tempdir().unwrap();
+    let base = dir.path();
+    // A listed instance with an Android, opened in its own window.
+    let root = base.join("instances").join("1");
+    let avd = root.join("avd").join("RustEmuDroid.avd");
+    std::fs::create_dir_all(&avd).unwrap();
+    std::fs::write(
+        root.join("avd").join("RustEmuDroid.ini"),
+        format!("path={}\ntarget=android-30\n", avd.display()),
+    )
+    .unwrap();
+    let ini = "AvdId=RustEmuDroid\nhw.cpu.ncore=4\nhw.ramSize=8192\nhw.lcd.width=1600\nhw.lcd.height=900\nhw.lcd.density=320\ntag.id=google_apis_playstore\n";
+    std::fs::write(avd.join("config.ini"), ini).unwrap();
+    std::fs::write(
+        base.join(crate::instances::FILE),
+        r#"{"instances":[{"id":"instance-1","name":"Farm","path":"instances/1"}]}"#,
+    )
+    .unwrap();
+    let prefs = base.join("launcher.json");
+    let mut config = LaunchConfig::load(None, base.into(), None, &prefs);
+    config.state = root.display().to_string();
+    config.locale = Locale::EnUs;
+    let ctx = egui::Context::default();
+    theme::install(&ctx);
+    let brand = ctx.load_texture(
+        "brand",
+        egui::ColorImage::filled([2, 2], egui::Color32::WHITE),
+        Default::default(),
+    );
+    let mut app = Launcher::new(brand, config.clone(), prefs.clone(), false);
+    app.presence = Presence::new(
+        Some(base.to_owned()),
+        Some(Chosen {
+            name: "Farm".into(),
+        }),
+    );
+    let shown = |app: &mut Launcher, category: Category| {
+        app.settings = Some(config.clone());
+        app.instance_settings = InstanceSettings::load(base, &config.state, Locale::EnUs);
+        app.settings_page = category;
+        let mut shown = Vec::new();
+        for _ in 0..3 {
+            let output = ctx.run(
+                RawInput {
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 680.))),
+                    ..Default::default()
+                },
+                |ctx| app.show_settings(ctx, None),
+            );
+            shown.extend(texts(&output));
+        }
+        shown
+    };
+    let system = shown(&mut app, Category::System);
+    assert!(system.iter().any(|t| t == "Instance: Farm"), "{system:?}");
+    assert!(system.iter().any(|t| t == "Farm"), "{system:?}");
+    // No profile cards and no profile folder: this window opens its instance.
+    assert!(!system.iter().any(|t| t == "Original"), "{system:?}");
+    assert!(
+        !system.iter().any(|t| t.starts_with("Profile folder")),
+        "{system:?}"
+    );
+    let display = shown(&mut app, Category::Display);
+    for size in ["1600 × 900 (DPI 320)", "1280 × 720 (DPI 240)", "Ultrawide"] {
+        assert!(display.iter().any(|t| t == size), "{size}: {display:?}");
+    }
+    let performance = shown(&mut app, Category::Performance);
+    assert!(performance.iter().any(|t| t == "4 cores (recommended)"));
+    assert!(performance.iter().any(|t| t == "8 GB (recommended)"));
+    let audio = shown(&mut app, Category::Audio);
+    assert!(
+        audio
+            .iter()
+            .any(|t| t == "Mute while the window is minimised")
+    );
+
+    // Saved: config.ini gets the cores and memory, instances.json the sound.
+    let options = app.instance_settings.as_mut().unwrap();
+    assert!(!options.changed());
+    options.set_for_tests(2, 3072, true);
+    assert!(options.changed());
+    options.save(base, Locale::EnUs).unwrap();
+    let written = std::fs::read_to_string(avd.join("config.ini")).unwrap();
+    assert!(written.contains("hw.cpu.ncore=2") && written.contains("hw.ramSize=3072"));
+    assert!(written.contains("tag.id=google_apis_playstore"));
+    let registry = crate::instances::Registry::saved(base).unwrap();
+    assert!(registry.get("instance-1").unwrap().mute);
+    // launcher.json is the window's own business.
+    assert!(!prefs.exists());
 }

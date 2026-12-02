@@ -132,6 +132,35 @@ Settings shows a switch only for the options the engine lists. After startup, **
 
 On the same page, under **Power**, **Windows best performance power mode while Android runs** turns on the Windows Best performance power mode while Android is open and restores the previous mode when it closes. It works with any engine, is off by default and is not used on battery power. [Latest measurement with this engine](#latest-benchmark) · [Earlier series and limits](docs/performance-history.md#performance-engine-in-uncapped-mailbox)
 
+## Several instances
+
+Starting with v1.1.0, each profile is an **instance**: an Android with its own apps, accounts and data that can run at the same time as others, each in its own window. The Android image stays in the runtime, shared read-only; each instance keeps only what it writes. Profiles from earlier versions (Original, Android 17 and Android 11) show up as instances where they already were: nothing is moved or deleted, and only `instances.json` is added to the data folder.
+
+Open the **RustEmuDroid Multi** manager with `rustemudroid manager` (on Windows, also through [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) in a checkout). The manager's menu button makes shortcuts on the desktop and in the Start menu (on Linux, in the applications menu), and so does `rustemudroid manager --shortcut`.
+
+![RustEmuDroid Multi manager with three Android 11 instances](docs/screenshots/en-us/manager.png)
+
+- **New instance** makes a clean Android from an installed image or a **copy** of another stopped instance, with a resolution (Tablet, Phone, Ultrawide or Custom, each with its DPI), cores and memory. A copy keeps Android's sparse files sparse and takes the space of the data, not the image's full size.
+- The gear of each line changes the name, resolution, cores, memory and sound (**Mute Android**; **Mute while the window is minimised**, on Windows) and deletes the instance after a confirmation. Cores, memory and screen go to the instance's `config.ini`, only those keys, and apply the next time its Android starts. Copying and deleting are blocked while the instance is open.
+- **Start selected** opens one window per instance, with the chosen interval between them; **Stop selected** asks each window to shut its Android down and close, as its close button does; **Arrange windows** puts the open windows in a grid or a cascade on the free area of the manager's screen. On Linux, arranging works on X11; on Wayland the system does not let one program move another's windows.
+- In each instance's window, the title bar's **Instances** button opens the manager (or brings it to the front), and **Settings** shows that instance's options: **Display → Resolution**, **Performance → Cores** and **Memory**, **Audio → Mute**. The profile cannot be switched there: each instance opens in its own window.
+- Each instance's disk space is measured (the space its files really take), and cores, memory and resolution come from its `config.ini`. The state is live: stopped, starting or running, with the ADB serial.
+
+![New instance dialog with image, starting point, resolution, cores and memory](docs/screenshots/en-us/manager-new.png)
+
+For several instances at once, 2 cores and 3 GB each are usually enough. Each session picks free console and ADB ports without racing another one that starts at the same moment, and each window's ADB stays on the serial it verified. With the performance engine's **Dedicated cores for Android**, instances pin their virtual processors to the same cores; turn that option off for instances that run together. On the Windows test PC, two Android 11 instances with 2 cores and 3 GB started together (36.2 s and 28.4 s to `sys.boot_completed=1`), were arranged side by side and shut down normally in 4 s; copying one of them took 2.2 s. [Release notes](docs/releases/v1.1.0.md)
+
+```sh
+rustemudroid instances list
+rustemudroid instances create "Farm 1" --image android11 --cores 2 --ram 3072 --screen 1280x720@240
+rustemudroid instances clone "Farm 1" "Farm 2"
+rustemudroid instances start "Farm 1" "Farm 2" --interval 5 --wait
+rustemudroid instances arrange --layout grid --per-row 2
+rustemudroid instances stop "Farm 1" "Farm 2"
+```
+
+`instances` also has `rename`, `set` (cores, memory, screen and sound) and `delete --yes`. An instance is named by its name, its ID or its number in `instances list`, and `rustemudroid ui --instance <name>` opens the window of one of them.
+
 ## Game profiles
 
 From v0.30.0 the client applies settings by itself to some games, by their Android package name: a built-in table that ships with the client, and your own entries in `game-profiles.json` next to `launcher.json` (they come first). An entry can be limited to integrated or dedicated graphics; the client reads which card the engine chose for Android from the engine's log. **Settings → Games → Game profiles** shows the card, the profile in use while its game is in front, and a switch per game to keep the defaults.
@@ -291,7 +320,7 @@ cargo build --locked --release --features ui
 cargo run --locked --release --features ui -- ui
 ```
 
-On Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) builds the release client and opens it, or focuses its existing window. Omitting `--features ui` builds the CLI. On Linux the build also compiles a small C library with `cc` (part of `build-essential`), which the client loads into the engine with graphics cards that need it.
+On Windows, [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) builds the release client and opens it, or focuses its existing window. [Abrir RustEmuDroid Multi.cmd](Abrir%20RustEmuDroid%20Multi.cmd) does the same for the instance manager. Omitting `--features ui` builds the CLI. On Linux the build also compiles a small C library with `cc` (part of `build-essential`), which the client loads into the engine with graphics cards that need it.
 
 ## CLI and storage
 
@@ -309,7 +338,7 @@ cargo run --locked -- --state-dir .rustemudroid/emulator init --system-dir "<emu
 cargo run --locked --release --features ui -- --state-dir .rustemudroid/emulator ui
 ```
 
-Use the same `--state-dir` for initialization, boot and UI. The default is `.rustemudroid/windows/` or `.rustemudroid/linux/` relative to the working directory. `launcher.json` holds preferences. The active profile contains the AVD and `boot-*.log`. `boot --check` waits for `sys.boot_completed=1` and stops that VM. `--timeout` sets the boot deadline in seconds and `--engine sdk` explicitly selects the SDK engine. The client selects free ports and verifies the AVD path before sending shutdown commands.
+Use the same `--state-dir` for initialization, boot and UI. The default is `.rustemudroid/windows/` or `.rustemudroid/linux/` relative to the working directory. `launcher.json` holds preferences. The active profile contains the AVD and `boot-*.log`. `RUSTEMUDROID_FIRST_CONSOLE_PORT` (an even port from 5554 to 5584) starts the port search further up, for test sessions that must leave the first pairs free. `boot --check` waits for `sys.boot_completed=1` and stops that VM. `--timeout` sets the boot deadline in seconds and `--engine sdk` explicitly selects the SDK engine. The client selects free ports and verifies the AVD path before sending shutdown commands.
 
 On Windows, `boot --vulkan-cache-runtime <folder>` starts the profile with a prepared Vulkan cache engine, and `boot --performance-engine <folder>` starts it with a performance engine and its default options, without the kernel option. The two cannot be combined. The performance engine writes `hw.gltransport` to the profile's `config.ini` and records the original lines in `rustemudroid-performance.json` beside it. The next start without the engine restores them.
 
@@ -444,6 +473,7 @@ For a repeatable graphics test on Windows, try **FPS WW2 URP → Start Game → 
 | [Video memory protection](native/linux/userptr_guard.c) | Small C library for Linux, built with the client and loaded into the engine when the computer's graphics card needs it. |
 | [Display and input](src/display.rs) | Subscribes to `EmulatorController.streamScreenshot` over authenticated local gRPC, retains the latest pending RGBA frame and forwards touch and key input. On Windows the panel by default holds the engine's render surface as a child window, so the engine presents straight into the client's window, and the client draws its overlays above it in a layered window, watches that the engine answers and that the picture lives, and falls back to copied frames by itself (v0.26.0). When frames are copied, on Windows the engine writes each frame into a named memory region the client creates, and the messages only announce it (v0.25.0, verified with the performance engine). On Linux, and whenever the engine refuses the region, does not write into it, shows no picture through it or a read fails, the pixels travel inside the messages. [Engine surface](src/display/engine_window.rs) · [Shared region](src/display/shared_frames.rs) · [When it is used and when the client falls back](src/display/adaptive_video/shared.rs) |
 | [Audio output](src/audio_output.rs) | Lists the computer's audio outputs and plans the engine's start for the chosen one: nothing changes for the system default, `QEMU_PA_SINK` on Linux, `-no-audio` on Windows. There the window plays the engine's audio stream on the chosen device, falls back to the default output and returns, and stops the device stream after 5 seconds of silence (v0.27.0). [Player](src/audio_output/windows.rs) · [Device choice](src/audio_output/windows/route.rs) · [Engine stream](src/display/audio.rs) |
+| [Instances](src/instances.rs) | The `instances.json` list, earlier profiles listed where they are, making, copying (sparse files stay sparse), renaming and deleting, each instance's `config.ini` keys, the measured disk space and the requests to the windows to close or move. [Manager](src/ui/manager.rs) · [Window side](src/ui/instance_window.rs) · [Command line](src/instances/cli.rs) |
 | [Android Home](android/home) | Native Android activity. Reads launcher entries through PackageManager and uses app banners or icons. The desktop client installs the embedded development APK through ADB. |
 
 Run `cargo test --locked --features ui` for the offline tests. On Linux they also build and run the video memory protection library's own test, which needs a C compiler. [GitHub Actions](.github/workflows/build.yml) tests and builds release binaries for Windows and Ubuntu x86-64 on pushes, pull requests and manual runs. Guest tests require a local AVD. To repeat the native Windows close test, set `RUSTEMUDROID_TEST_STATE` to the absolute directory of an idle launcher profile, then run `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.
