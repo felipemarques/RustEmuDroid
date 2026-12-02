@@ -85,8 +85,9 @@ impl Contacts {
     }
 
     pub(super) fn key(&mut self, message: &proto::Key) -> Option<EngineInput> {
-        let name = message.key.trim();
-        if name.is_empty() || name.len() > 32 {
+        // Key values are taken as they are: the space bar's is " ".
+        let name = message.key.as_str();
+        if name.is_empty() || name.len() > 32 || name.chars().any(char::is_control) {
             return None;
         }
         let event = KeyEvent::try_from(message.event).ok()?;
@@ -412,6 +413,29 @@ mod tests {
             contacts.key(&proto::Key {
                 key: "Enter".into(),
                 event: 9
+            }),
+            None
+        );
+        // The space bar and the modifier keys reach the engine.
+        for name in [" ", "Shift", "Control", "Alt", "a", "."] {
+            assert_eq!(
+                contacts.key(&proto::Key {
+                    key: name.into(),
+                    event: KeyEvent::Down as i32
+                }),
+                Some(EngineInput::Key(Keyboard {
+                    event: KeyEvent::Down as i32,
+                    key: name.into()
+                })),
+                "{name:?}"
+            );
+        }
+        assert_eq!(
+            contacts.key(&proto::Key {
+                key: "
+"
+                .into(),
+                event: 0
             }),
             None
         );
