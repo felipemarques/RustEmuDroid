@@ -96,6 +96,15 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
     Ok(())
 }
 
+/// The look saved in the data folder's `launcher.json`, else the default.
+fn saved_look(base: &Path) -> crate::ui::look::Look {
+    std::fs::read(base.join(crate::launcher_prefs::FILE))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .and_then(|value| serde_json::from_value(value.get("look")?.clone()).ok())
+        .unwrap_or_default()
+}
+
 fn saved_locale(base: &Path) -> Option<Locale> {
     let bytes = std::fs::read(base.join(crate::launcher_prefs::FILE)).ok()?;
     let value: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
@@ -157,6 +166,9 @@ pub(super) struct Manager {
     next_refresh: Instant,
     sizes: Option<Receiver<BTreeMap<String, u64>>>,
     next_sizes: Instant,
+    /// The accent and corners saved in the data folder's Settings, read
+    /// again with the list so a change in a window restyles the manager.
+    pub look: crate::ui::look::Look,
 }
 
 impl Manager {
@@ -192,6 +204,7 @@ impl Manager {
             children: vec![],
             launched: BTreeMap::new(),
             next_refresh: Instant::now(),
+            look: Default::default(),
             sizes: None,
             next_sizes: Instant::now(),
         };
@@ -201,6 +214,7 @@ impl Manager {
 
     /// Reads the list and each instance's state again.
     pub(super) fn refresh(&mut self) {
+        self.look = saved_look(&self.base);
         if let Ok(mut registry) = Registry::saved(&self.base) {
             registry.discover(&self.base, self.locale);
             self.registry = registry;
@@ -588,7 +602,13 @@ impl eframe::App for Manager {
         // Child processes that ended are let go (no zombie on Linux).
         self.children
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
+        super::theme::set_look(ctx, self.look);
         super::chrome::handle_resize(ctx);
+        // The lit page, under the bars and the rail too.
+        super::theme::backdrop(
+            &ctx.layer_painter(egui::LayerId::background()),
+            ctx.content_rect(),
+        );
         self.title_bar(ctx);
         self.footer(ctx);
         self.rail(ctx);

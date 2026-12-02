@@ -1,4 +1,4 @@
-use super::{Launcher, Locale, MINT, MUTED, PANEL, mascot, theme, version_label};
+use super::{Launcher, Locale, MINT, MUTED, mascot, theme, version_label};
 use crate::toolbar::{FULLSCREEN_KEY, PLAYER_SHORTCUTS, Tool, chord};
 use eframe::egui::{self, Color32, FontId, RichText, text::LayoutJob};
 
@@ -70,13 +70,9 @@ impl Launcher {
         let l = self.config.locale;
         let profiles_file = self.user_profiles_file();
         let dialog = egui::Modal::new("help-dialog".into())
-            .frame(
-                egui::Frame::popup(&ctx.style())
-                    .fill(PANEL)
-                    .inner_margin(20)
-                    .corner_radius(16),
-            )
+            .frame(theme::dialog_frame(20))
             .show(ctx, |ui| {
+                theme::dialog_light(ui, 18.);
                 ui.set_width(
                     (ctx.content_rect().width() - 60.).clamp(220., self.help_tab.max_width()),
                 );
@@ -182,7 +178,7 @@ fn heading(ui: &mut egui::Ui, text: &str) {
     ui.label(
         RichText::new(text)
             .font(theme::strong(ui.ctx(), 14.))
-            .color(theme::SELECTED_INK),
+            .color(theme::selected_ink()),
     );
     ui.add_space(2.);
 }
@@ -302,7 +298,7 @@ fn item(ui: &mut egui::Ui, mark: &str, text: &str) {
     ui.horizontal_top(|ui| {
         ui.add_sized(
             [22., 18.],
-            egui::Label::new(RichText::new(mark).color(theme::ACCENT_SOFT).strong()),
+            egui::Label::new(RichText::new(mark).color(theme::accent_text()).strong()),
         );
         ui.vertical(|ui| {
             prose(ui, text);

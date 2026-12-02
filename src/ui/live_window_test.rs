@@ -58,9 +58,26 @@ fn capture_localized_session_dialogs() {
         language: usize,
         pending: bool,
         next: Instant,
+        settings_frames: usize,
     }
     impl App for Dialogs {
         fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+            // Settings opens at Display: scrolled once past Resolution and
+            // Refresh rate, so FPS counter to Color and corners show.
+            if self.app.settings.is_some() && !self.pending {
+                self.settings_frames += 1;
+                if self.settings_frames == 6 {
+                    raw.events
+                        .push(egui::Event::PointerMoved(egui::pos2(420., 420.)));
+                    raw.events.push(egui::Event::MouseWheel {
+                        unit: egui::MouseWheelUnit::Point,
+                        delta: egui::vec2(0., -55.),
+                        modifiers: Default::default(),
+                    });
+                }
+            } else {
+                self.settings_frames = 0;
+            }
             for event in &raw.events {
                 if let egui::Event::Screenshot { image, .. } = event {
                     let dir = self.dir.join(self.app.config.locale.tag());
@@ -133,6 +150,7 @@ fn capture_localized_session_dialogs() {
                 language: 0,
                 pending: false,
                 next: Instant::now() + Duration::from_millis(850),
+                settings_frames: 0,
             }))
         }),
     )

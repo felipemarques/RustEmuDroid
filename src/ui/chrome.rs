@@ -4,18 +4,24 @@ use eframe::egui::{
 };
 
 const HEIGHT: f32 = 40.;
-const BAR: Color32 = super::theme::RAIL;
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 impl Launcher {
     pub(super) fn title_bar(&mut self, ctx: &egui::Context, fullscreen: bool, resizing: bool) {
         let locale = self.config.locale;
         let maximized = ctx.input(|i| i.viewport().maximized.unwrap_or(false));
+        // Over the lit page the light shows through the bar; over Android
+        // it is opaque.
+        let bar = if self.playing || self.remote.view.is_some() {
+            super::theme::RAIL
+        } else {
+            super::theme::RAIL_GLASS
+        };
         egui::TopBottomPanel::top("title-bar")
             .exact_height(HEIGHT)
             .frame(
                 egui::Frame::NONE
-                    .fill(BAR)
+                    .fill(bar)
                     .stroke(egui::Stroke::new(1_f32, super::theme::LINE))
                     .inner_margin(egui::Margin::symmetric(5, 0)),
             )

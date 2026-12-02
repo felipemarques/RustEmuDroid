@@ -51,7 +51,7 @@ impl Dpad {
     ) {
         let ring = self.radius;
         let edge = if selected {
-            theme::ACCENT
+            theme::accent()
         } else {
             Color32::from_rgb(119, 145, 159)
         };
@@ -73,7 +73,7 @@ impl Dpad {
         for (index, input) in directions.into_iter().enumerate() {
             let cap = self.keycap(index);
             let active = listening == Some(index);
-            let highlight = if active { theme::ACCENT } else { edge };
+            let highlight = if active { theme::accent() } else { edge };
             painter.rect_filled(
                 cap.translate(vec2(0., 2.)),
                 5,
@@ -199,22 +199,22 @@ impl Mapping {
         }
         if let Gesture::Swipe { end, .. } = binding.gesture {
             let end = screen(rect, end);
-            painter.arrow(at, end - at, (1.6, theme::ACCENT));
+            painter.arrow(at, end - at, (1.6, theme::accent()));
             painter.circle_filled(end, 5., Color32::from_rgb(26, 34, 42));
-            painter.circle_stroke(end, 5., (1.5, theme::ACCENT));
+            painter.circle_stroke(end, 5., (1.5, theme::accent()));
         }
         if let Gesture::MobaMove { hero, radius, .. } = binding.gesture {
-            painter.circle_stroke(at, radius * rect.size().min_elem(), (1.5, theme::ACCENT));
+            painter.circle_stroke(at, radius * rect.size().min_elem(), (1.5, theme::accent()));
             let hero = screen(rect, hero);
-            painter.circle_stroke(hero, 8., (1.5, theme::ACCENT));
-            painter.circle_filled(hero, 2.5, theme::ACCENT);
+            painter.circle_stroke(hero, 8., (1.5, theme::accent()));
+            painter.circle_filled(hero, 2.5, theme::accent());
         }
         if selected
             && let Gesture::EdgeScroll {
                 margin_x, margin_y, ..
             } = binding.gesture
         {
-            let stroke = (1.0, theme::ACCENT.gamma_multiply(0.55));
+            let stroke = (1.0, theme::accent().gamma_multiply(0.55));
             for x in [margin_x, 1. - margin_x] {
                 painter.vline(rect.left() + x * rect.width(), rect.y_range(), stroke);
             }
@@ -560,7 +560,7 @@ fn key_rect(at: Pos2, text: &str) -> Rect {
 fn paint_key(painter: &egui::Painter, at: Pos2, text: &str, selected: bool) {
     let cap = key_rect(at, text);
     let edge = if selected {
-        theme::ACCENT
+        theme::accent()
     } else {
         Color32::from_rgb(119, 145, 159)
     };

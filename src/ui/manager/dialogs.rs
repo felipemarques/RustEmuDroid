@@ -98,16 +98,14 @@ impl InstanceDraft {
     }
 }
 
-/// The dialog frame of the prototype.
-fn frame(ctx: &egui::Context) -> egui::Frame {
-    egui::Frame::window(&ctx.style())
-        .fill(PANEL)
-        .stroke(egui::Stroke::new(1.0_f32, EDGE))
-        .corner_radius(16.)
-        .inner_margin(egui::Margin::symmetric(32, 28))
+/// The dialog frame: near black, lit from inside (see [`title`]).
+fn frame(_ctx: &egui::Context) -> egui::Frame {
+    crate::ui::theme::dialog_frame(0).inner_margin(egui::Margin::symmetric(32, 28))
 }
 
+/// The dialog's title; first in each dialog, it also lights the dialog.
 fn title(ui: &mut Ui, text: &str) {
+    crate::ui::theme::dialog_light(ui, 18.);
     ui.label(crate::ui::theme::heading(ui, text, 22.));
     ui.add_space(8.);
 }
@@ -132,9 +130,9 @@ fn screen_picker(ui: &mut Ui, shape: &mut Shape, screen: &mut Screen, l: Locale)
         *screen = *first;
     }
     egui::Frame::NONE
-        .fill(BACKGROUND)
+        .fill(crate::ui::theme::FIELD)
         .stroke(egui::Stroke::new(1.0_f32, ROW_LINE))
-        .corner_radius(10.)
+        .corner_radius(crate::ui::theme::corner(10))
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());

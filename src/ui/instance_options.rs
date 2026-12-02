@@ -119,7 +119,7 @@ pub(super) fn resolution(ui: &mut egui::Ui, settings: &mut InstanceSettings, l: 
     egui::Frame::NONE
         .fill(theme::FIELD)
         .stroke(egui::Stroke::new(1_f32, theme::LINE))
-        .corner_radius(10)
+        .corner_radius(theme::corner(10))
         .inner_margin(egui::Margin::same(8))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -292,9 +292,9 @@ pub(super) fn instances_button(ui: &mut egui::Ui, l: Locale) -> bool {
     let painter = ui.painter();
     painter.rect(
         rect,
-        8.,
+        theme::corner(8),
         if response.hovered() {
-            theme::RAISED
+            theme::HOVER
         } else {
             egui::Color32::TRANSPARENT
         },

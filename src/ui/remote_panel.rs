@@ -334,7 +334,7 @@ fn body(
                         session.safety_number
                     ))
                     .strong()
-                    .color(theme::ACCENT),
+                    .color(theme::accent_text()),
                 );
                 theme::label(
                     ui,

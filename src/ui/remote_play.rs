@@ -332,7 +332,7 @@ impl Launcher {
                                     locale.pick("Número de segurança:", "Safety number:", "Número de seguridad:")
                                 ))
                                 .strong()
-                                .color(theme::ACCENT),
+                                .color(theme::accent_text()),
                             )
                             .on_hover_text(locale.pick(
                                 "O PC mostra os mesmos 6 dígitos ao lado deste aparelho. Se forem outros, desconecte.",

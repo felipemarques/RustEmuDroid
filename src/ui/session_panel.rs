@@ -1,5 +1,5 @@
 use super::Tool;
-use super::{Action, BACKGROUND, BootStage, ERROR, INK, Launcher, MINT, MUTED, mascot, theme};
+use super::{Action, BootStage, ERROR, INK, Launcher, MINT, MUTED, mascot, theme};
 use eframe::egui::{self, RichText, vec2};
 use std::{sync::atomic::Ordering, time::Duration};
 
@@ -7,8 +7,9 @@ impl Launcher {
     pub(super) fn show_shutdown(&self, ctx: &egui::Context) {
         let locale = self.config.locale;
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(BACKGROUND))
+            .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
+                theme::backdrop(ui.painter(), ui.max_rect());
                 ui.vertical_centered(|ui| {
                     ui.add_space(((ui.available_height() - 165.) * 0.5).max(0.));
                     mascot::show(ui, self.brand.id(), 72., self.config.animate_mascot, false);
@@ -41,7 +42,7 @@ impl Launcher {
                         .color(MUTED),
                     );
                     ui.add_space(12.);
-                    ui.add(egui::Spinner::new().size(22.).color(theme::ACCENT));
+                    ui.add(egui::Spinner::new().size(22.).color(theme::accent()));
                 });
             });
         ctx.request_repaint_after(Duration::from_millis(50));
@@ -228,31 +229,12 @@ impl Launcher {
                         |ui| {
                             ui.set_min_size(vec2(card_width, height));
                             let inner = if compact { 18 } else { 32 };
-                            let card = egui::Frame::new()
-                                .fill(theme::CARD)
-                                .stroke(egui::Stroke::new(1_f32, theme::LINE))
-                                .corner_radius(20)
-                                .inner_margin(inner)
-                                .show(ui, |ui| {
-                                    ui.set_width(ui.available_width());
-                                    ui.set_min_height(height - 2. * f32::from(inner));
-                                    self.idle_card(
-                                        ui,
-                                        &title,
-                                        (status, color, dot),
-                                        &chips,
-                                        compact,
-                                    );
-                                });
-                            // A soft accent glow under the card's lower edge.
-                            let rect = card.response.rect;
-                            ui.painter().with_clip_rect(rect.shrink(1.)).add(
-                                egui::Shape::ellipse_filled(
-                                    egui::pos2(rect.center().x, rect.bottom() + 10.),
-                                    vec2(rect.width() * 0.6, 130.),
-                                    theme::ACCENT.gamma_multiply(0.06),
-                                ),
-                            );
+                            // Glass over the lit page, lit from its top.
+                            theme::glass(ui, 22, inner, 1., |ui| {
+                                ui.set_width(ui.available_width());
+                                ui.set_min_height(height - 2. * f32::from(inner));
+                                self.idle_card(ui, &title, (status, color, dot), &chips, compact);
+                            });
                         },
                     );
                     if side && let Some(boot) = last_boot {
@@ -536,29 +518,38 @@ fn start_button(ui: &mut egui::Ui, label: &str, enabled: bool, compact: bool) ->
     };
     let (rect, response) = ui.allocate_exact_size(size, sense);
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, enabled, label));
+    let palette = theme::palette();
     let (fill, ink) = if !enabled {
-        (theme::SELECTED, theme::SELECTED_INK)
+        (palette.selected, palette.text)
     } else if response.is_pointer_button_down_on() {
-        (egui::Color32::from_rgb(0xe8, 0x68, 0x2c), theme::ACCENT_INK)
+        (palette.pressed, theme::ACCENT_INK)
     } else if response.hovered() {
-        (egui::Color32::from_rgb(0xff, 0x93, 0x5f), theme::ACCENT_INK)
+        (palette.hover, theme::ACCENT_INK)
     } else {
-        (theme::ACCENT, theme::ACCENT_INK)
+        (palette.accent, theme::ACCENT_INK)
     };
     let painter = ui.painter();
-    painter.rect_filled(rect, 12., fill);
+    if enabled {
+        // A soft light around it, as Home's PLAY.
+        painter.add(theme::halo(
+            rect,
+            palette.accent,
+            if response.hovered() { 0.5 } else { 0.4 },
+        ));
+    }
+    painter.rect_filled(rect, theme::corner(12), fill);
     if !enabled {
         painter.rect_stroke(
             rect,
-            12.,
-            egui::Stroke::new(1.5_f32, theme::ACCENT),
+            theme::corner(12),
+            egui::Stroke::new(1.5_f32, palette.accent),
             egui::StrokeKind::Inside,
         );
     }
     if response.has_focus() {
         painter.rect_stroke(
             rect.expand(3.),
-            14.,
+            theme::corner(14),
             egui::Stroke::new(1.5_f32, theme::TEXT_SOFT),
             egui::StrokeKind::Outside,
         );
@@ -574,33 +565,28 @@ fn start_button(ui: &mut egui::Ui, label: &str, enabled: bool, compact: bool) ->
 /// The last session of this run of the client: how long Android took to be
 /// ready. Shown only after a session, never with a figure that was not measured.
 fn last_session(ui: &mut egui::Ui, boot: Duration, locale: crate::ui::Locale) {
-    egui::Frame::new()
-        .fill(theme::CARD)
-        .stroke(egui::Stroke::new(1_f32, theme::LINE))
-        .corner_radius(16)
-        .inner_margin(20)
-        .show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            theme::section_label(
-                ui,
-                locale.pick("Última sessão", "Last session", "Última sesión"),
-            );
-            ui.add_space(8.);
-            ui.label(
-                RichText::new(decimal(format!("{:.1} s", boot.as_secs_f64()), locale))
-                    .font(theme::display(ui.ctx(), 26.))
-                    .color(INK),
-            );
-            ui.label(
-                RichText::new(locale.pick(
-                    "do clique em Iniciar até o Android pronto",
-                    "from Start until Android was ready",
-                    "desde Iniciar hasta que Android estuvo listo",
-                ))
-                .size(12.)
-                .color(MUTED),
-            );
-        });
+    theme::glass(ui, 16, 20, 0., |ui| {
+        ui.set_width(ui.available_width());
+        theme::section_label(
+            ui,
+            locale.pick("Última sessão", "Last session", "Última sesión"),
+        );
+        ui.add_space(8.);
+        ui.label(
+            RichText::new(decimal(format!("{:.1} s", boot.as_secs_f64()), locale))
+                .font(theme::display(ui.ctx(), 26.))
+                .color(INK),
+        );
+        ui.label(
+            RichText::new(locale.pick(
+                "do clique em Iniciar até o Android pronto",
+                "from Start until Android was ready",
+                "desde Iniciar hasta que Android estuvo listo",
+            ))
+            .size(12.)
+            .color(MUTED),
+        );
+    });
 }
 
 /// Rows of the failure reason shown on the idle screen; the rest is elided and

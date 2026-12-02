@@ -141,12 +141,7 @@ impl Launcher {
         );
         let narrow = size.x < 760.;
         let dialog = egui::Modal::new("launcher-settings".into())
-            .frame(
-                egui::Frame::new()
-                    .fill(theme::SURFACE)
-                    .stroke(Stroke::new(1_f32, theme::LINE_STRONG))
-                    .corner_radius(18),
-            )
+            .frame(theme::dialog_frame(0))
             .show(ctx, |ui| {
                 theme::form(ui);
                 let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
@@ -157,27 +152,40 @@ impl Launcher {
                     Rect::from_min_max(pos2(nav.right(), rect.bottom() - footer_height), rect.max);
                 let body = Rect::from_min_max(pos2(nav.right(), rect.top()), footer.right_top());
                 let painter = ui.painter();
-                painter.rect_filled(
-                    nav,
-                    CornerRadius {
-                        nw: 18,
-                        sw: 18,
-                        ne: 0,
-                        se: 0,
-                    },
-                    theme::NAV,
-                );
+                // Lit from inside; the category list and the buttons' row
+                // are glass over the light.
+                painter.add(theme::lights_inside(rect, 18., 0.75));
+                // The dialog's own corners: the list holds its top left
+                // (and bottom left when rounded), the row its bottom right.
+                if theme::look().corners == crate::ui::look::Corners::Angular {
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![
+                            nav.left_top() + vec2(18., 0.),
+                            nav.right_top(),
+                            nav.right_bottom(),
+                            nav.left_bottom(),
+                            nav.left_top() + vec2(0., 18.),
+                        ],
+                        theme::NAV,
+                        Stroke::NONE,
+                    ));
+                    painter.add(egui::Shape::convex_polygon(
+                        vec![
+                            footer.left_top(),
+                            footer.right_top(),
+                            footer.right_bottom() - vec2(0., 18.),
+                            footer.right_bottom() - vec2(18., 0.),
+                            footer.left_bottom(),
+                        ],
+                        theme::FOOTER,
+                        Stroke::NONE,
+                    ));
+                } else {
+                    let round = |nw, sw, se| CornerRadius { nw, ne: 0, sw, se };
+                    painter.rect_filled(nav, round(22, 22, 0), theme::NAV);
+                    painter.rect_filled(footer, round(0, 0, 22), theme::FOOTER);
+                }
                 painter.vline(nav.right(), nav.y_range(), Stroke::new(1_f32, theme::LINE));
-                painter.rect_filled(
-                    footer,
-                    CornerRadius {
-                        nw: 0,
-                        ne: 0,
-                        sw: 0,
-                        se: 18,
-                    },
-                    theme::FOOTER,
-                );
                 painter.hline(
                     footer.x_range(),
                     footer.top(),
@@ -421,14 +429,11 @@ fn categories(
         });
         let painter = ui.painter();
         if selected {
-            painter.rect_filled(rect, 9., theme::LINE);
-            painter.rect_filled(
-                Rect::from_center_size(pos2(rect.left() + 1.5, rect.center().y), vec2(3., 20.)),
-                2.,
-                theme::ACCENT,
-            );
+            painter.rect_filled(rect, theme::corner(9), theme::HOVER);
+            // A slim glowing mark on the list's edge, as Home's rail.
+            theme::rail_mark(painter, rect.left() - 6., rect.center().y, 24.);
         } else if response.hovered() {
-            painter.rect_filled(rect, 9., theme::CARD);
+            painter.rect_filled(rect, theme::corner(9), theme::RAISED);
         }
         let font = if selected {
             theme::strong(ui.ctx(), 14.)
@@ -449,7 +454,7 @@ fn categories(
         if response.has_focus() {
             painter.rect_stroke(
                 rect,
-                9.,
+                theme::corner(9),
                 Stroke::new(1.5_f32, theme::TEXT_SOFT),
                 egui::StrokeKind::Inside,
             );
@@ -466,7 +471,7 @@ fn close_button(ui: &mut egui::Ui, locale: Locale) -> egui::Response {
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     let painter = ui.painter();
     if response.hovered() {
-        painter.rect_filled(rect, 8., theme::RAISED);
+        painter.rect_filled(rect, theme::corner(8), theme::HOVER);
     }
     let stroke = Stroke::new(1.8_f32, theme::TEXT_SOFT);
     let c = rect.center();
@@ -910,7 +915,7 @@ fn shortcuts(ui: &mut egui::Ui, l: Locale) {
     egui::Frame::new()
         .fill(theme::FIELD)
         .stroke(Stroke::new(1_f32, theme::LINE))
-        .corner_radius(12)
+        .corner_radius(theme::corner(12))
         .inner_margin(egui::Margin::symmetric(16, 6))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -947,14 +952,14 @@ fn remote(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>, requests
     egui::Frame::new()
         .fill(theme::FIELD)
         .stroke(Stroke::new(1_f32, theme::LINE))
-        .corner_radius(12)
+        .corner_radius(theme::corner(12))
         .inner_margin(20)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal_top(|ui| {
                 let (icon, _) = ui.allocate_exact_size(vec2(40., 40.), Sense::hover());
                 let phone = Rect::from_center_size(icon.center(), vec2(17., 33.));
-                let stroke = Stroke::new(1.8_f32, theme::ACCENT);
+                let stroke = Stroke::new(1.8_f32, theme::accent());
                 ui.painter()
                     .rect_stroke(phone, 3., stroke, egui::StrokeKind::Middle);
                 ui.painter().line_segment(

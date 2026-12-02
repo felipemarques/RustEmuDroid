@@ -66,7 +66,7 @@ impl ReplayState {
                     "Buffering replay…",
                     "Llenando el búfer de repetición…",
                 ),
-                theme::ACCENT,
+                theme::accent(),
             ),
             Self::Ready => (
                 locale.pick(
@@ -82,7 +82,7 @@ impl ReplayState {
                     "Saving replay as JPEG XL…",
                     "Guardando repetición en JPEG XL…",
                 ),
-                theme::ACCENT,
+                theme::accent(),
             ),
         }
     }
@@ -406,7 +406,7 @@ impl Launcher {
                     )
                     .to_owned(),
                 None,
-                theme::ACCENT,
+                theme::accent(),
             )),
             Some(Mode::Gif) => Some((
                 locale
@@ -417,7 +417,7 @@ impl Launcher {
                     )
                     .to_owned(),
                 None,
-                theme::ACCENT,
+                theme::accent(),
             )),
             None => result_notice(self.capture_notice.as_ref(), locale, ctx),
         };
@@ -432,26 +432,29 @@ impl Launcher {
             .order(egui::Order::Foreground)
             .interactable(false)
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).fill(PANEL).show(ui, |ui| {
-                    ui.set_max_width(400.);
-                    if let Some(sound) = sound {
-                        let color = if sound.problem { ERROR } else { MINT };
-                        ui.label(RichText::new(&sound.text).color(color));
-                        if let Some(details) = &sound.details {
-                            ui.label(RichText::new(details).small().color(MUTED));
+                egui::Frame::popup(ui.style())
+                    .fill(PANEL)
+                    .corner_radius(theme::corner(10))
+                    .show(ui, |ui| {
+                        ui.set_max_width(400.);
+                        if let Some(sound) = sound {
+                            let color = if sound.problem { ERROR } else { MINT };
+                            ui.label(RichText::new(&sound.text).color(color));
+                            if let Some(details) = &sound.details {
+                                ui.label(RichText::new(details).small().color(MUTED));
+                            }
                         }
-                    }
-                    if let Some((message, details, color)) = notice {
-                        ui.label(RichText::new(message).color(color));
-                        if let Some(details) = details {
-                            ui.label(RichText::new(details).small().color(MUTED));
+                        if let Some((message, details, color)) = notice {
+                            ui.label(RichText::new(message).color(color));
+                            if let Some(details) = details {
+                                ui.label(RichText::new(details).small().color(MUTED));
+                            }
                         }
-                    }
-                    if replay_notice {
-                        let (status, color) = replay.status(locale);
-                        ui.label(RichText::new(status).color(color));
-                    }
-                });
+                        if replay_notice {
+                            let (status, color) = replay.status(locale);
+                            ui.label(RichText::new(status).color(color));
+                        }
+                    });
             });
     }
 }

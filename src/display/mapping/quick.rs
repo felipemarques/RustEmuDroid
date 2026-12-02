@@ -177,7 +177,7 @@ impl Mapping {
                 let card = egui::Frame::new()
                     .fill(Color32::from_rgb(26, 35, 47))
                     .stroke(Stroke::new(1_f32, Color32::from_rgb(66, 80, 95)))
-                    .corner_radius(11)
+                    .corner_radius(theme::corner(11))
                     .inner_margin(12)
                     .shadow(egui::epaint::Shadow {
                         offset: [0, 3],
@@ -375,7 +375,7 @@ impl Mapping {
             let text = paint.layout_no_wrap(label.to_owned(), font, Color32::WHITE);
             let r = Rect::from_center_size(at, text.size() + vec2(12., 6.));
             let (fill, border) = match self.quick.hint_device {
-                HintDevice::KeyboardMouse => (Color32::from_rgb(26, 35, 47), theme::ACCENT),
+                HintDevice::KeyboardMouse => (Color32::from_rgb(26, 35, 47), theme::accent()),
                 HintDevice::Gamepad => (
                     Color32::from_rgb(26, 45, 53),
                     Color32::from_rgb(115, 218, 199),

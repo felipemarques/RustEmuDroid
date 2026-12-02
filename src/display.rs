@@ -1091,7 +1091,11 @@ impl Display {
             };
             self.covering = true;
             let scale = ctx.pixels_per_point();
-            let shapes = drawn_over(ctx, hole);
+            let mut shapes = drawn_over(ctx, hole);
+            // Cut corners, as the window draws them.
+            for shape in &mut shapes {
+                crate::ui::theme::cut_corners(&mut shape.shape, scale);
+            }
             // Whole pixels that cover each shape.
             let rects: Vec<PreviewRect> = shapes
                 .iter()

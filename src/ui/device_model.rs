@@ -29,7 +29,7 @@ pub(super) fn section(
     egui::Frame::new()
         .fill(theme::FIELD)
         .stroke(Stroke::new(1_f32, theme::LINE))
-        .corner_radius(10)
+        .corner_radius(theme::corner(10))
         .inner_margin(8)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -98,11 +98,11 @@ fn radio_row(ui: &mut egui::Ui, on: bool, label: &str) -> egui::Response {
     });
     let painter = ui.painter();
     if response.hovered() {
-        painter.rect_filled(rect, 8., theme::RAISED);
+        painter.rect_filled(rect, theme::corner(8), theme::HOVER);
     }
     let dot = rect.left_center() + vec2(16., 0.);
     if on {
-        painter.circle_filled(dot, 8., theme::ACCENT);
+        painter.circle_filled(dot, 8., theme::accent());
         painter.circle_filled(dot, 3.5, theme::ACCENT_INK);
     } else {
         painter.circle_stroke(dot, 7.5, Stroke::new(1.5_f32, theme::TEXT_MUTED));

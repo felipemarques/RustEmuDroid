@@ -615,8 +615,9 @@ impl Launcher {
             .as_ref()
             .is_some_and(|draft| draft != &self.config);
         let dialog = egui::Modal::new("portable-runtime-setup".into())
-            .frame(egui::Frame::window(&ctx.style()).inner_margin(20))
+            .frame(theme::dialog_frame(20))
             .show(ctx, |ui| {
+                theme::dialog_light(ui, 18.);
                 ui.set_width((ctx.content_rect().width() - 72.).clamp(240., 580.));
                 theme::form(ui);
                 ui.heading(install_label(wizard.locale));

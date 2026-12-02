@@ -204,6 +204,14 @@ pub(crate) fn adopt(current: Look, sent: Look, home: Look) -> bool {
 }
 
 impl Launcher {
+    /// The look the window shows: the one an open Settings dialog would
+    /// save, else the saved one.
+    pub(super) fn shown_look(&self) -> Look {
+        self.settings
+            .as_ref()
+            .map_or(self.config.look, |draft| draft.look)
+    }
+
     /// Takes a look chosen in Home's Theme tab and saves it.
     pub(super) fn adopt_home_look(&mut self, sent: Look, home: Look) {
         if !adopt(self.config.look, sent, home) {

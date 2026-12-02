@@ -86,7 +86,8 @@ impl Actor {
         match self {
             Self::You => MUTED,
             Self::Automatic => MINT,
-            Self::Decide => theme::ACCENT,
+            // Orange whatever the accent: the page's text names the colour.
+            Self::Decide => crate::ui::look::Accent::Orange.color(),
         }
     }
 }
@@ -272,7 +273,7 @@ fn step_card(ui: &mut egui::Ui, number: usize, actor: Actor, title: &str, text: 
     egui::Frame::new()
         .fill(ui.visuals().faint_bg_color)
         .stroke(Stroke::new(1.5_f32, color))
-        .corner_radius(9)
+        .corner_radius(theme::corner(9))
         .inner_margin(10)
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
@@ -434,7 +435,7 @@ fn loaded(ui: &mut egui::Ui, l: Locale, catalog: &Catalog) {
         ui.add_space(4.);
         egui::Frame::new()
             .fill(ui.visuals().faint_bg_color)
-            .corner_radius(7)
+            .corner_radius(theme::corner(7))
             .inner_margin(egui::Margin::symmetric(10, 6))
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -455,7 +456,7 @@ fn loaded(ui: &mut egui::Ui, l: Locale, catalog: &Catalog) {
                                 "switched off in Game profiles",
                                 "desactivado en Perfiles de juegos",
                             ))
-                            .color(theme::ACCENT),
+                            .color(theme::accent_text()),
                         );
                     }
                 });
@@ -606,9 +607,9 @@ fn file_box(ui: &mut egui::Ui, l: Locale, file: Option<&Path>) {
     let example = example_json(l);
     ui.indent("help-file", |ui| {
         egui::Frame::new()
-            .fill(super::super::BACKGROUND)
+            .fill(theme::FIELD)
             .stroke(Stroke::new(1_f32, super::super::BORDER))
-            .corner_radius(9)
+            .corner_radius(theme::corner(9))
             .inner_margin(12)
             .show(ui, |ui| {
                 ui.set_width(ui.available_width());
@@ -646,7 +647,7 @@ fn file_box(ui: &mut egui::Ui, l: Locale, file: Option<&Path>) {
                 ui.label(RichText::new(l.pick("Exemplo", "Example", "Ejemplo")).color(MUTED));
                 egui::Frame::new()
                     .fill(ui.visuals().faint_bg_color)
-                    .corner_radius(6)
+                    .corner_radius(theme::corner(6))
                     .inner_margin(8)
                     .show(ui, |ui| {
                         ui.set_width(ui.available_width());

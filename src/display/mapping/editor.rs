@@ -46,7 +46,7 @@ impl Mapping {
             let (rect, _) = ui.allocate_exact_size(egui::vec2(28., 28.), egui::Sense::hover());
             ui.painter()
                 .rect_filled(rect, 8, egui::Color32::from_rgb(66, 47, 42));
-            tiles::draw(ui.painter(), rect.center(), 4, theme::ACCENT);
+            tiles::draw(ui.painter(), rect.center(), 4, theme::accent());
             ui.label(
                 egui::RichText::new(locale.pick(
                     "Editor de controles",
@@ -199,7 +199,7 @@ impl Mapping {
             if ui
                 .add_enabled(
                     edit_enabled && !self.load_failed && self.editor.profile_action.is_none(),
-                    egui::Button::new(save).min_size(size).fill(theme::ACCENT),
+                    egui::Button::new(save).min_size(size).fill(theme::accent()),
                 )
                 .clicked()
             {
@@ -780,7 +780,7 @@ impl Mapping {
         } else {
             return;
         };
-        ui.label(egui::RichText::new(hint).color(theme::ACCENT));
+        ui.label(egui::RichText::new(hint).color(theme::accent_text()));
     }
 }
 

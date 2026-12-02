@@ -13,6 +13,7 @@ use crate::instances::{
     disk,
     session::State,
 };
+use crate::ui::theme;
 
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 /// Column widths after the name, which takes the rest.
@@ -28,7 +29,7 @@ const ACTIONS: f32 = 84.;
 fn icon_button(ui: &mut Ui, size: egui::Vec2, label: &str) -> egui::Response {
     let (rect, response) = ui.allocate_exact_size(size, Sense::click());
     if response.hovered() {
-        ui.painter().rect_filled(rect, 8., HOVER);
+        ui.painter().rect_filled(rect, theme::corner(8), HOVER);
     }
     response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, label));
     response.on_hover_text(label)
@@ -83,7 +84,7 @@ impl Manager {
                     ui.add_space(4.);
                     ui.label(crate::ui::theme::heading(ui, "RustEmuDroid", 16.));
                     ui.add_space(-6.);
-                    ui.label(crate::ui::theme::heading(ui, "Multi", 16.).color(ACCENT));
+                    ui.label(crate::ui::theme::heading(ui, "Multi", 16.).color(accent_text()));
                     ui.label(RichText::new(VERSION).size(12.).color(MUTED));
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 0.;
@@ -233,26 +234,18 @@ impl Manager {
                         ui.allocate_exact_size(vec2(ui.available_width(), 40.), Sense::click());
                     let painter = ui.painter();
                     if chosen {
-                        painter.rect_filled(rect, 8., ACCENT_BG);
-                        painter.rect_filled(
-                            Rect::from_min_size(rect.min, vec2(3., rect.height())),
-                            egui::CornerRadius {
-                                nw: 8,
-                                sw: 8,
-                                ne: 0,
-                                se: 0,
-                            },
-                            ACCENT,
-                        );
+                        painter.rect_filled(rect, theme::corner(8), HOVER);
+                        // A slim glowing mark on the rail's edge, as Home's.
+                        theme::rail_mark(painter, rect.left() - 6., rect.center().y, 24.);
                     } else if response.hovered() {
-                        painter.rect_filled(rect, 8., HOVER);
+                        painter.rect_filled(rect, theme::corner(8), theme::RAISED);
                     }
                     painter.text(
                         rect.left_center() + vec2(12., 0.),
                         Align2::LEFT_CENTER,
                         &label,
                         FontId::proportional(14.),
-                        if chosen { ACCENT_TEXT } else { SOFT },
+                        if chosen { accent_text() } else { SOFT },
                     );
                     painter.text(
                         rect.right_center() - vec2(12., 0.),
@@ -274,46 +267,38 @@ impl Manager {
                     }
                 }
                 ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
-                    egui::Frame::NONE
-                        .fill(CARD)
-                        .stroke(Stroke::new(1.0_f32, LINE))
-                        .corner_radius(10.)
-                        .inner_margin(egui::Margin::symmetric(10, 12))
-                        .show(ui, |ui| {
-                            ui.set_width(ui.available_width());
-                            ui.with_layout(Layout::top_down(Align::Min), |ui| {
-                                ui.spacing_mut().item_spacing.y = 4.;
-                                caption(ui, l.pick("Em uso", "In use", "En uso"));
-                                ui.horizontal(|ui| {
-                                    ui.label(crate::ui::theme::heading(
-                                        ui,
-                                        &running_count.to_string(),
-                                        22.,
-                                    ));
-                                    ui.label(
-                                        RichText::new(format!(
-                                            "{} {total}",
-                                            l.pick("de", "of", "de")
-                                        ))
+                    theme::glass(ui, 10, egui::Margin::symmetric(10, 12), 0., |ui| {
+                        ui.set_width(ui.available_width());
+                        ui.with_layout(Layout::top_down(Align::Min), |ui| {
+                            ui.spacing_mut().item_spacing.y = 4.;
+                            caption(ui, l.pick("Em uso", "In use", "En uso"));
+                            ui.horizontal(|ui| {
+                                ui.label(crate::ui::theme::heading(
+                                    ui,
+                                    &running_count.to_string(),
+                                    22.,
+                                ));
+                                ui.label(
+                                    RichText::new(format!("{} {total}", l.pick("de", "of", "de")))
                                         .size(13.)
                                         .color(MUTED),
-                                    );
-                                });
-                                ui.label(
-                                    RichText::new(format!(
-                                        "{} {}",
-                                        avd_config::memory(reserved),
-                                        l.pick(
-                                            "de memória reservada",
-                                            "of memory reserved",
-                                            "de memoria reservada",
-                                        )
-                                    ))
-                                    .size(12.)
-                                    .color(MUTED),
                                 );
                             });
+                            ui.label(
+                                RichText::new(format!(
+                                    "{} {}",
+                                    avd_config::memory(reserved),
+                                    l.pick(
+                                        "de memória reservada",
+                                        "of memory reserved",
+                                        "de memoria reservada",
+                                    )
+                                ))
+                                .size(12.)
+                                .color(MUTED),
+                            );
                         });
+                    });
                 });
             });
     }
@@ -321,7 +306,7 @@ impl Manager {
     pub(super) fn main_view(&mut self, ctx: &egui::Context) {
         let l = self.locale;
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(BACKGROUND))
+            .frame(egui::Frame::NONE)
             .show(ctx, |ui| {
                 let visible = self.visible();
                 // Toolbar.
@@ -390,7 +375,7 @@ impl Manager {
                                 egui::Frame::NONE
                                     .fill(CARD)
                                     .stroke(Stroke::new(1.0_f32, EDGE))
-                                    .corner_radius(8.)
+                                    .corner_radius(theme::corner(8))
                                     .inner_margin(egui::Margin::symmetric(10, 0))
                                     .show(ui, |ui| {
                                         ui.set_height(36.);
@@ -503,16 +488,19 @@ impl Manager {
         let checked = self.selected.contains(&id);
         let hovered = ui.rect_contains_pointer(rect);
         let painter = ui.painter().clone();
-        if checked {
-            painter.rect_filled(rect, 0., CHECKED_ROW);
+        // Each line is a glass card over the lit page.
+        let card = rect.shrink2(vec2(12., 3.));
+        let (fill, edge) = if checked {
+            (
+                checked_row(),
+                Stroke::new(1.0_f32, theme::alpha(accent(), 0.55)),
+            )
         } else if hovered {
-            painter.rect_filled(rect, 0., HOVER);
-        }
-        painter.hline(
-            rect.x_range(),
-            rect.bottom() - 0.5,
-            Stroke::new(1.0_f32, ROW_LINE),
-        );
+            (theme::HOVER, Stroke::new(1.0_f32, EDGE))
+        } else {
+            (CARD, Stroke::new(1.0_f32, ROW_LINE))
+        };
+        painter.rect(card, theme::corner(10), fill, edge, StrokeKind::Inside);
         let columns = Self::columns(rect);
         let text = |column: Rect, value: &str, color: Color32| {
             painter.text(
@@ -639,26 +627,28 @@ impl Manager {
             .interact(play_rect, ui.id().with(("play", &id)), Sense::click())
             .on_hover_text(&play_label);
         play.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Button, true, &play_label));
+        let palette = theme::palette();
         if open {
             painter.rect(
                 play_rect,
-                8.,
-                ACCENT_BG,
-                Stroke::new(1.0_f32, ACCENT),
+                theme::corner(8),
+                accent_bg(),
+                Stroke::new(1.0_f32, palette.accent),
                 StrokeKind::Inside,
             );
             painter.rect_filled(
                 Rect::from_center_size(play_rect.center(), vec2(11., 11.)),
                 2.,
-                ACCENT,
+                palette.accent,
             );
         } else {
             let fill = if play.hovered() {
-                Color32::from_rgb(0xff, 0x93, 0x63)
+                palette.hover
             } else {
-                ACCENT
+                palette.accent
             };
-            painter.rect_filled(play_rect, 8., fill);
+            painter.add(theme::halo(play_rect, palette.accent, 0.28));
+            painter.rect_filled(play_rect, theme::corner(8), fill);
             let c = play_rect.center();
             painter.add(egui::Shape::convex_polygon(
                 vec![c + vec2(-4., -6.), c + vec2(6., 0.), c + vec2(-4., 6.)],
@@ -678,8 +668,12 @@ impl Manager {
         });
         painter.rect(
             gear_rect,
-            8.,
-            if settings.hovered() { HOVER } else { PANEL },
+            theme::corner(8),
+            if settings.hovered() {
+                HOVER
+            } else {
+                theme::RAISED
+            },
             Stroke::new(1.0_f32, EDGE),
             StrokeKind::Inside,
         );
@@ -722,9 +716,9 @@ impl Manager {
             .fixed_pos(pos2(screen.center().x, screen.bottom() - 64.))
             .show(ctx, |ui| {
                 egui::Frame::NONE
-                    .fill(LINE)
-                    .stroke(Stroke::new(1.0_f32, ACCENT))
-                    .corner_radius(10.)
+                    .fill(PANEL)
+                    .stroke(Stroke::new(1.0_f32, accent()))
+                    .corner_radius(theme::corner(10))
                     .inner_margin(egui::Margin::symmetric(18, 10))
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {

@@ -1,60 +1,56 @@
 //! The manager's colours and the small widgets drawn in them.
 
 use eframe::egui::{
-    self, Align2, Color32, CornerRadius, FontId, Response, Sense, Stroke, StrokeKind, Ui, Vec2,
-    vec2,
+    self, Align2, Color32, FontId, Response, Sense, Stroke, StrokeKind, Ui, Vec2, vec2,
 };
 
-pub(super) const BACKGROUND: Color32 = Color32::from_rgb(0x12, 0x15, 0x1b);
-pub(super) const RAIL: Color32 = Color32::from_rgb(0x0e, 0x11, 0x16);
-pub(super) const PANEL: Color32 = Color32::from_rgb(0x1b, 0x20, 0x29);
-pub(super) const CARD: Color32 = Color32::from_rgb(0x17, 0x1b, 0x23);
-pub(super) const LINE: Color32 = Color32::from_rgb(0x23, 0x2a, 0x35);
-pub(super) const ROW_LINE: Color32 = Color32::from_rgb(0x1f, 0x25, 0x2f);
-pub(super) const EDGE: Color32 = Color32::from_rgb(0x32, 0x3b, 0x48);
-pub(super) const HOVER: Color32 = Color32::from_rgb(0x20, 0x26, 0x31);
-pub(super) const INK: Color32 = Color32::from_rgb(0xe8, 0xec, 0xf1);
-pub(super) const SOFT: Color32 = Color32::from_rgb(0xc3, 0xcc, 0xd8);
-pub(super) const MUTED: Color32 = Color32::from_rgb(0x9a, 0xa5, 0xb4);
-pub(super) const FAINT: Color32 = Color32::from_rgb(0x87, 0x92, 0xa2);
-pub(super) const ACCENT: Color32 = Color32::from_rgb(0xff, 0x7a, 0x3d);
-pub(super) const ACCENT_INK: Color32 = Color32::from_rgb(0x1a, 0x0f, 0x08);
-pub(super) const ACCENT_BG: Color32 = Color32::from_rgb(0x2a, 0x1d, 0x17);
-pub(super) const ACCENT_TEXT: Color32 = Color32::from_rgb(0xff, 0xb4, 0x8f);
-pub(super) const CHECKED_ROW: Color32 = Color32::from_rgb(0x1e, 0x1a, 0x19);
-pub(super) const RUNNING: Color32 = Color32::from_rgb(0x3d, 0xdc, 0x97);
+use crate::ui::theme;
+
+pub(super) const RAIL: Color32 = theme::RAIL_GLASS;
+pub(super) const PANEL: Color32 = theme::SURFACE;
+pub(super) const CARD: Color32 = theme::GLASS;
+pub(super) const LINE: Color32 = theme::LINE;
+pub(super) const ROW_LINE: Color32 = theme::LINE;
+pub(super) const EDGE: Color32 = theme::LINE_STRONG;
+pub(super) const HOVER: Color32 = theme::HOVER;
+pub(super) const INK: Color32 = theme::TEXT;
+pub(super) const SOFT: Color32 = theme::TEXT_SOFT;
+pub(super) const MUTED: Color32 = theme::TEXT_MUTED;
+pub(super) const FAINT: Color32 = theme::TEXT_LABEL;
+pub(super) const ACCENT_INK: Color32 = theme::ACCENT_INK;
+pub(super) const RUNNING: Color32 = theme::STATUS_OK;
 pub(super) const STARTING: Color32 = Color32::from_rgb(0xff, 0xc8, 0x57);
-pub(super) const OFF: Color32 = Color32::from_rgb(0x5b, 0x65, 0x74);
+pub(super) const OFF: Color32 = theme::STATUS_IDLE;
 pub(super) const DANGER: Color32 = Color32::from_rgb(0xff, 0x8a, 0x80);
 
-/// The client's theme, in the manager's colours.
+/// The accent of the chosen look.
+pub(super) fn accent() -> Color32 {
+    theme::accent()
+}
+
+/// A chosen item's fill, and the accent as text on it.
+pub(super) fn accent_bg() -> Color32 {
+    theme::selected()
+}
+
+pub(super) fn accent_text() -> Color32 {
+    theme::accent_text()
+}
+
+/// A checked line of the list: glass tinted by the accent.
+pub(super) fn checked_row() -> Color32 {
+    theme::alpha(
+        theme::mix(Color32::from_rgb(22, 26, 34), theme::accent(), 0.18),
+        0.75,
+    )
+}
+
+/// The client's theme, with the manager's spacing.
 pub(super) fn install(ctx: &egui::Context) {
-    super::super::theme::install(ctx);
-    let mut v = ctx.style().visuals.clone();
-    v.panel_fill = BACKGROUND;
-    v.window_fill = PANEL;
-    v.extreme_bg_color = BACKGROUND;
-    v.faint_bg_color = CARD;
-    v.window_stroke = Stroke::new(1.0_f32, EDGE);
-    v.window_corner_radius = 16.into();
-    v.selection.bg_fill = ACCENT_BG;
-    v.selection.stroke = Stroke::new(1.5_f32, ACCENT);
-    v.override_text_color = Some(INK);
-    for (widget, fill, edge) in [
-        (&mut v.widgets.noninteractive, PANEL, LINE),
-        (&mut v.widgets.inactive, BACKGROUND, EDGE),
-        (&mut v.widgets.hovered, HOVER, SOFT),
-        (&mut v.widgets.active, ACCENT_BG, ACCENT),
-        (&mut v.widgets.open, BACKGROUND, ACCENT),
-    ] {
-        widget.weak_bg_fill = fill;
-        widget.bg_fill = fill;
-        widget.bg_stroke = Stroke::new(1.0_f32, edge);
-        widget.corner_radius = 8.into();
-    }
-    v.widgets.inactive.fg_stroke = Stroke::new(1.5_f32, INK);
-    ctx.set_visuals(v);
+    theme::install(ctx);
     ctx.style_mut(|style| {
+        style.visuals.override_text_color = Some(INK);
+        style.visuals.window_fill = PANEL;
         style.spacing.item_spacing = vec2(10., 8.);
         style.spacing.button_padding = vec2(14., 8.);
         style.spacing.interact_size.y = 36.;
@@ -67,7 +63,8 @@ pub(super) fn install(ctx: &egui::Context) {
     });
 }
 
-/// A button: the accent one (primary) or a quiet one.
+/// A button: the accent one (primary, with a soft light around it) or a
+/// quiet one.
 pub(super) fn button(ui: &mut Ui, label: &str, primary: bool, enabled: bool) -> Response {
     let font = FontId::proportional(14.);
     let galley = ui
@@ -76,23 +73,26 @@ pub(super) fn button(ui: &mut Ui, label: &str, primary: bool, enabled: bool) -> 
     let size = vec2(galley.size().x + 30., 36.);
     let (rect, response) = ui.allocate_exact_size(size, sense(enabled));
     let hovered = enabled && response.hovered();
+    let palette = theme::palette();
     let (fill, edge, ink) = match (primary, enabled) {
-        (true, true) => (
-            if hovered {
-                Color32::from_rgb(0xff, 0x93, 0x63)
+        (true, true) => {
+            let fill = if hovered {
+                palette.hover
             } else {
-                ACCENT
-            },
-            ACCENT,
-            ACCENT_INK,
-        ),
-        (false, true) => (if hovered { HOVER } else { PANEL }, EDGE, INK),
-        (_, false) => (PANEL, LINE, FAINT),
+                palette.accent
+            };
+            (fill, fill, ACCENT_INK)
+        }
+        (false, true) => (if hovered { HOVER } else { theme::RAISED }, EDGE, INK),
+        (_, false) => (theme::RAISED, LINE, FAINT),
     };
     let painter = ui.painter();
+    if primary && enabled {
+        painter.add(theme::halo(rect, palette.accent, 0.32));
+    }
     painter.rect(
         rect,
-        8.,
+        theme::corner(8),
         fill,
         Stroke::new(1.0_f32, edge),
         StrokeKind::Inside,
@@ -102,7 +102,7 @@ pub(super) fn button(ui: &mut Ui, label: &str, primary: bool, enabled: bool) -> 
         Align2::CENTER_CENTER,
         label,
         if primary {
-            FontId::new(14., egui::FontFamily::Proportional)
+            theme::strong(ui.ctx(), 14.)
         } else {
             font
         },
@@ -129,7 +129,7 @@ pub(super) fn check(ui: &mut Ui, checked: bool, label: &str) -> Response {
     let (rect, response) = ui.allocate_exact_size(Vec2::splat(18.), Sense::click());
     let painter = ui.painter();
     if checked {
-        painter.rect_filled(rect, 4., ACCENT);
+        painter.rect_filled(rect, theme::corner(4), accent());
         let c = rect.center();
         painter.line(
             vec![c + vec2(-4.5, 0.), c + vec2(-1.5, 3.5), c + vec2(4.5, -3.5)],
@@ -138,8 +138,8 @@ pub(super) fn check(ui: &mut Ui, checked: bool, label: &str) -> Response {
     } else {
         painter.rect(
             rect,
-            4.,
-            BACKGROUND,
+            theme::corner(4),
+            theme::FIELD,
             Stroke::new(1.5_f32, if response.hovered() { SOFT } else { EDGE }),
             StrokeKind::Inside,
         );
@@ -158,15 +158,7 @@ pub(super) fn switch(ui: &mut Ui, on: &mut bool, label: &str) -> Response {
         response.mark_changed();
     }
     let painter = ui.painter();
-    painter.rect_filled(
-        rect,
-        12.,
-        if *on {
-            ACCENT
-        } else {
-            Color32::from_rgb(0x3a, 0x43, 0x50)
-        },
-    );
+    painter.rect_filled(rect, 12., if *on { accent() } else { theme::SWITCH_OFF });
     let x = if *on {
         rect.right() - 12.
     } else {
@@ -193,8 +185,8 @@ pub(super) fn segments<T: Copy + PartialEq>(
     let (outer, _) = ui.allocate_exact_size(vec2(width, 44.), Sense::hover());
     ui.painter().rect(
         outer,
-        10.,
-        BACKGROUND,
+        theme::corner(10),
+        theme::FIELD,
         Stroke::new(1.0_f32, EDGE),
         StrokeKind::Inside,
     );
@@ -218,9 +210,9 @@ pub(super) fn segments<T: Copy + PartialEq>(
         }
         let painter = ui.painter();
         if chosen {
-            painter.rect_filled(rect, CornerRadius::same(7), ACCENT);
+            painter.rect_filled(rect, theme::corner(7), accent());
         } else if response.hovered() {
-            painter.rect_filled(rect, CornerRadius::same(7), HOVER);
+            painter.rect_filled(rect, theme::corner(7), HOVER);
         }
         painter.text(
             rect.center(),

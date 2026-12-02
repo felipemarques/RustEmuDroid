@@ -27,6 +27,8 @@ pub(crate) use settings::write_json;
 mod chrome_tests;
 #[cfg(all(test, windows))]
 mod live_window_test;
+#[cfg(test)]
+mod theme_tests;
 
 use std::{
     collections::{BTreeSet, VecDeque},
@@ -850,6 +852,8 @@ fn trace_input(ctx: &egui::Context) {
 impl eframe::App for Launcher {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         trace_input(ctx);
+        // An open Settings dialog shows the look it would save.
+        theme::set_look(ctx, self.shown_look());
         let close_requested = ctx.input(|input| input.viewport().close_requested());
         if close_requested && !self.closing {
             self.closing = true;
@@ -1020,6 +1024,14 @@ impl Launcher {
             || replay_menu_was_open
             || self.display.as_ref().is_some_and(|d| d.controls_open());
         let resizing = chrome::handle_resize(ctx);
+        // The lit page, under the title bar too, only where no Android
+        // picture shows.
+        if !self.playing && self.remote.view.is_none() {
+            theme::backdrop(
+                &ctx.layer_painter(egui::LayerId::background()),
+                ctx.content_rect(),
+            );
+        }
         if show_chrome {
             self.title_bar(ctx, fullscreen, resizing);
         }
@@ -1161,7 +1173,7 @@ impl Launcher {
             return;
         }
         egui::CentralPanel::default()
-            .frame(egui::Frame::NONE.fill(BACKGROUND))
+            .frame(egui::Frame::NONE)
             .show(ctx, |ui| self.show_idle(ui));
     }
 
@@ -1249,7 +1261,10 @@ impl Launcher {
         let locale = self.config.locale;
         let mut accept = false;
         let mut close = false;
-        let modal = egui::Modal::new("game-profile-offer".into()).show(ctx, |ui| {
+        let modal = egui::Modal::new("game-profile-offer".into())
+            .frame(theme::dialog_frame(20))
+            .show(ctx, |ui| {
+            theme::dialog_light(ui, 18.);
             ui.set_max_width(460.);
             theme::form(ui);
             ui.heading(locale.pick(

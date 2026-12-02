@@ -92,43 +92,46 @@ impl Launcher {
         let locale = self.config.locale;
         let mut accept = false;
         let mut close = false;
-        let modal = egui::Modal::new("thirty-two-bit-offer".into()).show(ctx, |ui| {
-            ui.set_max_width(480.);
-            theme::form(ui);
-            ui.heading(locale.pick("App de 32 bits", "32-bit app", "Aplicación de 32 bits"));
-            if let Some(name) = offer.apk.file_name() {
-                ui.label(egui::RichText::new(name.to_string_lossy()).monospace());
-            }
-            ui.add_space(6.);
-            ui.label(crate::controls::thirty_two_bit_message(&offer.abis, locale));
-            ui.add_space(6.);
-            ui.strong(runtime_setup::android11_title(locale));
-            ui.label(
-                egui::RichText::new(runtime_setup::android11_tradeoff(locale))
-                    .size(13.)
-                    .color(MUTED),
-            );
-            ui.add_space(6.);
-            ui.label(
-                egui::RichText::new(accept_detail(&offer.route, locale))
-                    .size(13.)
-                    .color(MUTED),
-            );
-            if let Some(error) = &offer.error {
-                ui.colored_label(ERROR, error);
-            }
-            ui.add_space(10.);
-            ui.horizontal_wrapped(|ui| {
-                accept = theme::primary(ui, true, accept_label(&offer.route, locale)).clicked();
-                close = ui
-                    .add(theme::button(locale.pick(
-                        "Agora não",
-                        "Not now",
-                        "Ahora no",
-                    )))
-                    .clicked();
+        let modal = egui::Modal::new("thirty-two-bit-offer".into())
+            .frame(theme::dialog_frame(20))
+            .show(ctx, |ui| {
+                theme::dialog_light(ui, 18.);
+                ui.set_max_width(480.);
+                theme::form(ui);
+                ui.heading(locale.pick("App de 32 bits", "32-bit app", "Aplicación de 32 bits"));
+                if let Some(name) = offer.apk.file_name() {
+                    ui.label(egui::RichText::new(name.to_string_lossy()).monospace());
+                }
+                ui.add_space(6.);
+                ui.label(crate::controls::thirty_two_bit_message(&offer.abis, locale));
+                ui.add_space(6.);
+                ui.strong(runtime_setup::android11_title(locale));
+                ui.label(
+                    egui::RichText::new(runtime_setup::android11_tradeoff(locale))
+                        .size(13.)
+                        .color(MUTED),
+                );
+                ui.add_space(6.);
+                ui.label(
+                    egui::RichText::new(accept_detail(&offer.route, locale))
+                        .size(13.)
+                        .color(MUTED),
+                );
+                if let Some(error) = &offer.error {
+                    ui.colored_label(ERROR, error);
+                }
+                ui.add_space(10.);
+                ui.horizontal_wrapped(|ui| {
+                    accept = theme::primary(ui, true, accept_label(&offer.route, locale)).clicked();
+                    close = ui
+                        .add(theme::button(locale.pick(
+                            "Agora não",
+                            "Not now",
+                            "Ahora no",
+                        )))
+                        .clicked();
+                });
             });
-        });
         if accept {
             self.thirty_two_bit = None;
             if let Err(error) = self.accept_thirty_two_bit(&offer) {

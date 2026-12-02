@@ -15,7 +15,7 @@ pub(super) fn tile(
     if ui.is_rect_visible(rect) {
         let highlighted = response.hovered() || response.has_focus();
         let (fill, border) = if selected {
-            (Color32::from_rgb(66, 47, 42), theme::ACCENT)
+            (Color32::from_rgb(66, 47, 42), theme::accent())
         } else if highlighted {
             (
                 Color32::from_rgb(47, 60, 75),
@@ -25,14 +25,14 @@ pub(super) fn tile(
             (Color32::from_rgb(29, 39, 51), Color32::from_rgb(57, 70, 86))
         };
         let icon_color = if selected || highlighted {
-            theme::ACCENT
+            theme::accent()
         } else {
             Color32::from_rgb(208, 220, 234)
         };
         let painter = ui.painter();
         painter.rect(
             rect,
-            8,
+            theme::corner(8),
             fill,
             Stroke::new(1_f32, border),
             StrokeKind::Inside,

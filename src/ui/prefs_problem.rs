@@ -129,7 +129,10 @@ impl Launcher {
         let locale = self.config.locale;
         let mut choice = None;
         let mut close = false;
-        egui::Modal::new("launcher-prefs-problem".into()).show(ctx, |ui| {
+        egui::Modal::new("launcher-prefs-problem".into())
+            .frame(theme::dialog_frame(20))
+            .show(ctx, |ui| {
+            theme::dialog_light(ui, 18.);
             ui.set_max_width(560.);
             theme::form(ui);
             ui.heading(locale.pick(

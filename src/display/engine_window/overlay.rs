@@ -907,4 +907,46 @@ mod tests {
             fingerprint(&primitives, 1.0, moved)
         );
     }
+
+    #[test]
+    fn cut_corners_and_lights_show_over_the_engine_with_the_font_atlas_alone() {
+        use crate::ui::{look::Corners, theme};
+        use eframe::egui::epaint::{ClippedShape, RectShape};
+        let ctx = egui::Context::default();
+        let _ = ctx.run(egui::RawInput::default(), |_| {});
+        let rect = Rect::from_min_max(pos2(10., 10.), pos2(110., 70.));
+        let fill = Color32::from_rgb(15, 18, 24);
+        let mut shapes = vec![
+            ClippedShape {
+                clip_rect: Rect::EVERYTHING,
+                shape: egui::Shape::Rect(RectShape::filled(
+                    rect,
+                    theme::corner_for(Corners::Angular, 18),
+                    fill,
+                )),
+            },
+            ClippedShape {
+                clip_rect: Rect::EVERYTHING,
+                shape: theme::lights_inside(rect, 18., 1.),
+            },
+        ];
+        // As `Display::end_frame` hands them over.
+        for shape in &mut shapes {
+            theme::cut_corners(&mut shape.shape, 1.);
+        }
+        let primitives = ctx.tessellate(shapes, 1.0);
+        let font = white();
+        // No texture but the font atlas: nothing to remember for the overlay.
+        let lookup = |id: TextureId| (id == TextureId::default()).then_some(&font);
+        let out = rasterize(&primitives, 1.0, [0, 0], [120, 80], &lookup);
+        let at = |x: usize, y: usize| out[y * 120 + x];
+        // The cut corners are left out, the rest is covered.
+        assert_eq!(at(12, 12)[3], 0);
+        assert_eq!(at(107, 67)[3], 0);
+        assert_eq!(at(60, 40)[3], 255);
+        assert_eq!(at(107, 12)[3], 255);
+        // The accent's light shows near the top left, nothing of it far away.
+        assert!(at(30, 18)[0] > fill.r() + 10, "{:?}", at(30, 18));
+        assert_eq!(at(60, 40), [fill.r(), fill.g(), fill.b(), 255]);
+    }
 }
