@@ -14,9 +14,11 @@
 //!   Set in Android while it starts, for every entry, so the choice is in
 //!   place before the game opens. A game whose profile does not choose the
 //!   driver gets ANGLE when its APK carries the library of an engine that
-//!   refuses Android's own driver (`android::angle_choices`), at boot or when
-//!   it first comes to the front. A choice the client added is taken back
-//!   once its game no longer has a reason for it.
+//!   refuses Android's own driver, when it carries the engine's fifth version
+//!   and Android has a device model, or when the instance asks for OpenGL ES
+//!   3.2 for every app (`android::angle_choices`, [`AutoAngle`]), at boot or
+//!   when it first comes to the front. A choice the client added is taken
+//!   back once its game no longer has a reason for it.
 //! - `launch_extras`: string extras of the game's launch intent, for games
 //!   whose engine reads its command line from one. When the game was opened
 //!   without them, the client opens it again with them, once per process.
@@ -50,13 +52,14 @@
 pub(crate) mod devices;
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs,
     path::{Path, PathBuf},
 };
 
 use serde_json::Value;
 
+pub(crate) use crate::android::angle_choices::Engine;
 use crate::locale::Locale;
 
 /// The version of the built-in table's format. A file with a higher version
@@ -457,6 +460,36 @@ impl Settings {
     }
 }
 
+/// The start of the package names of the client's own Android apps (its
+/// Home and the remote helper), which never get ANGLE by themselves.
+const OWN_APPS: &str = "org.rustemudroid.";
+
+/// What decides the ANGLE choices the client makes by itself, besides the
+/// profiles: the instance's option and how Android started.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct AutoAngle {
+    /// The instance's "OpenGL ES 3.2 through ANGLE" option, in effect in this
+    /// session: every app the user installed gets ANGLE.
+    pub every_app: bool,
+    /// Android started with a device model. Games of the engine's fifth
+    /// version then pick generic settings that turn Vulkan off and ask for
+    /// OpenGL ES 3.2, which only ANGLE offers.
+    pub device_model: bool,
+}
+
+impl AutoAngle {
+    /// Whether an app whose APK carries `engine` gets ANGLE, when its profile
+    /// leaves the driver open.
+    pub(crate) fn wants(self, engine: Engine) -> bool {
+        self.every_app
+            || match engine {
+                Engine::Fourth => true,
+                Engine::Fifth => self.device_model,
+                Engine::None => false,
+            }
+    }
+}
+
 /// The merged table: the user's entries, then the built-in ones, without
 /// the games switched off.
 #[derive(Clone, Debug, Default)]
@@ -576,31 +609,36 @@ impl Catalog {
             .collect()
     }
 
-    /// Whether `package`, whose APK carries the library of an engine that
-    /// refuses Android's own OpenGL ES driver, gets ANGLE on `card`: unless
-    /// profiles are off, the game is switched off or its profile chooses the
-    /// driver itself (a user's entry with `native` keeps Android's own).
-    pub(crate) fn engine_rule_applies(&self, package: &str, card: CardClass) -> bool {
-        self.enabled
-            && !self.is_off(package)
+    /// Whether the client may choose ANGLE for `package` by itself: its
+    /// profile in effect does not choose the driver (an entry with `native`
+    /// keeps Android's own), it is not one of the client's own apps, and
+    /// either the instance asks for OpenGL ES 3.2 for every app or profiles
+    /// are on for this game (not switched off, `RUSTEMUDROID_GAME_PROFILES`).
+    pub(crate) fn may_choose_angle(&self, package: &str, card: CardClass, auto: AutoAngle) -> bool {
+        valid_package(package)
+            && !package.starts_with(OWN_APPS)
             && self
                 .resolve(package, card)
                 .is_none_or(|entry| entry.settings.gles_driver.is_none())
+            && (auto.every_app || (self.enabled && !self.is_off(package)))
     }
 
     /// The packages whose OpenGL ES driver Android is to set to ANGLE, and
     /// those whose ANGLE choice is to be taken back (switched off, or a
-    /// profile that asks for Android's own driver). `engine_games`: the
-    /// installed games found with the engine's library.
+    /// profile that asks for Android's own driver). `installed`: the apps the
+    /// user installed, with the engine library each carries.
     pub(crate) fn guest_drivers(
         &self,
         card: CardClass,
-        engine_games: &BTreeSet<String>,
+        installed: &BTreeMap<String, Engine>,
+        auto: AutoAngle,
     ) -> (Vec<String>, Vec<String>) {
-        let mut angle: Vec<String> = engine_games
+        let mut angle: Vec<String> = installed
             .iter()
-            .filter(|package| valid_package(package) && self.engine_rule_applies(package, card))
-            .cloned()
+            .filter(|(package, engine)| {
+                auto.wants(**engine) && self.may_choose_angle(package, card, auto)
+            })
+            .map(|(package, _)| package.clone())
             .collect();
         let mut back = Vec::new();
         for package in self.packages() {
@@ -1059,7 +1097,7 @@ mod tests {
             CardClass::Integrated,
             CardClass::Dedicated,
         ] {
-            let (angle, back) = catalog.guest_drivers(card, &BTreeSet::new());
+            let (angle, back) = catalog.guest_drivers(card, &BTreeMap::new(), AutoAngle::default());
             assert!(angle.contains(&"jp.konami.pesam".to_owned()));
             assert!(!back.iter().any(|package| angle.contains(package)));
             assert_eq!(
@@ -1141,7 +1179,8 @@ mod tests {
                 .entry_for("jp.konami.pesam", CardClass::Dedicated)
                 .is_some()
         );
-        let (angle, back) = catalog.guest_drivers(CardClass::Dedicated, &BTreeSet::new());
+        let (angle, back) =
+            catalog.guest_drivers(CardClass::Dedicated, &BTreeMap::new(), AutoAngle::default());
         assert!(!angle.contains(&"jp.konami.pesam".to_owned()));
         assert!(back.contains(&"jp.konami.pesam".to_owned()));
     }
@@ -1379,7 +1418,8 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
                 // The shooter with the training map also draws above 60.
                 let rate = (package == "com.netease.newspike").then_some(120);
                 assert_eq!(entry.settings.refresh_rate, rate, "{package}");
-                let (angle, _) = catalog.guest_drivers(card, &BTreeSet::new());
+                let (angle, _) =
+                    catalog.guest_drivers(card, &BTreeMap::new(), AutoAngle::default());
                 assert!(angle.contains(&package.to_owned()));
             }
         }
@@ -1405,39 +1445,89 @@ INFO | Selecting Vulkan device: Integrated Card 2, Version: 1.4.359
             ),
         ];
         entries.extend(built_in());
-        let found: BTreeSet<String> = [
-            "org.example.engine",
-            "org.example.mine",
-            "org.example.big",
-            "org.example.off",
-            "com.tencent.ig",
-            "jp.konami.pesam",
+        let found: BTreeMap<String, Engine> = [
+            ("org.example.engine", Engine::Fourth),
+            ("org.example.mine", Engine::Fourth),
+            ("org.example.big", Engine::Fourth),
+            ("org.example.off", Engine::Fourth),
+            ("com.tencent.ig", Engine::Fourth),
+            ("jp.konami.pesam", Engine::Fourth),
+            ("org.example.fifth", Engine::Fifth),
+            ("com.megajam.monkeykingthreetowns", Engine::Fifth),
+            ("org.example.app", Engine::None),
+            ("org.rustemudroid.home", Engine::None),
         ]
         .into_iter()
-        .map(str::to_owned)
+        .map(|(package, engine)| (package.to_owned(), engine))
         .collect();
         let catalog = Catalog::from_entries(entries.clone(), &["org.example.off"]);
         let card = CardClass::Dedicated;
-        let (angle, back) = catalog.guest_drivers(card, &found);
+        let has = |list: &[String], package: &str| list.iter().any(|known| known == package);
+        let stock = AutoAngle::default();
+        let (angle, back) = catalog.guest_drivers(card, &found, stock);
         // No profile, or a profile that does not choose the driver: ANGLE.
-        assert!(angle.contains(&"org.example.engine".to_owned()));
-        assert!(angle.contains(&"org.example.big".to_owned()));
+        assert!(has(&angle, "org.example.engine"));
+        assert!(has(&angle, "org.example.big"));
         // The user's own choice wins; a game switched off gets nothing.
-        assert!(!angle.contains(&"org.example.mine".to_owned()));
-        assert!(back.contains(&"org.example.mine".to_owned()));
-        assert!(!angle.contains(&"org.example.off".to_owned()));
-        assert!(!catalog.engine_rule_applies("org.example.off", card));
+        assert!(!has(&angle, "org.example.mine"));
+        assert!(has(&back, "org.example.mine"));
+        assert!(!has(&angle, "org.example.off"));
+        assert!(!catalog.may_choose_angle("org.example.off", card, stock));
         // Once each.
         assert_eq!(angle.iter().filter(|p| *p == "jp.konami.pesam").count(), 1);
         // A built-in entry choosing Android's own driver wins over the rule.
-        assert!(!angle.contains(&"com.tencent.ig".to_owned()));
-        assert!(back.contains(&"com.tencent.ig".to_owned()));
-        assert!(!catalog.engine_rule_applies("com.tencent.ig", card));
-        // RUSTEMUDROID_GAME_PROFILES=0: an empty catalog, no rule.
+        assert!(!has(&angle, "com.tencent.ig"));
+        assert!(has(&back, "com.tencent.ig"));
+        assert!(!catalog.may_choose_angle("com.tencent.ig", card, stock));
+        // The fifth version and other apps: nothing without a device model.
+        assert!(!has(&angle, "org.example.fifth"));
+        assert!(!has(&angle, "org.example.app"));
+        // With a device model the fifth version gets ANGLE, except the game
+        // whose entry keeps Android's own driver.
+        let model = AutoAngle {
+            device_model: true,
+            ..stock
+        };
+        let (angle, back) = catalog.guest_drivers(card, &found, model);
+        assert!(has(&angle, "org.example.fifth") && has(&angle, "org.example.engine"));
+        assert!(!has(&angle, "com.megajam.monkeykingthreetowns"));
+        assert!(has(&back, "com.megajam.monkeykingthreetowns"));
+        assert!(!has(&angle, "org.example.app") && !has(&angle, "org.example.off"));
+        // OpenGL ES 3.2 for every app: every app the user installed, the
+        // switched-off game too, but never an entry with `native` nor the
+        // client's own apps.
+        let every = AutoAngle {
+            every_app: true,
+            ..stock
+        };
+        let (angle, back) = catalog.guest_drivers(card, &found, every);
+        for package in [
+            "org.example.engine",
+            "org.example.big",
+            "org.example.off",
+            "org.example.fifth",
+            "org.example.app",
+            "jp.konami.pesam",
+        ] {
+            assert!(has(&angle, package), "{package}");
+        }
+        for package in [
+            "org.example.mine",
+            "com.tencent.ig",
+            "com.megajam.monkeykingthreetowns",
+        ] {
+            assert!(!has(&angle, package) && has(&back, package), "{package}");
+        }
+        assert!(!has(&angle, "org.rustemudroid.home"));
+        assert_eq!(angle.iter().filter(|p| *p == "jp.konami.pesam").count(), 1);
+        // RUSTEMUDROID_GAME_PROFILES=0: an empty catalog, no rule...
         let off = Catalog::default();
         assert!(!off.enabled());
-        assert!(!off.engine_rule_applies("org.example.engine", card));
-        assert_eq!(off.guest_drivers(card, &found), (vec![], vec![]));
+        assert!(!off.may_choose_angle("org.example.engine", card, model));
+        assert_eq!(off.guest_drivers(card, &found, model), (vec![], vec![]));
+        // ...but the instance's option still applies.
+        assert!(off.may_choose_angle("org.example.app", card, every));
+        assert_eq!(off.guest_drivers(card, &found, every).0.len(), 9);
         assert!(catalog.enabled());
     }
 

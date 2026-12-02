@@ -125,9 +125,9 @@ pub(super) fn route_steps(l: Locale) -> [(Actor, &'static str, &'static str); 4]
                 "Sin perfil, examina el juego",
             ),
             l.pick(
-                "Jogos feitos com um motor 3D popular, cujo APK traz `libUE4.so`, recebem o driver ANGLE e são reabertos sozinhos, uma vez.",
-                "Games made with a popular 3D engine, whose APK carries `libUE4.so`, get the ANGLE driver and are reopened by themselves, once.",
-                "Los juegos hechos con un motor 3D popular, cuyo APK lleva `libUE4.so`, reciben el controlador ANGLE y se vuelven a abrir solos, una vez.",
+                "Jogos feitos com um motor 3D popular, cujo APK traz `libUE4.so`, recebem o driver ANGLE e são reabertos sozinhos, uma vez. Os da versão nova desse motor recebem o ANGLE quando a instância tem um modelo de aparelho.",
+                "Games made with a popular 3D engine, whose APK carries `libUE4.so`, get the ANGLE driver and are reopened by themselves, once. Those of that engine's newer version get ANGLE when the instance has a device model.",
+                "Los juegos hechos con un motor 3D popular, cuyo APK lleva `libUE4.so`, reciben el controlador ANGLE y se vuelven a abrir solos, una vez. Los de la versión nueva de ese motor reciben ANGLE cuando la instancia tiene un modelo de dispositivo.",
             ),
         ),
         (

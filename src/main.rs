@@ -148,6 +148,10 @@ enum Action {
         /// Modelo do aparelho que o Android informa aos apps (veja profiles devices).
         #[arg(long, value_name = "ID")]
         device_model: Option<String>,
+
+        /// OpenGL ES 3.2 pelo ANGLE para os apps instalados.
+        #[arg(long)]
+        gles32: bool,
     },
 
     /// Perfis de jogos e modelos de aparelho.
@@ -465,6 +469,7 @@ fn run(cli: Cli) -> Result<()> {
             performance_engine,
             timeout,
             device_model,
+            gles32,
         } => android::boot(
             &sdk,
             &profile,
@@ -489,6 +494,7 @@ fn run(cli: Cli) -> Result<()> {
                 game_profiles: game_profiles::Catalog::load(None, [], language),
                 gpu_identity: None,
                 device: device_model,
+                gles32,
                 mute: false,
             },
             &std::sync::atomic::AtomicBool::new(false),

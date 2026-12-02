@@ -3,12 +3,13 @@
 //!
 //! Android keeps one list of packages and a parallel list of drivers
 //! (`guest-angle.sh`). The client adds `angle` for the games whose profile
-//! asks for it and for games built on an engine that refuses Android's own
-//! driver (its library in the APK, `guest-engine-scan.sh`). It takes a choice
-//! back when the game is switched off or its profile asks for Android's own
-//! driver, and also when the game no longer has a profile, but then only for
-//! a choice the client itself added: those packages are kept in a file next
-//! to the virtual device, so a choice set by hand is never removed.
+//! asks for it, for games built on an engine that needs ANGLE (its library in
+//! the APK, `guest-engine-scan.sh`) and, when the instance asks for OpenGL ES
+//! 3.2, for every app the user installed. It takes a choice back when the
+//! game is switched off or its profile asks for Android's own driver, and
+//! also when the game no longer has a reason for it, but then only for a
+//! choice the client itself added: those packages are kept in a file next to
+//! the virtual device, so a choice set by hand is never removed.
 //!
 //! The scan reads the list of names at the end of each APK. What it found is
 //! kept next to the virtual device too, per install folder (a new folder for
@@ -17,7 +18,7 @@
 //! one package query.
 
 use std::{
-    collections::BTreeSet,
+    collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
 };
@@ -26,11 +27,48 @@ use crate::game_profiles::valid_package;
 
 /// The packages whose `angle` choice this client added, one per line.
 const RECORD: &str = "rustemudroid-angle-choices-v1";
-/// `Y folder` or `N folder` for each install folder the scan looked at.
-const SCANNED: &str = "rustemudroid-engine-scan-v1";
-/// The library of the engine whose games refuse Android's own OpenGL ES
-/// driver and start with ANGLE.
-pub(crate) const ENGINE_LIBRARY: &str = "libUE4.so";
+/// `mark folder` for each install folder the scan looked at (`Engine::mark`).
+const SCANNED: &str = "rustemudroid-engine-scan-v2";
+/// The record of the scans before the engine's fifth version was looked for
+/// (`Y` or `N`): removed, its folders are read again once.
+const SCANNED_BEFORE: &str = "rustemudroid-engine-scan-v1";
+
+/// The engine library an app's APKs carry, as far as the client cares.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Engine {
+    /// None of the libraries below.
+    #[default]
+    None,
+    /// The library of a widely used engine's fourth version: these games
+    /// refuse Android's own OpenGL ES driver because of how they ask for a
+    /// context, and start with ANGLE.
+    Fourth,
+    /// The library of the same engine's fifth version: its games draw with
+    /// Vulkan, or ask for OpenGL ES 3.2 when the generic settings they pick
+    /// for an unknown phone model turn Vulkan off. Android's own driver
+    /// offers 3.1.
+    Fifth,
+}
+
+impl Engine {
+    /// The libraries looked for, in order, with their marks.
+    const LIBRARIES: [(Self, &'static str); 2] =
+        [(Self::Fourth, "libUE4.so"), (Self::Fifth, "libUnreal.so")];
+
+    fn mark(self) -> char {
+        match self {
+            Self::None => 'N',
+            Self::Fourth => '4',
+            Self::Fifth => '5',
+        }
+    }
+
+    fn from_mark(mark: &str) -> Option<Self> {
+        [Self::None, Self::Fourth, Self::Fifth]
+            .into_iter()
+            .find(|engine| mark.len() == 1 && mark.starts_with(engine.mark()))
+    }
+}
 
 /// What the guest script did.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -107,19 +145,15 @@ fn valid_folder(folder: &str) -> bool {
         })
 }
 
-/// The install folders already looked at: whether each has the library.
-fn known_folders(avd: &Path) -> Vec<(bool, String)> {
+/// The install folders already looked at, with what each has.
+fn known_folders(avd: &Path) -> Vec<(Engine, String)> {
     fs::read_to_string(avd.join(SCANNED))
         .map(|text| {
             text.lines()
                 .filter_map(|line| {
-                    let (verdict, folder) = line.trim().split_once(' ')?;
-                    let found = match verdict {
-                        "Y" => true,
-                        "N" => false,
-                        _ => return None,
-                    };
-                    valid_folder(folder).then(|| (found, folder.to_owned()))
+                    let (mark, folder) = line.trim().split_once(' ')?;
+                    let engine = Engine::from_mark(mark)?;
+                    valid_folder(folder).then(|| (engine, folder.to_owned()))
                 })
                 .collect()
         })
@@ -127,48 +161,52 @@ fn known_folders(avd: &Path) -> Vec<(bool, String)> {
 }
 
 /// The guest script that looks at those of `packages` (every app the user
-/// installed when empty) for the engine's library, skipping `known` folders.
-fn scan_script(packages: &[String], known: &[(bool, String)]) -> String {
+/// installed when empty) for the engines' libraries, skipping `known` folders.
+fn scan_script(packages: &[String], known: &[(Engine, String)]) -> String {
+    let libraries: Vec<String> = Engine::LIBRARIES
+        .iter()
+        .map(|(engine, library)| format!("{}:{library}", engine.mark()))
+        .collect();
     let known: Vec<String> = known
         .iter()
-        .map(|(found, folder)| format!("{}:{folder}", if *found { 'Y' } else { 'N' }))
+        .map(|(engine, folder)| format!("{}:{folder}", engine.mark()))
         .collect();
     format!(
-        "pkgs='{}'\nlib='{ENGINE_LIBRARY}'\nknown='{}'\n{}",
+        "pkgs='{}'
+libs='{}'
+known='{}'
+{}",
         packages.join(" "),
+        libraries.join(" "),
         known.join(" "),
         include_str!("../../android/guest-engine-scan.sh")
     )
 }
 
-/// The packages, with their install folder, that the scan printed, and
-/// whether each has the library.
-fn scanned(output: &str) -> Vec<(bool, String, String)> {
+/// The packages, with their install folder, that the scan printed, and what
+/// each has.
+fn scanned(output: &str) -> Vec<(Engine, String, String)> {
     output
         .lines()
         .filter_map(|line| {
             let mut fields = line.split_whitespace();
-            let found = match fields.next()? {
-                "Y" => true,
-                "N" => false,
-                _ => return None,
-            };
+            let engine = Engine::from_mark(fields.next()?)?;
             let package = fields.next().filter(|package| valid_package(package))?;
             let folder = fields.next().filter(|folder| valid_folder(folder))?;
-            Some((found, package.to_owned(), folder.to_owned()))
+            Some((engine, package.to_owned(), folder.to_owned()))
         })
         .collect()
 }
 
-/// Those of `packages` (every app the user installed when empty) whose APKs
-/// carry the library of the engine that refuses Android's own driver.
-/// `shell` runs a script in Android and may take a while; `None` when it
-/// failed. The folders looked at are kept for the next scan.
+/// Those of `packages` (every app when empty) that the user installed, with
+/// the engine library their APKs carry. `shell` runs a script in Android and
+/// may take a while; `None` when it failed. The folders looked at are kept
+/// for the next scan.
 pub(crate) fn scan(
     shell: &mut dyn FnMut(&str) -> Option<String>,
     avd: &Path,
     packages: &[String],
-) -> Option<BTreeSet<String>> {
+) -> Option<BTreeMap<String, Engine>> {
     let known = known_folders(avd);
     let results = scanned(&shell(&scan_script(packages, &known))?);
     // A full scan lists every app: a folder it did not print is gone.
@@ -180,20 +218,21 @@ pub(crate) fn scan(
     keep.extend(
         results
             .iter()
-            .map(|(found, _, folder)| (*found, folder.clone())),
+            .map(|(engine, _, folder)| (*engine, folder.clone())),
     );
     keep.sort_by(|a, b| a.1.cmp(&b.1));
     keep.dedup_by(|a, b| a.1 == b.1);
     let lines: Vec<String> = keep
         .iter()
-        .map(|(found, folder)| format!("{} {folder}", if *found { 'Y' } else { 'N' }))
+        .map(|(engine, folder)| format!("{} {folder}", engine.mark()))
         .collect();
-    let _ = write_lines(&avd.join(SCANNED), lines.iter().map(String::as_str));
+    if write_lines(&avd.join(SCANNED), lines.iter().map(String::as_str)).is_ok() {
+        let _ = fs::remove_file(avd.join(SCANNED_BEFORE));
+    }
     Some(
         results
             .into_iter()
-            .filter(|(found, _, _)| *found)
-            .map(|(_, package, _)| package)
+            .map(|(engine, package, _)| (package, engine))
             .collect(),
     )
 }
@@ -363,40 +402,80 @@ mod tests {
         let avd = tempfile::tempdir().unwrap();
         let game = "/data/app/~~V51W==/org.example.game-OPZV_tg==";
         let other = "/data/app/~~Ab-c==/org.example.other-x~y==";
+        let fifth = "/data/app/~~F5==/org.example.fifth-f==";
+        // A record of the earlier scan, which did not look for the fifth version.
+        fs::write(
+            avd.path().join(SCANNED_BEFORE),
+            format!(
+                "N {fifth}
+"
+            ),
+        )
+        .unwrap();
         let mut sent = Vec::new();
         let mut shell = |script: &str| {
             sent.push(script.to_owned());
             Some(format!(
-                "Y org.example.game {game}\r\nN org.example.other {other}\r\nY bad /system/app/x\r\nWarning: x\n"
+                "4 org.example.game {game}
+N org.example.other {other}
+5 org.example.fifth {fifth}
+Y old /data/app/x
+4 bad /system/app/x
+Warning: x
+"
             ))
         };
         let found = scan(&mut shell, avd.path(), &[]).unwrap();
-        assert_eq!(found, BTreeSet::from(["org.example.game".to_owned()]));
-        // The next scan passes both folders as known.
+        assert_eq!(
+            found,
+            BTreeMap::from([
+                ("org.example.fifth".to_owned(), Engine::Fifth),
+                ("org.example.game".to_owned(), Engine::Fourth),
+                ("org.example.other".to_owned(), Engine::None),
+            ])
+        );
+        assert!(!avd.path().join(SCANNED_BEFORE).exists());
+        // The next scan passes every folder as known.
         scan(&mut shell, avd.path(), &[]).unwrap();
-        assert!(sent[0].starts_with("pkgs=''\nlib='libUE4.so'\nknown=''\n"));
-        assert!(sent[1].contains(&format!("known='N:{other} Y:{game}'")));
+        assert!(sent[0].starts_with(
+            "pkgs=''
+libs='4:libUE4.so 5:libUnreal.so'
+known=''
+"
+        ));
+        assert!(sent[1].contains(&format!("known='N:{other} 5:{fifth} 4:{game}'")));
         // The other app is updated: its old folder is forgotten.
         let updated = "/data/app/~~New==/org.example.other-new==";
         let mut shell = |_: &str| {
             Some(format!(
-                "Y org.example.game {game}\nY org.example.other {updated}\n"
+                "4 org.example.game {game}
+4 org.example.other {updated}
+"
             ))
         };
         let found = scan(&mut shell, avd.path(), &[]).unwrap();
         assert_eq!(found.len(), 2);
         assert_eq!(
             known_folders(avd.path()),
-            [(true, updated.to_owned()), (true, game.to_owned())]
+            [
+                (Engine::Fourth, updated.to_owned()),
+                (Engine::Fourth, game.to_owned())
+            ]
         );
         // A scan of one app keeps the others.
         let third = "/data/app/~~T==/org.example.third-t==";
         let mut shell = |script: &str| {
-            assert!(script.starts_with("pkgs='org.example.third'\n"));
-            Some(format!("N org.example.third {third}\n"))
+            assert!(script.starts_with(
+                "pkgs='org.example.third'
+"
+            ));
+            Some(format!(
+                "N org.example.third {third}
+"
+            ))
         };
         let found = scan(&mut shell, avd.path(), &["org.example.third".to_owned()]).unwrap();
-        assert!(found.is_empty());
+        assert_eq!(found.get("org.example.third"), Some(&Engine::None));
         assert_eq!(known_folders(avd.path()).len(), 3);
         assert_eq!(scan(&mut |_| None, avd.path(), &[]), None);
         assert_eq!(known_folders(avd.path()).len(), 3);

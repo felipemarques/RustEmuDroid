@@ -47,7 +47,9 @@ use crate::{
     android::{
         GameFloor, GpuIdentitySwitch, SessionFacts, angle_choices, bounded_adb, bounded_adb_within,
     },
-    game_profiles::{BootNeeds, CardClass, Catalog, GpuIdentity, Settings, launch_command},
+    game_profiles::{
+        AutoAngle, BootNeeds, CardClass, Catalog, GpuIdentity, Settings, launch_command,
+    },
     locale::Locale,
 };
 
@@ -78,11 +80,12 @@ enum Job {
         known: Option<u32>,
         stop_first: bool,
     },
-    /// Sets ANGLE for `package` and opens it again when its APK carries the
-    /// library of an engine that refuses Android's own driver.
+    /// Sets ANGLE for `package` and opens it again when the user installed
+    /// it and `auto` wants ANGLE for the engine library its APK carries.
     Engine {
         package: String,
         extras: Vec<(String, String)>,
+        auto: AutoAngle,
     },
 }
 
@@ -374,9 +377,12 @@ impl GameRuntime {
             {
                 arming.foreground(foreground, Instant::now());
             }
+            let auto = AutoAngle {
+                every_app: facts.gles32,
+                device_model: facts.boot.device.is_some(),
+            };
             if facts.angle_ready
-                && self.catalog.engine_rule_applies(foreground, facts.card)
-                && crate::game_profiles::valid_package(foreground)
+                && self.catalog.may_choose_angle(foreground, facts.card, auto)
                 && self.engine_checked.insert(foreground.to_owned())
             {
                 let extras = self
@@ -387,6 +393,7 @@ impl GameRuntime {
                 let _ = self.jobs.send(Job::Engine {
                     package: foreground.to_owned(),
                     extras,
+                    auto,
                 });
             }
         }
@@ -601,8 +608,12 @@ fn work(guest: &Guest, inbox: &Receiver<Job>, outbox: &Sender<Reply>, locale: Lo
                     )));
                 }
             }
-            Job::Engine { package, extras } => {
-                if let Some(note) = engine_driver(guest, &package, &extras, locale) {
+            Job::Engine {
+                package,
+                extras,
+                auto,
+            } => {
+                if let Some(note) = engine_driver(guest, &package, &extras, auto, locale) {
                     let _ = outbox.send(Reply::Note(note));
                 }
             }
@@ -613,13 +624,16 @@ fn work(guest: &Guest, inbox: &Receiver<Job>, outbox: &Sender<Reply>, locale: Lo
     }
 }
 
-/// Sets ANGLE for `package` when its APK carries the engine's library and it
-/// has no driver choice yet, then opens it again: it started with Android's
-/// own driver. The line for the details, when something was done.
+/// Sets ANGLE for `package` when the user installed it, `auto` wants it for
+/// the engine library its APK carries (any, with the instance's OpenGL ES 3.2
+/// option) and it has no driver choice yet, then opens it again: it started
+/// with Android's own driver. The line for the details, when something was
+/// done.
 fn engine_driver(
     guest: &Guest,
     package: &str,
     extras: &[(String, String)],
+    auto: AutoAngle,
     locale: Locale,
 ) -> Option<String> {
     let found = angle_choices::scan(
@@ -627,7 +641,7 @@ fn engine_driver(
         &guest.avd,
         &[package.to_owned()],
     )?;
-    if !found.contains(package) {
+    if !found.get(package).is_some_and(|&engine| auto.wants(engine)) {
         return None;
     }
     let outcome = angle_choices::add(&mut |script| guest.shell(script), &guest.avd, package)?;
@@ -643,11 +657,19 @@ fn engine_driver(
     let opened = relaunch(guest, package, extras, None, false).is_some();
     Some(format!(
         "{}: {package}{}",
-        locale.pick(
-            "Perfis de jogos: OpenGL ES pelo ANGLE sobre Vulkan para um jogo com o motor que recusa o driver próprio do Android",
-            "Game profiles: OpenGL ES through ANGLE over Vulkan for a game on the engine that refuses Android's own driver",
-            "Perfiles de juegos: OpenGL ES mediante ANGLE sobre Vulkan para un juego con el motor que rechaza el controlador propio de Android",
-        ),
+        if auto.every_app {
+            locale.pick(
+                "OpenGL ES 3.2 pelo ANGLE para um app instalado com o Android ligado",
+                "OpenGL ES 3.2 through ANGLE for an app installed while Android runs",
+                "OpenGL ES 3.2 mediante ANGLE para una app instalada con Android en marcha",
+            )
+        } else {
+            locale.pick(
+                "Perfis de jogos: OpenGL ES pelo ANGLE sobre Vulkan para um jogo cujo motor precisa dele",
+                "Game profiles: OpenGL ES through ANGLE over Vulkan for a game whose engine needs it",
+                "Perfiles de juegos: OpenGL ES mediante ANGLE sobre Vulkan para un juego cuyo motor lo necesita",
+            )
+        },
         if opened {
             locale.pick(
                 " (aberto de novo)",
@@ -1115,6 +1137,7 @@ mod tests {
             boot,
             identity_ready: false,
             angle_ready: false,
+            gles32: false,
             device_ready: true,
             high_refresh_ready: true,
         });
