@@ -842,6 +842,11 @@ fn boot_help(command: Command, l: Locale) -> Command {
                 "Device model Android reports to apps, by an ID listed by profiles devices. Only on the Android images the client knows.",
                 "Modelo del dispositivo que Android comunica a las aplicaciones, por un ID de profiles devices. Solo en las imágenes de Android que conoce el cliente.",
             )),
+            ("gles32", l.pick(
+                "OpenGL ES 3.2 pelo ANGLE para os apps que você instalou, menos os jogos cujo perfil mantém o driver próprio do Android. Só na imagem Android 17 com Google Play e com o Vulkan na placa de vídeo.",
+                "OpenGL ES 3.2 through ANGLE for the apps you installed, except games whose profile keeps Android's own driver. Only on the Android 17 Google Play image, with Vulkan on the graphics card.",
+                "OpenGL ES 3.2 mediante ANGLE para las apps que instalaste, salvo los juegos cuyo perfil mantiene el controlador propio de Android. Solo en la imagen Android 17 con Google Play y con Vulkan en la tarjeta gráfica.",
+            )),
     ])
 }
 

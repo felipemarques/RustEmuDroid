@@ -17,6 +17,7 @@ fn main() {
     }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("linux") {
         build_userptr_guard();
+        build_vulkan_layer();
     }
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         build_vulkan_guard();
@@ -107,16 +108,34 @@ fn build_vulkan_guard() {
 /// an empty file is embedded and the client reports that it was built without
 /// the library, so `cargo check --target` works from any host.
 fn build_userptr_guard() {
-    const SOURCE: &str = "native/linux/userptr_guard.c";
+    build_linux_library(
+        "native/linux/userptr_guard.c",
+        "libuserptr_guard.so",
+        "the video memory protection library",
+        &["-ldl", "-lpthread"],
+    );
+}
+
+/// Linux: the Vulkan layer the client gives to the engine's Vulkan loader
+/// (`src/android/vulkan_guard.rs`), built the same way.
+fn build_vulkan_layer() {
+    build_linux_library(
+        "native/linux/vulkan_layer.c",
+        "libvulkan_layer.so",
+        "the Vulkan compatibility layer",
+        &["-fvisibility=hidden", "-lpthread"],
+    );
+}
+
+fn build_linux_library(source: &str, file: &str, what: &str, extra: &[&str]) {
     let target = env::var("TARGET").unwrap_or_default();
     let host = env::var("HOST").unwrap_or_default();
     let target_variable = format!("CC_{}", target.replace(['-', '.'], "_"));
-    println!("cargo:rerun-if-changed={SOURCE}");
+    println!("cargo:rerun-if-changed={source}");
     for variable in [target_variable.as_str(), "TARGET_CC", "CC"] {
         println!("cargo:rerun-if-env-changed={variable}");
     }
-    let library = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"))
-        .join("libuserptr_guard.so");
+    let library = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR")).join(file);
     let set = |variable: &str| {
         env::var(variable)
             .ok()
@@ -126,12 +145,11 @@ fn build_userptr_guard() {
         .or_else(|| set("TARGET_CC"))
         .or_else(|| (host == target).then(|| set("CC").unwrap_or_else(|| "cc".into())));
     let Some(configured) = configured else {
-        fs::write(&library, b"").expect("write the empty protection library");
+        fs::write(&library, b"").expect("write the empty library");
         println!(
             "cargo:warning=RustEmuDroid for {target} is being built on {host} without a C compiler \
-             for the target: this Linux build is made WITHOUT the video memory protection library \
-             ({SOURCE}). To include it, set {target_variable} or TARGET_CC to a C compiler that \
-             produces code for {target}."
+             for the target: this Linux build is made WITHOUT {what} ({source}). To include it, \
+             set {target_variable} or TARGET_CC to a C compiler that produces code for {target}."
         );
         return;
     };
@@ -143,17 +161,17 @@ fn build_userptr_guard() {
         .args(words)
         .args(["-O2", "-fPIC", "-shared", "-Wall", "-Wextra", "-o"])
         .arg(&library)
-        .arg(SOURCE)
-        .args(["-ldl", "-lpthread"]);
+        .arg(source)
+        .args(extra);
     match command.status() {
         Ok(status) if status.success() => {}
         Ok(status) => panic!(
-            "could not compile {SOURCE} with `{compiler}` ({status}). The Linux build embeds this \
+            "could not compile {source} with `{compiler}` ({status}). The Linux build embeds this \
              library: see the compiler output above, or set CC to a working C compiler \
              ({target_variable} or TARGET_CC when building for another machine)."
         ),
         Err(error) => panic!(
-            "could not run the C compiler `{compiler}` for {SOURCE}: {error}. The Linux build embeds \
+            "could not run the C compiler `{compiler}` for {source}: {error}. The Linux build embeds \
              this library: install a C compiler (for example gcc) or set CC ({target_variable} or \
              TARGET_CC when building for another machine)."
         ),

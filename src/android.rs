@@ -1057,6 +1057,10 @@ pub struct BootOptions {
     /// The device model preset chosen for every app (Settings); a game's
     /// restart (`game.device`) takes precedence.
     pub device: Option<String>,
+    /// OpenGL ES 3.2 through ANGLE for every app the user installed (an
+    /// instance's option), except games whose profile keeps Android's own
+    /// driver.
+    pub gles32: bool,
     /// Android starts without sound (an instance's option).
     pub mute: bool,
 }
@@ -1072,6 +1076,9 @@ pub struct SessionFacts {
     pub identity_ready: bool,
     /// Android's per-app OpenGL ES driver can be set in this session.
     pub angle_ready: bool,
+    /// The instance's OpenGL ES 3.2 option is in effect in this session:
+    /// every app the user installed draws OpenGL ES through ANGLE.
+    pub gles32: bool,
     /// A device model can be given to this profile's Android (its image and
     /// engine allow it).
     pub device_ready: bool,
@@ -1355,6 +1362,31 @@ fn older_angle_note(api: u16, locale: Locale) -> String {
     )
 }
 
+/// The instance asks for OpenGL ES 3.2 through ANGLE, but this session
+/// cannot set Android's per-app driver.
+fn gles32_unavailable(locale: Locale) -> String {
+    locale
+        .pick(
+            "OpenGL ES 3.2 pelo ANGLE: não aplicado nesta sessão. Ele precisa da imagem Android 17 com Google Play, da renderização Host ou Automática e do Vulkan do Android na placa de vídeo (não no processador).",
+            "OpenGL ES 3.2 through ANGLE: not applied in this session. It needs the Android 17 Google Play image, the Host or Automatic rendering and Android's Vulkan on the graphics card (not on the processor).",
+            "OpenGL ES 3.2 mediante ANGLE: no se aplica en esta sesión. Necesita la imagen Android 17 con Google Play, el renderizado Host o Automático y el Vulkan de Android en la tarjeta gráfica (no en el procesador).",
+        )
+        .to_owned()
+}
+
+/// The line for the details when the instance's OpenGL ES 3.2 option is in
+/// effect: how many apps draw through ANGLE.
+fn gles32_note(apps: usize, locale: Locale) -> String {
+    format!(
+        "{} ({apps}).",
+        locale.pick(
+            "OpenGL ES 3.2 pelo ANGLE para os apps que você instalou, menos os jogos cujo perfil mantém o driver próprio do Android",
+            "OpenGL ES 3.2 through ANGLE for the apps you installed, except games whose profile keeps Android's own driver",
+            "OpenGL ES 3.2 mediante ANGLE para las apps que instalaste, salvo los juegos cuyo perfil mantiene el controlador propio de Android",
+        )
+    )
+}
+
 fn should_configure_guest_angle(boot_log: &Path, linux: bool) -> bool {
     !linux
         || !fs::read(boot_log)
@@ -1548,6 +1580,7 @@ pub fn boot(
         game_profiles,
         gpu_identity,
         device,
+        gles32,
         mute,
     } = options;
     if stop.load(Ordering::Acquire) {
@@ -1781,8 +1814,9 @@ pub fn boot(
         engine_hardware.refresh_rate = game_rate;
     }
     engine_hardware.apply(&mut command, gpu);
-    // Windows, the stock engine or a build of it: the Vulkan compatibility
-    // layer between the engine and the Vulkan loader (`vulkan_guard`).
+    // The stock engine or a build of it: the Vulkan compatibility layer
+    // between the engine and the Vulkan driver (`vulkan_guard`; Windows in
+    // place of the loader, Linux as a layer the loader opens).
     let vulkan_guard_note = vulkan_guard::apply(
         &mut command,
         runtime.is_none(),
@@ -2199,12 +2233,20 @@ pub fn boot(
                             && property(&meta, "SystemImage.Abi") == Some("x86_64")
                     })
                 && should_configure_guest_angle(&log_path, cfg!(target_os = "linux"));
+            let auto_angle = game_profiles::AutoAngle {
+                every_app: gles32 && angle_ready,
+                device_model: device_model.is_some(),
+            };
+            if gles32 && !angle_ready {
+                notify(BootEvent::Message(gles32_unavailable(sdk.locale)));
+            }
             if angle_ready {
                 // Game profiles: Android's per-app OpenGL ES driver for each
                 // game, set before any of them opens, and the games of an
-                // engine that refuses Android's own driver, found by its
-                // library in their APKs.
-                let engine_games = if game_profiles.enabled() {
+                // engine that needs ANGLE, found by its library in their
+                // APKs (every app the user installed with the instance's
+                // OpenGL ES 3.2 option).
+                let installed = if game_profiles.enabled() || auto_angle.every_app {
                     angle_choices::scan(
                         &mut |script| {
                             bounded_adb_within(
@@ -2215,18 +2257,28 @@ pub fn boot(
                         &expected_avd,
                         &[],
                     )
+                    // Without the list, the apps that already have the
+                    // option's choice keep it until the next boot.
+                    .or_else(|| {
+                        auto_angle.every_app.then(|| {
+                            angle_choices::record(&expected_avd)
+                                .into_iter()
+                                .map(|package| (package, angle_choices::Engine::None))
+                                .collect()
+                        })
+                    })
                     .unwrap_or_default()
                 } else {
                     Default::default()
                 };
-                let (angle, back) = game_profiles.guest_drivers(card, &engine_games);
+                let (angle, back) = game_profiles.guest_drivers(card, &installed, auto_angle);
                 let outcome = angle_choices::apply(
                     &mut |script| adb_output(sdk, &serial, ["shell", script]),
                     &expected_avd,
                     &angle,
                     &back,
                 );
-                match outcome {
+                match &outcome {
                     Some(angle_choices::Outcome::Applied { removed, .. }) => {
                         notify(BootEvent::Message(format!(
                             "{}: {}",
@@ -2263,6 +2315,14 @@ pub fn boot(
                             .into(),
                     )),
                     _ => {}
+                }
+                if auto_angle.every_app && outcome.is_some() {
+                    // Installed apps only: profile entries list games that may be absent.
+                    let apps = angle
+                        .iter()
+                        .filter(|package| installed.contains_key(*package))
+                        .count();
+                    notify(BootEvent::Message(gles32_note(apps, sdk.locale)));
                 }
             }
             let older = api_level.filter(|&api| api <= OLDER_ANDROID_API);
@@ -2330,6 +2390,7 @@ pub fn boot(
                 },
                 identity_ready,
                 angle_ready,
+                gles32: auto_angle.every_app,
                 device_ready,
                 high_refresh_ready: api_level.is_some_and(|api| api >= refresh::HIGH_REFRESH_API),
             }));

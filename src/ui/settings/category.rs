@@ -114,7 +114,13 @@ impl Category {
                 Look,
             ],
             Self::Performance => &[Cores, Memory, PowerMode, PerformanceEngine, VulkanCache],
-            Self::Graphics => &[Rendering, VulkanAdapter, SharedVulkanMemory, GuestDrivers],
+            Self::Graphics => &[
+                Rendering,
+                VulkanAdapter,
+                SharedVulkanMemory,
+                GuestDrivers,
+                Gles32,
+            ],
             Self::Device => &[DeviceModel, Camera],
             Self::Games => &[GameProfiles, ArmTranslation, ThirtyTwoBitApps],
             Self::Audio => &[AudioOutput, Mute],
@@ -167,6 +173,8 @@ pub(in crate::ui) enum Setting {
     /// Windows, integrated graphics, images that support it.
     SharedVulkanMemory,
     GuestDrivers,
+    /// OpenGL ES 3.2 through ANGLE for the instance's apps.
+    Gles32,
     DeviceModel,
     Camera,
     GameProfiles,
@@ -209,6 +217,7 @@ impl Setting {
             Self::VulkanAdapter => &["hardware.adapter"],
             Self::SharedVulkanMemory => &["amd_uma_vulkan_by_profile"],
             Self::GuestDrivers => &["guest_drivers_by_profile"],
+            Self::Gles32 => &["gles32_by_profile"],
             Self::DeviceModel => &["device_model_by_profile"],
             Self::Camera => &["hardware.camera", "hardware.webcam_index"],
             Self::GameProfiles => &["game_profiles_off"],
@@ -290,6 +299,11 @@ impl Setting {
                 "Drivers do Android",
                 "Android's drivers",
                 "Controladores de Android",
+            ),
+            Self::Gles32 => l.pick(
+                "OpenGL ES 3.2 (pelo ANGLE)",
+                "OpenGL ES 3.2 (through ANGLE)",
+                "OpenGL ES 3.2 (mediante ANGLE)",
             ),
             Self::DeviceModel => l.pick(
                 "Modelo do aparelho",

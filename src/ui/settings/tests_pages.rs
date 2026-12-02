@@ -32,6 +32,7 @@ fn every_option_set(dir: &Path) -> LaunchConfig {
     config.set_performance_power(true);
     config.set_guest_drivers(false);
     config.set_device_model(Some("phone-a"));
+    config.set_gles32(true);
     config.show_fps = true;
     config.android_fps = true;
     config.adaptive_video = true;
@@ -126,6 +127,7 @@ fn every_option_round_trips_through_launcher_json() {
     assert!(!loaded.boot_changed(&configured));
     assert!(loaded.uma_vulkan() && loaded.performance_power() && !loaded.guest_drivers());
     assert_eq!(loaded.device_model(), Some("phone-a"));
+    assert!(loaded.gles32());
     assert!(
         loaded
             .performance_engine()
@@ -150,6 +152,7 @@ fn every_option_round_trips_through_launcher_json() {
     assert_eq!(fresh.locale, Locale::PtBr);
     assert_eq!(fresh.remote, RemoteConfig::default());
     assert!(fresh.device_model().is_none() && fresh.hardware.refresh_rate.is_none());
+    assert!(!fresh.gles32());
 }
 
 #[test]
@@ -197,6 +200,7 @@ fn a_file_of_the_previous_version_loads_and_saves_unchanged() {
     assert_eq!(serde_json::to_value(&loaded).unwrap(), older);
     assert_eq!(loaded.locale, Locale::EnUs);
     assert!(loaded.uma_vulkan() && loaded.performance_power() && !loaded.guest_drivers());
+    assert!(!loaded.gles32());
     // Without a look: Home's default orange with angular corners.
     assert_eq!(loaded.look, crate::ui::look::Look::default());
 }

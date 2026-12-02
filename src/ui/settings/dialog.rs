@@ -776,6 +776,39 @@ fn graphics(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {
             )));
         }
     });
+    theme::setting_row(ui, Setting::Gles32.title(l), |ui| {
+        let mut enabled = draft.gles32();
+        if theme::toggle_row(
+            ui,
+            &mut enabled,
+            l.pick(
+                "Jogos com OpenGL ES 3.2 pelo ANGLE",
+                "Games with OpenGL ES 3.2 through ANGLE",
+                "Juegos con OpenGL ES 3.2 mediante ANGLE",
+            ),
+            Some(l.pick(
+                "Os apps que você instalou desenham OpenGL ES pelo ANGLE, sobre o Vulkan do Android, que oferece a versão 3.2 (o driver próprio do Android oferece a 3.1). Para jogos que pedem 3.2. Jogos cujo perfil mantém o driver próprio do Android ficam com ele. Salve e reinicie o Android para aplicar.",
+                "The apps you installed draw OpenGL ES through ANGLE, over Android's Vulkan, which offers version 3.2 (Android's own driver offers 3.1). For games that ask for 3.2. Games whose profile keeps Android's own driver stay on it. Save and restart Android to apply.",
+                "Las apps que instalaste dibujan OpenGL ES mediante ANGLE, sobre el Vulkan de Android, que ofrece la versión 3.2 (el controlador propio de Android ofrece la 3.1). Para juegos que piden 3.2. Los juegos cuyo perfil mantiene el controlador propio de Android se quedan con él. Guarda y reinicia Android para aplicar el cambio.",
+            )),
+        )
+        .on_hover_text(l.pick(
+            "Desligado por padrão. Vale para a imagem Android 17 com Google Play, com a renderização Host ou Automática e o Vulkan do Android na placa de vídeo. Alguns jogos fecham ou desenham errado pelo ANGLE; para eles, desligue a opção ou crie um perfil com \"gles_driver\": \"native\".",
+            "Off by default. Applies to the Android 17 Google Play image, with the Host or Automatic rendering and Android's Vulkan on the graphics card. Some games close or draw wrongly through ANGLE; for them, switch the option off or add a profile with \"gles_driver\": \"native\".",
+            "Desactivado por defecto. Se aplica a la imagen Android 17 con Google Play, con el renderizado Host o Automático y el Vulkan de Android en la tarjeta gráfica. Algunos juegos se cierran o dibujan mal mediante ANGLE; para ellos, desactiva la opción o crea un perfil con \"gles_driver\": \"native\".",
+        ))
+        .changed()
+        {
+            draft.set_gles32(enabled);
+        }
+        if let Some(android) = &page.older {
+            theme::label(ui, &format!("{android}: {}", l.pick(
+                "fica desligado neste perfil, porque o ANGLE por app é feito para o Android 17.",
+                "it stays off in this profile, because the per-app ANGLE choice is made for Android 17.",
+                "queda desactivado en este perfil, porque la elección de ANGLE por app está hecha para Android 17.",
+            )));
+        }
+    });
 }
 
 fn device(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {

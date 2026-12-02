@@ -68,6 +68,14 @@ pub(super) struct LaunchConfig {
         deserialize_with = "lenient_map"
     )]
     pub(super) device_model_by_profile: BTreeMap<PathBuf, String>,
+    /// Profiles whose apps draw OpenGL ES 3.2 through ANGLE (Android's
+    /// OpenGL ES over its Vulkan driver). Default off: only `true` is kept.
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "lenient_map"
+    )]
+    pub(super) gles32_by_profile: BTreeMap<PathBuf, bool>,
     pub show_fps: bool,
     #[serde(default)]
     pub android_fps: bool,
@@ -261,6 +269,7 @@ impl LaunchConfig {
             || self.performance_power() != other.performance_power()
             || self.guest_drivers() != other.guest_drivers()
             || self.device_model() != other.device_model()
+            || self.gles32() != other.gles32()
             || self.panel != other.panel
     }
 
@@ -328,6 +337,23 @@ impl LaunchConfig {
                 None => {
                     self.device_model_by_profile.remove(&key);
                 }
+            }
+        }
+    }
+
+    /// The profile's apps draw OpenGL ES 3.2 through ANGLE (default off).
+    pub(super) fn gles32(&self) -> bool {
+        self.profile_key()
+            .and_then(|key| self.gles32_by_profile.get(&key).copied())
+            .unwrap_or(false)
+    }
+
+    fn set_gles32(&mut self, enabled: bool) {
+        if let Some(key) = self.profile_key() {
+            if enabled {
+                self.gles32_by_profile.insert(key, true);
+            } else {
+                self.gles32_by_profile.remove(&key);
             }
         }
     }
@@ -436,6 +462,7 @@ impl LaunchConfig {
             performance_power_by_profile: BTreeMap::new(),
             guest_drivers_by_profile: BTreeMap::new(),
             device_model_by_profile: BTreeMap::new(),
+            gles32_by_profile: BTreeMap::new(),
             show_fps: true,
             android_fps: false,
             adaptive_video: false,

@@ -407,6 +407,7 @@ impl Launcher {
         let uma_vulkan = self.config.uma_vulkan();
         let guest_drivers = self.config.guest_drivers();
         let device_model = self.config.device_model().map(str::to_owned);
+        let gles32 = self.config.gles32();
         let vulkan_cache_runtime = if cfg!(windows) {
             self.config.vulkan_cache_runtime().map(PathBuf::from)
         } else {
@@ -497,6 +498,7 @@ impl Launcher {
                         game_profiles,
                         gpu_identity,
                         device: device_model,
+                        gles32,
                         mute,
                     },
                     &stop,
