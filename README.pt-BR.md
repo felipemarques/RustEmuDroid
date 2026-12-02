@@ -8,12 +8,14 @@ O RustEmuDroid executa jogos e aplicativos Android em uma única janela no Windo
 
 A partir da v1.2.0, a Home do Android tem três abas na barra à esquerda. **Jogos** abre com **Continuar jogando**: o último jogo aberto pela Home e o botão **JOGAR**, acima dos seus jogos na ordem dos que você mais abre pela Home, cada um com quando foi jogado pela última vez. **Aplicativos** mostra o resto em ícones. **Tema** escolhe a cor de destaque (laranja, magenta, ciano, violeta, âmbar ou verde) e cantos angulares ou arredondados. A mesma escolha fica em **Configurações → Exibição → Cor e cantos** no computador, e mudar em um lugar muda nos dois. A busca filtra a aba aberta. A Home conta só os jogos abertos por ela e não lê nada de outros apps.
 
+A janela do computador ganha o mesmo visual na v1.2.0. A tela da sessão, as Configurações, a Ajuda, os outros diálogos e o gerenciador RustEmuDroid Multi ficam sobre uma página quase preta iluminada de leve na cor de destaque, com painéis translúcidos e bordas finas de luz. Botões, campos, cartões, menus, etiquetas e diálogos seguem o formato dos cantos, cortados em dois cantos ou arredondados. **INICIAR ANDROID**, **Salvar** e os botões de iniciar do gerenciador brilham, e uma marca fina e luminosa mostra a página aberta nas Configurações e o Android escolhido no gerenciador. Mudar a cor ou os cantos muda a janela na hora: as Configurações mostram a escolha enquanto estão abertas, e **Cancelar** volta para a salva. Nada é iluminado atrás da imagem do Android enquanto ele roda, então os jogos são desenhados como antes. [Notas da v1.2.0, em inglês](docs/releases/v1.2.0.md)
+
 *Os jogos da captura foram instalados no perfil de teste. Um perfil novo começa com os aplicativos fornecidos pela imagem Android.*
 
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.0.0, os arquivos são `RustEmuDroid-v1.0.0-windows-x86_64.zip` e `RustEmuDroid-v1.0.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.2.0, os arquivos são `RustEmuDroid-v1.2.0-windows-x86_64.zip` e `RustEmuDroid-v1.2.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -199,7 +201,7 @@ A partir da v0.37.0, o RustEmuDroid compartilha o Android que roda no seu PC com
 
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
-1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.0.0-debug-signed.apk` para baixar.
+1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.2.0-debug-signed.apk` para baixar.
 2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 

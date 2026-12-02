@@ -10,12 +10,14 @@ El idioma inicial es el portugués de Brasil. Abre los ajustes con el engranaje,
 
 Desde la v1.2.0, la pantalla de inicio de Android tiene tres pestañas en la barra de la izquierda. **Juegos** se abre con **Seguir jugando**: el último juego abierto desde la pantalla de inicio y el botón **JUGAR**, encima de tus juegos en el orden de los que más abres desde ella, cada uno con cuándo se jugó por última vez. **Aplicaciones** muestra el resto como iconos. **Tema** elige el color de acento (naranja, magenta, cian, violeta, ámbar o verde) y esquinas angulares o redondeadas. La misma elección está en **Ajustes → Pantalla → Color y esquinas** en el ordenador, y cambiarla en un sitio la cambia en los dos. La búsqueda filtra la pestaña abierta. La pantalla de inicio solo cuenta los juegos abiertos desde ella y no lee nada de otras aplicaciones.
 
+La ventana del ordenador estrena el mismo aspecto en la v1.2.0. La pantalla de la sesión, los ajustes, la ayuda, los demás diálogos y el gestor RustEmuDroid Multi se ven sobre una página casi negra iluminada suavemente en el color de acento, con paneles translúcidos y bordes finos de luz. Los botones, campos, tarjetas, menús, etiquetas y diálogos siguen la forma de las esquinas, cortadas en dos esquinas o redondeadas. **INICIAR ANDROID**, **Guardar** y los botones de iniciar del gestor brillan, y una marca fina y luminosa indica la página abierta en los ajustes y el Android elegido en el gestor. Cambiar el color o las esquinas cambia la ventana al instante: los ajustes muestran la elección mientras están abiertos y **Cancelar** vuelve a la guardada. No se ilumina nada detrás de la imagen de Android mientras se ejecuta, así que los juegos se dibujan como antes. [Notas de la v1.2.0, en inglés](docs/releases/v1.2.0.md)
+
 Los juegos de la captura se instalaron en el perfil de prueba. Un perfil nuevo contiene las aplicaciones incluidas en su imagen de Android.
 
 ## Ejecutar una versión compilada
 
 1. Abre la [última versión en GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) y busca **Assets**.
-2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v1.0.0, los archivos son `RustEmuDroid-v1.0.0-windows-x86_64.zip` y `RustEmuDroid-v1.0.0-linux-x86_64.tar.gz`. La versión también incluye la aplicación del móvil para el [juego remoto](#juego-remoto), `RustEmuDroid-Remote-…apk`.
+2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v1.2.0, los archivos son `RustEmuDroid-v1.2.0-windows-x86_64.zip` y `RustEmuDroid-v1.2.0-linux-x86_64.tar.gz`. La versión también incluye la aplicación del móvil para el [juego remoto](#juego-remoto), `RustEmuDroid-Remote-…apk`.
 3. En Windows, abre `rustemudroid.exe`. En Linux, ejecuta `./rustemudroid` desde la carpeta extraída. En un equipo sin entorno Android, selecciona **Instalar entorno o imagen de Android**.
 
 | Tarea | Windows PowerShell | Linux |
@@ -201,7 +203,7 @@ Desde la v0.37.0, RustEmuDroid comparte el Android que se ejecuta en tu equipo c
 
 Necesitas un móvil de 64 bits con Android 8.0 o posterior, en la misma wifi que el equipo.
 
-1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v1.0.0-debug-signed.apk` para descargarlo.
+1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v1.2.0-debug-signed.apk` para descargarlo.
 2. Abre el archivo descargado, desde la notificación del navegador o su lista de descargas. La primera vez, Android pide dejar que el navegador instale aplicaciones desconocidas: toca **Ajustes**, activa **Permitir de esta fuente**, vuelve y toca **Instalar**. Si Android avisa de una aplicación desconocida, toca **Más detalles** → **Instalar de todos modos**: la aplicación no viene de una tienda, y su código está en este repositorio.
 3. Abre **RustEmuDroid Remote**. Después puedes volver a desactivar el permiso del navegador.
 

@@ -8,12 +8,14 @@ RustEmuDroid runs Android games and apps in one desktop window on x86-64 Windows
 
 From v1.2.0, Android Home has three tabs on its left rail. **Games** opens with **Continue playing**: the game you last opened from Home and a **PLAY** button, above your games in the order you open them most from Home, each with when you last played it. **Apps** shows everything else as icons. **Theme** picks the accent color (orange, magenta, cyan, violet, amber or green) and angular or rounded corners. The same choice is under **Settings → Display → Color and corners** on the computer, and changing it in one place changes both. The search box filters the open tab. Home counts only the games opened from Home and reads nothing from other apps.
 
+The desktop window wears the same look from v1.2.0. The session screen, Settings, Help, the other dialogs and the RustEmuDroid Multi manager sit on a near-black page lit softly in the accent color, with translucent panels and fine light borders. Buttons, fields, cards, menus, chips and dialogs follow the corner style, cut at two corners or rounded. **START ANDROID**, **Save** and the manager's start buttons glow, and a slim glowing mark shows the open page in Settings and the chosen Android in the manager. Changing the color or the corners restyles the window at once: Settings shows the choice while it is open, and **Cancel** goes back to the saved one. Nothing is lit behind the Android picture while it runs, so games draw as before. [v1.2.0 notes](docs/releases/v1.2.0.md)
+
 *The games in this screenshot were installed on the test profile. A new profile starts with the apps supplied by its Android image.*
 
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.0.0, the files are `RustEmuDroid-v1.0.0-windows-x86_64.zip` and `RustEmuDroid-v1.0.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.2.0, the files are `RustEmuDroid-v1.2.0-windows-x86_64.zip` and `RustEmuDroid-v1.2.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -199,7 +201,7 @@ From v0.37.0, RustEmuDroid shares the Android running on your computer with othe
 
 You need a 64-bit phone with Android 8.0 or later on the same Wi-Fi as the computer.
 
-1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.0.0-debug-signed.apk` to download it.
+1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.2.0-debug-signed.apk` to download it.
 2. Open the downloaded file, from the browser's notification or its downloads list. The first time, Android asks to let the browser install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. If Android then warns about an unknown app, tap **More details** → **Install anyway**: the app is not from a store, and its source is this repository.
 3. Open **RustEmuDroid Remote**. You can turn the browser's permission off again afterwards.
 
