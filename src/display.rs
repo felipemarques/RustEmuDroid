@@ -54,7 +54,7 @@ const GEOMETRY_REFRESH: Duration = Duration::from_secs(3);
 pub(crate) use engine_window::PanelPath;
 /// Windows: lets the overlay over the engine's picture draw this texture.
 #[cfg(windows)]
-pub(crate) use engine_window::remember_texture;
+pub(crate) use engine_window::{forget_texture, remember_texture};
 
 /// What the panel shows, for the boot details. Only Windows has another path
 /// than the copied frames.
