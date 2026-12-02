@@ -6,6 +6,7 @@ mod dialogs;
 #[cfg(all(test, windows))]
 mod preview;
 mod style;
+pub(crate) mod tray;
 mod view;
 
 use std::{
@@ -17,7 +18,7 @@ use std::{
         atomic::{AtomicBool, Ordering},
         mpsc::{self, Receiver},
     },
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
 
 use eframe::egui;
@@ -38,6 +39,7 @@ pub(crate) const TITLE: &str = "RustEmuDroid Multi";
 const LOCK: &str = "manager.lock";
 
 pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -> Result<()> {
+    let since = SystemTime::now();
     // One manager per data folder: a second one brings the first to the front.
     std::fs::create_dir_all(&base)?;
     let held = std::fs::OpenOptions::new()
@@ -47,6 +49,9 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
         .truncate(false)
         .open(base.join(LOCK))?;
     if held.try_lock().is_err() {
+        tray::allow_foreground();
+        let _ = tray::send(&base, tray::Request::Show);
+        // A window of an older version does not read the request.
         #[cfg(windows)]
         if let Some(window) = instances::windows_desktop::find_titled(TITLE) {
             instances::windows_desktop::bring_to_front(window);
@@ -61,6 +66,8 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
         );
         return Ok(());
     }
+    // The icon in the tray, beside the window (when it is not there yet).
+    tray::ensure(&base, sdk.as_deref(), locale);
     let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../assets/rustemudroid.png"))?;
     let brand = egui::ColorImage::from_rgba_unmultiplied(
         [icon.width as usize, icon.height as usize],
@@ -89,7 +96,9 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
         Box::new(move |creation| {
             let texture = super::install_window(creation, brand);
             style::install(&creation.egui_ctx);
-            Ok(Box::new(Manager::new(texture, base, sdk, launch, locale)))
+            let mut manager = Manager::new(texture, base, sdk, launch, locale);
+            manager.since = since;
+            Ok(Box::new(manager))
         }),
     )?;
     drop(held);
@@ -169,6 +178,11 @@ pub(super) struct Manager {
     /// The accent and corners saved in the data folder's Settings, read
     /// again with the list so a change in a window restyles the manager.
     pub look: crate::ui::look::Look,
+    /// Requests from the tray made before this are not for this window.
+    since: SystemTime,
+    next_request: Instant,
+    /// Closing the window leaves the manager in the tray.
+    pub in_tray: bool,
 }
 
 impl Manager {
@@ -207,6 +221,9 @@ impl Manager {
             look: Default::default(),
             sizes: None,
             next_sizes: Instant::now(),
+            since: SystemTime::now(),
+            next_request: Instant::now(),
+            in_tray: false,
         };
         manager.refresh();
         manager
@@ -250,6 +267,7 @@ impl Manager {
             .map(|row| row.instance.id.clone())
             .collect();
         self.selected.retain(|id| known.contains(id));
+        self.in_tray = tray::closes_to_tray(self.registry.manager.tray, tray::running(&self.base));
         self.next_refresh = Instant::now() + Duration::from_secs(1);
     }
 
@@ -533,6 +551,27 @@ impl Manager {
         self.refresh();
     }
 
+    /// Comes to the front or closes, as the tray (or a second start) asks.
+    fn answer(&mut self, ctx: &egui::Context) {
+        if Instant::now() < self.next_request {
+            return;
+        }
+        self.next_request = Instant::now() + Duration::from_millis(250);
+        match tray::take(&self.base, self.since) {
+            Some(tray::Request::Show) => {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                #[cfg(windows)]
+                if let Some(window) = instances::windows_desktop::main_window(std::process::id()) {
+                    instances::windows_desktop::bring_to_front(window);
+                }
+            }
+            Some(tray::Request::Quit) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            None => {}
+        }
+    }
+
     /// Makes a new instance, clean or copied, on a thread.
     pub(super) fn create(&mut self, name: String, source: Source, hardware: Hardware) {
         let l = self.locale;
@@ -597,6 +636,7 @@ impl eframe::App for Manager {
             self.refresh();
         }
         self.measure();
+        self.answer(ctx);
         self.run_batch();
         self.poll_job();
         // Child processes that ended are let go (no zombie on Linux).

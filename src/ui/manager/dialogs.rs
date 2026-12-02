@@ -449,6 +449,14 @@ impl Manager {
                             "Silenciar las instancias que no están en primer plano",
                         ),
                     ),
+                    (
+                        &mut settings.tray,
+                        l.pick(
+                            "Manter o gerenciador na bandeja do sistema",
+                            "Keep the manager in the system tray",
+                            "Mantener el gestor en la bandeja del sistema",
+                        ),
+                    ),
                 ] {
                     ui.horizontal(|ui| {
                         ui.label(RichText::new(label).color(SOFT));
@@ -460,9 +468,9 @@ impl Manager {
                 if cfg!(not(windows)) {
                     ui.label(
                         RichText::new(l.pick(
-                            "No Linux, organizar janelas funciona no X11; no Wayland o sistema não deixa um programa mover as janelas de outro. Silenciar fora de foco ainda não funciona no Linux.",
-                            "On Linux, arranging windows works on X11; on Wayland the system does not let one program move another's windows. Muting out of focus does not work on Linux yet.",
-                            "En Linux, organizar ventanas funciona en X11; en Wayland el sistema no deja que un programa mueva las ventanas de otro. Silenciar fuera de foco aún no funciona en Linux.",
+                            "No Linux, organizar janelas funciona no X11; no Wayland o sistema não deixa um programa mover as janelas de outro. Silenciar fora de foco ainda não funciona no Linux. A bandeja precisa de uma área de trabalho que a mostre; sem ela, fechar a janela encerra o gerenciador.",
+                            "On Linux, arranging windows works on X11; on Wayland the system does not let one program move another's windows. Muting out of focus does not work on Linux yet. The tray needs a desktop that shows it; without one, closing the window quits the manager.",
+                            "En Linux, organizar ventanas funciona en X11; en Wayland el sistema no deja que un programa mueva las ventanas de otro. Silenciar fuera de foco aún no funciona en Linux. La bandeja necesita un escritorio que la muestre; sin ella, cerrar la ventana cierra el gestor.",
                         ))
                         .size(12.)
                         .color(MUTED),
@@ -505,6 +513,10 @@ impl Manager {
                     match instances::save_manager(&self.base, &draft.settings, l) {
                         Ok(()) => {
                             self.registry.manager = draft.settings.clone();
+                            // Turned off, the icon goes by itself.
+                            if draft.settings.tray {
+                                super::tray::ensure(&self.base, self.launch.sdk.as_deref(), self.launch.locale);
+                            }
                             next = Next::Close;
                         }
                         Err(error) => draft.note = Some(error.to_string()),

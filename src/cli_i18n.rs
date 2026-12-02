@@ -543,7 +543,18 @@ fn instance_commands_parse_and_have_help_in_every_language() {
         assert!(matches!(
             parse(&["rustemudroid", "manager", "--shortcut"]),
             Ok(Cli {
-                command: crate::Action::Manager { shortcut: true },
+                command: crate::Action::Manager { shortcut: true, .. },
+                ..
+            })
+        ));
+        // The icon in the tray: started by RustEmuDroid itself.
+        assert!(matches!(
+            parse(&["rustemudroid", "manager", "--tray"]),
+            Ok(Cli {
+                command: crate::Action::Manager {
+                    tray: true,
+                    shortcut: false
+                },
                 ..
             })
         ));

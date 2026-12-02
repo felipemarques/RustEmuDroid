@@ -77,6 +77,9 @@ enum Action {
         /// Cria atalhos do gerenciador para esta pasta de dados e sai.
         #[arg(long)]
         shortcut: bool,
+        /// Só o ícone na bandeja do sistema (iniciado pelo próprio RustEmuDroid).
+        #[arg(long, hide = true, conflicts_with = "shortcut")]
+        tray: bool,
     },
     #[cfg(feature = "ui")]
     #[command(hide = true)]
@@ -352,10 +355,15 @@ fn run(cli: Cli) -> Result<()> {
             Some(key) => ui::Startup::Instance(key.clone()),
             None => ui::Startup::Android,
         };
+        // Opening RustEmuDroid puts the manager in the tray, once per data folder.
+        ui::manager::tray::ensure(&state, cli.sdk.as_deref(), cli.lang);
         return ui::run(cli.sdk, state, startup, *gpu, cli.lang);
     }
     #[cfg(feature = "ui")]
-    if let Action::Manager { shortcut } = &cli.command {
+    if let Action::Manager { shortcut, tray } = &cli.command {
+        if *tray {
+            return ui::manager::tray::run(cli.sdk, state, cli.lang);
+        }
         if *shortcut {
             for path in instances::cli::shortcut(&state, language)? {
                 println!("{}", path.display());

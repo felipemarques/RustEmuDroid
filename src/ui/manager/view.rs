@@ -89,7 +89,19 @@ impl Manager {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         ui.spacing_mut().item_spacing.x = 0.;
                         let size = vec2(40., 36.);
-                        let close = icon_button(ui, size, l.pick("Fechar", "Close", "Cerrar"));
+                        let close = icon_button(
+                            ui,
+                            size,
+                            if self.in_tray {
+                                l.pick(
+                                    "Fechar (o gerenciador continua na bandeja)",
+                                    "Close (the manager stays in the tray)",
+                                    "Cerrar (el gestor sigue en la bandeja)",
+                                )
+                            } else {
+                                l.pick("Fechar", "Close", "Cerrar")
+                            },
+                        );
                         let c = close.rect.center();
                         let stroke = Stroke::new(1.8_f32, SOFT);
                         ui.painter()
