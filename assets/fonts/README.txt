@@ -13,4 +13,5 @@ SpaceGrotesk-Bold.ttf
 
 The files are unmodified. The client embeds them in its executable
 (src/ui/theme.rs) for body text and headings, and Help -> About names
-them with their licence.
+them with their licence. The Android Home APK (android/home/build.py)
+carries the same files and licences under assets/fonts/.

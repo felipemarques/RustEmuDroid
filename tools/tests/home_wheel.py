@@ -178,7 +178,7 @@ def main():
             def guest(*args):
                 return adb_run("-s", serial, *args)
             home = "org.rustemudroid.home"
-            wait_for("installed Home", lambda: "versionCode=4 " in guest("shell", "dumpsys", "package", home), 150)
+            wait_for("installed Home", lambda: "versionCode=5 " in guest("shell", "dumpsys", "package", home), 150)
             guest("shell", "input", "keyevent", "KEYCODE_WAKEUP")
             guest("shell", "wm", "dismiss-keyguard")
             for apk in fixtures:

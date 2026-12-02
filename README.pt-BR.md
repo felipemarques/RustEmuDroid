@@ -6,6 +6,8 @@ O RustEmuDroid executa jogos e aplicativos Android em uma única janela no Windo
 
 ![Janela do RustEmuDroid com a biblioteca de jogos do Android](docs/screenshots/pt-br/games.png)
 
+A partir da v1.2.0, a Home do Android tem três abas na barra à esquerda. **Jogos** abre com **Continuar jogando**: o último jogo aberto pela Home e o botão **JOGAR**, acima dos seus jogos na ordem dos que você mais abre pela Home, cada um com quando foi jogado pela última vez. **Aplicativos** mostra o resto em ícones. **Tema** escolhe a cor de destaque (laranja, magenta, ciano, violeta, âmbar ou verde) e cantos angulares ou arredondados. A mesma escolha fica em **Configurações → Exibição → Cor e cantos** no computador, e mudar em um lugar muda nos dois. A busca filtra a aba aberta. A Home conta só os jogos abertos por ela e não lê nada de outros apps.
+
 *Os jogos da captura foram instalados no perfil de teste. Um perfil novo começa com os aplicativos fornecidos pela imagem Android.*
 
 ## Executar uma versão compilada
@@ -86,7 +88,7 @@ A partir da v1.0.0, as Configurações (a engrenagem na barra de título, ou **C
 
 | Página | O que ela traz |
 |---|---|
-| **Exibição** | Taxa de atualização, contador de FPS, opções da janela e, no Windows, a imagem no painel. |
+| **Exibição** | Taxa de atualização, contador de FPS, opções da janela, no Windows a imagem no painel, e a cor de destaque e os cantos compartilhados com a Home do Android. |
 | **Desempenho** | No Windows: o modo de energia de melhor desempenho, o motor de desempenho e o cache de memória Vulkan. |
 | **Gráficos** | Modo de renderização, placa de vídeo Vulkan, memória Vulkan compartilhada e os drivers gráficos do Android corrigidos. |
 | **Aparelho** | Modelo do aparelho e câmera. |
@@ -444,7 +446,7 @@ Para comparar as placas no Windows, abra **FPS WW2 URP → Start Game → Level 
 | [Proteção da memória de vídeo](native/linux/userptr_guard.c) | Pequena biblioteca em C para Linux, compilada junto com o cliente e carregada no motor quando a placa de vídeo do computador precisa dela. |
 | [Vídeo e entrada](src/display.rs) | Assina `EmulatorController.streamScreenshot` pelo gRPC local autenticado, guarda o quadro RGBA pendente mais recente e encaminha eventos de toque e teclado. No Windows, o painel mantém por padrão a superfície de imagem do motor como janela filha, então o motor apresenta direto na janela do cliente; o cliente desenha suas sobreposições acima dela numa janela em camadas, vigia se o motor responde e se a imagem está viva, e volta sozinho aos quadros copiados (v0.26.0). Quando os quadros são copiados, no Windows o motor grava cada quadro em uma região de memória nomeada que o cliente cria, e as mensagens apenas o anunciam (v0.25.0, verificado com o motor de desempenho). No Linux, e sempre que o motor recusa a região, não grava nela, não mostra imagem por ela ou uma leitura falha, os pixels viajam dentro das mensagens. [Superfície do motor](src/display/engine_window.rs) · [Região compartilhada](src/display/shared_frames.rs) · [Quando ela é usada e quando o cliente volta ao caminho anterior](src/display/adaptive_video/shared.rs) |
 | [Saída de áudio](src/audio_output.rs) | Lista as saídas de áudio do computador e planeja o início do motor para a escolhida: nada muda com o padrão do sistema, `QEMU_PA_SINK` no Linux, `-no-audio` no Windows. Lá a janela toca o fluxo de áudio do motor no dispositivo escolhido, passa para a saída padrão e volta, e para o fluxo do dispositivo depois de 5 segundos de silêncio (v0.27.0). [Reprodutor](src/audio_output/windows.rs) · [Escolha do dispositivo](src/audio_output/windows/route.rs) · [Fluxo do motor](src/display/audio.rs) |
-| [Home do Android](android/home) | Activity nativa que consulta o PackageManager e exibe banners ou ícones dos apps. O cliente instala o APK de desenvolvimento embutido via ADB. |
+| [Home do Android](android/home) | Activity nativa com as abas Jogos, Aplicativos e Tema. Consulta o PackageManager, exibe banners ou ícones dos apps e registra as próprias aberturas para **Continuar jogando** e a ordem de Jogos. Troca a cor de destaque e os cantos com o cliente por um broadcast do ADB e leva Inter e Space Grotesk sob a SIL Open Font License. O cliente instala o APK de desenvolvimento embutido via ADB. |
 
 Execute `cargo test --locked --features ui` para rodar a suíte offline. No Linux, ela também compila e executa o teste próprio da biblioteca de proteção da memória de vídeo, o que exige um compilador C. O [workflow do GitHub Actions](.github/workflows/build.yml) testa e compila executáveis release para Windows e Ubuntu x86-64 em pushes, pull requests e execuções manuais. Os testes com Android real precisam de um AVD local. Para repetir o teste de fechamento da janela no Windows, aponte `RUSTEMUDROID_TEST_STATE` para o diretório absoluto de um perfil ocioso e execute `cargo test --locked --features ui real_window_paints_until_android_exits -- --ignored --nocapture`.
 

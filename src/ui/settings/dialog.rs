@@ -284,7 +284,14 @@ impl Launcher {
             }
             let language_changed = self.config.locale != draft.locale;
             let games_changed = self.config.game_profiles_off != draft.game_profiles_off;
+            let look_changed = self.config.look != draft.look;
             self.config = draft.clone();
+            if look_changed && let Some(controls) = &mut self.controls {
+                controls.set_look(self.config.look);
+                if !changed && self.stage == BootStage::Booted {
+                    controls.send(Action::SyncLook { force: true }, ctx);
+                }
+            }
             if games_changed {
                 self.game_catalog = self.load_game_catalog();
                 if let Some(runtime) = &mut self.game_runtime {
@@ -561,6 +568,9 @@ fn display(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {
             ));
         });
     }
+    theme::setting_row(ui, Setting::Look.title(l), |ui| {
+        crate::ui::look::setting(ui, &mut draft.look, l);
+    });
 }
 
 fn performance(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>) {

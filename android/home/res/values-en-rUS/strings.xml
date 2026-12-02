@@ -2,6 +2,7 @@
 <resources>
     <string name="games">Games</string>
     <string name="apps">Apps</string>
+    <string name="theme">Theme</string>
     <string name="search_games">Search games</string>
     <string name="search_apps">Search apps</string>
     <string name="move_to_apps">Move to Apps</string>
@@ -10,4 +11,38 @@
     <string name="no_apps">No apps installed</string>
     <string name="no_results">No results</string>
     <string name="launch_failed">Android could not open %1$s</string>
+    <string name="heading_games">Your games</string>
+    <string name="heading_theme">Appearance</string>
+    <string name="kicker_theme">CUSTOMIZE</string>
+    <string name="continue_playing">CONTINUE PLAYING</string>
+    <string name="start_playing">START PLAYING</string>
+    <string name="play">PLAY</string>
+    <string name="play_game">Play %1$s</string>
+    <string name="played_today">Played today</string>
+    <string name="played_yesterday">Played yesterday</string>
+    <string name="never_played">Not played yet</string>
+    <string name="theme_kicker">THEME</string>
+    <string name="theme_note">The accent color and corners apply to this screen and to RustEmuDroid on the computer.</string>
+    <string name="corners_angular">Angular corners</string>
+    <string name="corners_rounded">Rounded corners</string>
+    <plurals name="games_installed">
+        <item quantity="one">%d GAME INSTALLED</item>
+        <item quantity="other">%d GAMES INSTALLED</item>
+    </plurals>
+    <plurals name="apps_count">
+        <item quantity="one">%d APP</item>
+        <item quantity="other">%d APPS</item>
+    </plurals>
+    <plurals name="played_days">
+        <item quantity="one">Played %d day ago</item>
+        <item quantity="other">Played %d days ago</item>
+    </plurals>
+    <string-array name="accents">
+        <item>Orange</item>
+        <item>Magenta</item>
+        <item>Cyan</item>
+        <item>Violet</item>
+        <item>Amber</item>
+        <item>Green</item>
+    </string-array>
 </resources>

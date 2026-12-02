@@ -9,13 +9,16 @@ use std::{
 
 use eframe::egui;
 
-use crate::ui::i18n::Locale;
+use crate::ui::{i18n::Locale, look::Look};
 
 const HOME_PACKAGE: &str = "org.rustemudroid.home";
 /// How often [`Controls::watch_open_app`] asks Android for the foreground app.
 const OPEN_APP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 const HOME_ACTIVITY: &str = "org.rustemudroid.home/.HomeActivity";
-const HOME_APK_VERSION: u32 = 4;
+const HOME_APK_VERSION: u32 = 5;
+/// How often the client asks Home, while it is in front, for a look chosen
+/// in its Theme tab.
+const LOOK_SYNC_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 
 pub enum Action {
     Louder,
@@ -26,6 +29,11 @@ pub enum Action {
     AndroidSettings,
     PrepareHome(Locale),
     SetHomeLocale(Locale),
+    /// Hands the client's look to Home and reads back the one Home shows.
+    /// `force`: Home takes it even over a choice made in its Theme tab.
+    SyncLook {
+        force: bool,
+    },
     Applications,
 }
 
@@ -33,6 +41,11 @@ pub enum Update {
     Notice(String),
     HomeReady,
     HomeLocaleUpdated,
+    /// The look Home shows after [`Action::SyncLook`] sent `sent`.
+    HomeLook {
+        sent: Look,
+        home: Look,
+    },
     /// Android refused an APK that only has 32-bit code (`abis`), and this
     /// profile's image runs 64-bit apps only. The window offers the Android 11
     /// profile; the error stays in [`Controls::message`] too.
@@ -50,6 +63,7 @@ struct Guest {
     serial: String,
     avd: PathBuf,
     locale: Locale,
+    look: Look,
     fps_transport: Arc<Mutex<Option<String>>>,
 }
 
@@ -243,6 +257,24 @@ impl Guest {
         Ok(Update::HomeLocaleUpdated)
     }
 
+    fn sync_look(&self, force: bool) -> Result<Update, String> {
+        let sent = self.look;
+        let reply = self.command(crate::ui::look::sync_args(sent, force));
+        match reply.as_deref().ok().and_then(crate::ui::look::parse_reply) {
+            Some(home) => Ok(Update::HomeLook { sent, home }),
+            // Only a change made in Settings tells the person Home missed it.
+            None if force => {
+                let message = self.locale.pick(
+                    "O Android não confirmou a cor e os cantos da tela inicial.",
+                    "Android did not confirm the home screen's color and corners.",
+                    "Android no ha confirmado el color y las esquinas de la pantalla de inicio.",
+                );
+                Err(format!("{message} {}", reply.unwrap_or_else(|e| e)))
+            }
+            None => Ok(Update::HomeLook { sent, home: sent }),
+        }
+    }
+
     fn command(&self, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<String, String> {
         let mut cmd = Command::new(&self.adb);
         #[cfg(windows)]
@@ -329,6 +361,7 @@ impl Guest {
         let notice = match action {
             Action::PrepareHome(locale) => return self.prepare_home(locale),
             Action::SetHomeLocale(locale) => return self.set_home_locale(locale),
+            Action::SyncLook { force } => return self.sync_look(force),
             Action::Applications => {
                 self.command([
                     "shell",
@@ -502,6 +535,9 @@ pub struct Controls {
     library_scroll_worker: Option<thread::JoinHandle<Result<(), String>>>,
     // Android was asked to turn since the last `take_rotation`.
     rotated: bool,
+    /// Home of this version is installed and open: it understands the look.
+    home_prepared: bool,
+    next_look_sync: std::time::Instant,
 }
 
 impl Controls {
@@ -524,6 +560,7 @@ impl Controls {
                 serial: format!("emulator-{port}"),
                 avd,
                 locale: Locale::default(),
+                look: Look::default(),
                 fps_transport: Arc::default(),
             }),
             surface_fps: Default::default(),
@@ -538,6 +575,8 @@ impl Controls {
             library_delta: 0,
             library_scroll_worker: None,
             rotated: false,
+            home_prepared: false,
+            next_look_sync: std::time::Instant::now(),
         }
     }
 
@@ -552,6 +591,13 @@ impl Controls {
             self.message = None;
         }
     }
+    /// The look sent to Home from now on.
+    pub(crate) fn set_look(&mut self, look: Look) {
+        if self.guest.look != look {
+            Arc::make_mut(&mut self.guest).look = look;
+        }
+    }
+
     pub fn busy(&self) -> bool {
         self.pending.is_some()
     }
@@ -649,6 +695,15 @@ impl Controls {
             self.next_open_app = now + OPEN_APP_INTERVAL;
             self.foreground_package(ctx);
         }
+        // Only while Home is in front: a game never pays for the question.
+        if self.home_prepared
+            && !self.busy()
+            && self.foreground.as_deref() == Some(HOME_PACKAGE)
+            && now >= self.next_look_sync
+        {
+            self.next_look_sync = now + LOOK_SYNC_INTERVAL;
+            self.send(Action::SyncLook { force: false }, ctx);
+        }
     }
 
     /// The app Android last reported in front, without asking again.
@@ -719,6 +774,8 @@ impl Controls {
                 .locale
                 .pick("Instalando APK…", "Installing APK…", "Instalando APK…")
                 .into())),
+            // A question asked in the background leaves the last message.
+            Action::SyncLook { force: false } => self.message.take(),
             _ => None,
         };
         let (tx, rx) = mpsc::channel();
@@ -756,6 +813,12 @@ impl Controls {
                     let message = thirty_two_bit_message(&abis, self.guest.locale);
                     self.message = Some(Err(format!("{message} ({reply})")));
                     return Some(Update::ThirtyTwoBit { apk, abis, reply });
+                }
+                Ok(Update::HomeReady) => {
+                    // A look chosen in Home while the client was away wins.
+                    self.home_prepared = true;
+                    self.send(Action::SyncLook { force: false }, ctx);
+                    return Some(Update::HomeReady);
                 }
                 Ok(update) => return Some(update),
                 Err(error) => self.message = Some(Err(error)),

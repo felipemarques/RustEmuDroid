@@ -52,9 +52,9 @@ impl Category {
     pub(in crate::ui) fn blurb(self, l: Locale) -> &'static str {
         match self {
             Self::Display => l.pick(
-                "Taxa de atualização, contador de FPS e janela.",
-                "Refresh rate, FPS counter and window.",
-                "Frecuencia de actualización, contador de FPS y ventana.",
+                "Taxa de atualização, contador de FPS, janela e cores.",
+                "Refresh rate, FPS counter, window and colors.",
+                "Frecuencia de actualización, contador de FPS, ventana y colores.",
             ),
             Self::Performance => l.pick(
                 "Modo de energia e motor do Android.",
@@ -110,6 +110,7 @@ impl Category {
                 FitVideo,
                 AnimateMascot,
                 PanelPicture,
+                Look,
             ],
             Self::Performance => &[PowerMode, PerformanceEngine, VulkanCache],
             Self::Graphics => &[Rendering, VulkanAdapter, SharedVulkanMemory, GuestDrivers],
@@ -147,6 +148,8 @@ pub(in crate::ui) enum Setting {
     AnimateMascot,
     /// Windows.
     PanelPicture,
+    /// Accent colour and corners, shared with Android Home.
+    Look,
     /// Windows.
     PowerMode,
     /// Windows.
@@ -180,8 +183,8 @@ pub(in crate::ui) enum Setting {
 }
 
 impl Setting {
-    /// The `launcher.json` keys this option writes; `hardware.` and
-    /// `remote.` name the keys inside those objects.
+    /// The `launcher.json` keys this option writes; `hardware.`, `remote.`
+    /// and `look.` name the keys inside those objects.
     #[cfg_attr(not(test), allow(dead_code))]
     pub(in crate::ui) fn keys(self) -> &'static [&'static str] {
         match self {
@@ -190,6 +193,7 @@ impl Setting {
             Self::FitVideo => &["adaptive_video"],
             Self::AnimateMascot => &["animate_mascot"],
             Self::PanelPicture => &["panel"],
+            Self::Look => &["look.accent", "look.corners"],
             Self::PowerMode => &["performance_power_by_profile"],
             Self::PerformanceEngine => &["performance_engine_by_profile"],
             Self::VulkanCache => &["vulkan_cache_runtime_by_profile"],
@@ -245,6 +249,7 @@ impl Setting {
                 "Picture in the panel",
                 "Imagen en el panel",
             ),
+            Self::Look => l.pick("Cor e cantos", "Color and corners", "Color y esquinas"),
             Self::PowerMode => l.pick("Energia", "Power", "Energía"),
             Self::PerformanceEngine => l.pick(
                 "Motor de desempenho",
