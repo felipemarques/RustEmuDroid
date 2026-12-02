@@ -1438,6 +1438,25 @@ pub(crate) fn key_name(k: Key) -> Option<String> {
         Key::Tab => "Tab",
         Key::Enter => "Enter",
         Key::Delete => "Delete",
+        // The symbol's own name, as a key value: "Period" would never type a dot.
+        Key::Minus => "-",
+        Key::Colon
+        | Key::Comma
+        | Key::Period
+        | Key::Plus
+        | Key::Equals
+        | Key::Semicolon
+        | Key::Backslash
+        | Key::Slash
+        | Key::Pipe
+        | Key::Questionmark
+        | Key::Exclamationmark
+        | Key::OpenBracket
+        | Key::CloseBracket
+        | Key::OpenCurlyBracket
+        | Key::CloseCurlyBracket
+        | Key::Backtick => k.symbol_or_name(),
+        Key::Quote => "'",
         _ if k.name().len() == 1 => return Some(k.name().to_ascii_lowercase()),
         _ => return None,
     };
@@ -1448,6 +1467,28 @@ pub(crate) fn key_name(k: Key) -> Option<String> {
 mod tests {
     use super::*;
     use egui::{Event, Modifiers, PointerButton, RawInput, pos2, vec2};
+
+    #[test]
+    fn punctuation_keys_reach_android_as_their_symbols() {
+        for (key, value) in [
+            (Key::Period, "."),
+            (Key::Comma, ","),
+            (Key::Minus, "-"),
+            (Key::Slash, "/"),
+            (Key::Semicolon, ";"),
+            (Key::Quote, "'"),
+            (Key::Equals, "="),
+            (Key::OpenBracket, "["),
+            (Key::CloseBracket, "]"),
+            (Key::Backslash, "\\"),
+            (Key::Backtick, "`"),
+        ] {
+            assert_eq!(key_name(key).as_deref(), Some(value), "{key:?}");
+        }
+        assert_eq!(key_name(Key::A).as_deref(), Some("a"));
+        assert_eq!(key_name(Key::Num2).as_deref(), Some("2"));
+        assert_eq!(key_name(Key::F5), None);
+    }
     use std::path::Path;
 
     #[test]
