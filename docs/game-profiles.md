@@ -12,7 +12,7 @@ A game profile is a small set of settings that RustEmuDroid applies by itself to
 | Your own entries | `game-profiles.json` next to `launcher.json` in the data directory (`--state-dir`; by default `.rustemudroid/windows/` or `.rustemudroid/linux/`) | You |
 | Device models | [`src/game_profiles/devices.json`](../src/game_profiles/devices.json), compiled into the client | Contributors |
 
-Both profile files have the same format, described by the JSON Schema [`src/game_profiles/schema.json`](../src/game_profiles/schema.json). **Settings → Game profiles** lists every entry with its origin, marks the one in use while its game is in front, and has a switch per game: a game switched off gets nothing from any profile. `RUSTEMUDROID_GAME_PROFILES=0` in the client's environment turns all profiles off.
+Both profile files have the same format, described by the JSON Schema [`src/game_profiles/schema.json`](../src/game_profiles/schema.json). **Settings → Games → Game profiles** lists every entry with its origin, marks the one in use while its game is in front, and has a switch per game: a game switched off gets nothing from any profile. `RUSTEMUDROID_GAME_PROFILES=0` in the client's environment turns all profiles off.
 
 ## The file
 
@@ -61,7 +61,7 @@ Settings fixed when Android starts cannot change while it runs. The first time a
 
 1. Your entries come before the built-in ones: an entry of yours for a package replaces every built-in entry of that package, whatever its card.
 2. Within each file, an entry for the class of card the engine chose (`integrated` or `dedicated`) comes before an entry for `any` card.
-3. A game switched off in **Settings → Game profiles** gets no setting from any entry, and the OpenGL ES driver choice the client added for it is taken back.
+3. A game switched off in **Settings → Games → Game profiles** gets no setting from any entry, and the OpenGL ES driver choice the client added for it is taken back.
 
 To keep a game on the defaults while the built-in table has an entry for it, switch it off in Settings, or add your own entry with a harmless setting, such as `"gles_driver": "native"` when the built-in entry chooses ANGLE.
 
@@ -79,7 +79,7 @@ Some games offer their highest frame rates or quality options only on phones the
 
 The build fingerprint stays the image's own, so the store and a signed-in account see the same system build. `ro.hardware` and `ro.board.platform` stay as they are, because Android loads its hardware drivers by those names. The engine is not changed: the values are written into two files of the profile that the client already prepares for the corrected graphics drivers, a property file in the profile's first-stage ramdisk (`system/etc/ramdisk/build.prop`, which Android reads before the partitions' own files) and the profile's copy of the vendor partition's `build.prop`. A device model therefore works only with the Android images the client knows (currently the Android 17 x86-64 image of build CE2A.260420.051.A2) and the stock engine; elsewhere the boot details say why it was not applied and no restart is offered for it.
 
-Choose a model for every app of a profile in **Settings → Device model**, or for one game with `device` in its profile. A game's model asks for a restart when Android runs with another model; the restart keeps it until the next start. On the command line, `boot --device-model <id>` starts Android with a model.
+Choose a model for every app of a profile in **Settings → Device → Device model**, or for one game with `device` in its profile. A game's model asks for a restart when Android runs with another model; the restart keeps it until the next start. On the command line, `boot --device-model <id>` starts Android with a model.
 
 | Id | Label |
 |---|---|
@@ -116,7 +116,7 @@ Use the package name of the game itself, not of a launcher or updater app.
 
    The check reads the file as the client would and prints, per entry, what it would do and whether it replaces a built-in entry. It lists skipped entries and keys the client does not know (a misspelt key is ignored by the client) and ends with exit code 2 when there is a problem. Editors that read JSON Schema can use `"$schema"`-less validation with [`schema.json`](../src/game_profiles/schema.json).
 
-4. Start Android, open the game and look at **Settings → Game profiles** and the boot details: they name the profile in use and every setting applied.
+4. Start Android, open the game and look at **Settings → Games → Game profiles** and the boot details: they name the profile in use and every setting applied.
 5. For settings fixed at boot, accept the restart offer. For tests, `RUSTEMUDROID_GAME_PROFILES=accept` accepts it without asking.
 
 ```json
@@ -138,7 +138,7 @@ Use the package name of the game itself, not of a launcher or updater app.
 
 A profile entry needs numbers from the same computer, the same Android image and the same scene with and without it.
 
-- **Frame rate.** Use the game's own frame counter when it has one. Otherwise count the new presentations of the game's surface by Android: **Settings → Graphics → FPS counter → Android game surface** shows it in the window, or from a terminal:
+- **Frame rate.** Use the game's own frame counter when it has one. Otherwise count the new presentations of the game's surface by Android: **Settings → Display → FPS counter → Game surface** shows it in the window, or from a terminal:
 
   ```sh
   adb shell dumpsys SurfaceFlinger --list | grep <package>

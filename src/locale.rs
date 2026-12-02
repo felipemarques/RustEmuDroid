@@ -12,7 +12,6 @@ impl Locale {
     #[cfg(feature = "ui")]
     pub(crate) const ALL: [Self; 3] = [Self::PtBr, Self::EnUs, Self::EsEs];
 
-    #[cfg(feature = "ui")]
     pub(crate) const fn tag(self) -> &'static str {
         self.pick("pt-br", "en-us", "es-es")
     }

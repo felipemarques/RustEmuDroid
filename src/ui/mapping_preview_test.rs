@@ -187,6 +187,17 @@ fn capture_localized_session_frames() {
         &serde_json::json!({"show_hints": true}),
     )
     .unwrap();
+    // The virtual device files of an Android 17 profile as the client
+    // creates them, for the idle screen's summary.
+    let avd = fixture.path().join("avd");
+    std::fs::create_dir_all(avd.join("RustEmuDroid.avd")).unwrap();
+    std::fs::write(avd.join("RustEmuDroid.ini"), "target=android-37.0\n").unwrap();
+    std::fs::write(
+        avd.join("RustEmuDroid.avd/config.ini"),
+        "AvdId=RustEmuDroid\nhw.cpu.ncore=4\nhw.ramSize=8192\nhw.lcd.width=1600\n\
+         hw.lcd.height=900\nhw.lcd.density=320\nhw.lcd.vsync=60\n",
+    )
+    .unwrap();
     let state = fixture.path().to_path_buf();
     let prefs = state.join("launcher.json");
     let mut config = LaunchConfig::load(None, state, None, &prefs);

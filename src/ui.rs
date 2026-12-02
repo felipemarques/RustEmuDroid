@@ -4,6 +4,9 @@ mod device_model;
 mod game_profiles;
 mod help;
 pub(crate) mod i18n;
+mod instance_options;
+mod instance_window;
+pub(crate) mod manager;
 mod mascot;
 mod prefs_problem;
 mod remote_connect;
@@ -50,12 +53,13 @@ use crate::{
     toolbar::Tool,
 };
 
-const BACKGROUND: Color32 = Color32::from_rgb(16, 22, 30);
-const PANEL: Color32 = Color32::from_rgb(23, 33, 43);
-const BORDER: Color32 = Color32::from_rgb(52, 66, 80);
-const INK: Color32 = Color32::from_rgb(234, 241, 247);
-const MUTED: Color32 = Color32::from_rgb(164, 183, 199);
-const MINT: Color32 = Color32::from_rgb(138, 233, 192);
+// The names the client's windows use, on the palette of `theme`.
+const BACKGROUND: Color32 = theme::GRAPHITE;
+const PANEL: Color32 = theme::SURFACE;
+const BORDER: Color32 = theme::LINE_STRONG;
+const INK: Color32 = theme::TEXT;
+const MUTED: Color32 = theme::TEXT_MUTED;
+const MINT: Color32 = theme::STATUS_OK;
 const ERROR: Color32 = Color32::from_rgb(255, 157, 148);
 const APP_TITLE: &str = concat!("RustEmuDroid v", env!("CARGO_PKG_VERSION"));
 fn version_label(locale: Locale) -> String {
@@ -142,6 +146,8 @@ mod window_icon;
 
 pub enum Startup {
     Android,
+    /// One instance in a window of its own (`ui --instance`).
+    Instance(String),
     /// Shows another computer's Android: a pairing link.
     Remote(String),
 }
@@ -162,18 +168,38 @@ pub fn run(
         Box::new(move |creation| {
             let texture = install_window(creation, brand);
             let prefs_file = state.join(crate::launcher_prefs::FILE);
-            let play = matches!(&startup, Startup::Android);
+            let play = matches!(&startup, Startup::Android | Startup::Instance(_));
+            let mut chosen = None;
             let launcher = match LaunchConfig::read(sdk.clone(), state.clone(), gpu, &prefs_file) {
                 Ok(mut config) => {
                     if let Some(locale) = locale {
                         config.locale = locale;
                     }
-                    Launcher::new(texture, config, prefs_file, play)
+                    let mut problem = None;
+                    if let Startup::Instance(key) = &startup {
+                        match instance_window::choose(&state, key, &mut config) {
+                            Ok(found) => chosen = Some(found),
+                            Err(error) => problem = Some(error.to_string()),
+                        }
+                    }
+                    let mut launcher =
+                        Launcher::new(texture, config, prefs_file, play && problem.is_none());
+                    if let Some(problem) = problem {
+                        launcher.status = problem;
+                        launcher.failed = true;
+                    }
+                    launcher
                 }
                 // Nothing starts until the user decides about the file.
                 Err(error) => {
-                    let problem =
-                        prefs_problem::PrefsProblem::new(error, sdk, state, gpu, locale, play);
+                    let problem = prefs_problem::PrefsProblem::new(
+                        error,
+                        sdk,
+                        state.clone(),
+                        gpu,
+                        locale,
+                        play,
+                    );
                     let mut launcher =
                         Launcher::new(texture, problem.placeholder(), prefs_file, false);
                     launcher.prefs_problem = Some(problem);
@@ -181,6 +207,7 @@ pub fn run(
                 }
             };
             let mut launcher = launcher;
+            launcher.presence = instance_window::Presence::new(Some(state.clone()), chosen);
             if let Startup::Remote(link) = &startup {
                 launcher.remote.pending_link = Some(link.clone());
             }
@@ -206,6 +233,15 @@ struct Launcher {
     /// `launcher.json` exists but cannot be read: shown until the user decides.
     prefs_problem: Option<prefs_problem::PrefsProblem>,
     settings: Option<LaunchConfig>,
+    /// The page of Settings on screen.
+    settings_page: settings::Category,
+    /// What the idle screen shows about the selected profile, and for which
+    /// profile and session state it was read.
+    idle_facts: Option<((String, String, BootStage), session_panel::ProfileFacts)>,
+    /// When the current session was started, and how long the last one of
+    /// this run took until Android was ready.
+    boot_started: Option<Instant>,
+    last_boot: Option<Duration>,
     installer: Option<runtime_setup::Wizard>,
     adapters: settings::AdapterList,
     audio_outputs: settings::AudioOutputList,
@@ -251,6 +287,10 @@ struct Launcher {
     failed: bool,
     output: VecDeque<String>,
     remote: remote_play::RemoteUi,
+    /// Several instances: what this window tells the manager.
+    presence: instance_window::Presence,
+    /// Settings: the options of the profile's instance, while it is open.
+    instance_settings: Option<instance_options::InstanceSettings>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -297,6 +337,10 @@ impl Launcher {
             prefs_problem: None,
             home_ready: false,
             settings: None,
+            settings_page: Default::default(),
+            idle_facts: None,
+            boot_started: None,
+            last_boot: None,
             installer: None,
             adapters: Default::default(),
             audio_outputs: Default::default(),
@@ -334,6 +378,8 @@ impl Launcher {
             failed: false,
             output: VecDeque::new(),
             remote: Default::default(),
+            presence: Default::default(),
+            instance_settings: None,
         }
     }
 
@@ -352,6 +398,10 @@ impl Launcher {
             .parent()
             .and_then(|p| std::path::absolute(p).ok());
         let image = self.config.image.trim().to_owned();
+        if let Ok(root) = std::path::absolute(&state) {
+            self.presence.refresh(&root);
+        }
+        let mute = self.presence.mute();
         let gpu = self.config.gpu;
         let hardware = self.config.hardware.clone();
         let uma_vulkan = self.config.uma_vulkan();
@@ -385,6 +435,7 @@ impl Launcher {
         let (events, receiver) = mpsc::channel();
         self.failed = false;
         self.home_ready = false;
+        self.boot_started = Some(Instant::now());
         self.stage = BootStage::Preparing;
         self.checking_boot = check;
         self.status.clear();
@@ -446,6 +497,7 @@ impl Launcher {
                         game_profiles,
                         gpu_identity,
                         device: device_model,
+                        mute,
                     },
                     &stop,
                     |e| {
@@ -466,6 +518,7 @@ impl Launcher {
         let Some(task) = &self.task else { return };
         let finished = task.worker.is_finished();
         for event in task.events.try_iter() {
+            self.presence.observe(&event);
             match event {
                 BootEvent::Display {
                     console,
@@ -540,6 +593,7 @@ impl Launcher {
                         });
                     } else if matches!(event, BootEvent::Ready(_)) {
                         self.stage = BootStage::Booted;
+                        self.last_boot = self.boot_started.take().map(|start| start.elapsed());
                         self.status = line.clone();
                         self.remote.share_when_ready = self.config.remote.share_on_start;
                         if !self.stop.load(Ordering::Acquire)
@@ -616,6 +670,7 @@ impl Launcher {
                 Err("O processo de controle do emulador foi interrompido.".into())
             });
         self.stop_after_tilt = None;
+        self.presence.session_ended();
         self.display = None;
         self.game_runtime = None;
         self.game_offer = None;
@@ -641,6 +696,18 @@ impl Launcher {
         }
         if !self.closing && ctx.input(|i| i.viewport().fullscreen.unwrap_or(false)) {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(false));
+        }
+        // For the window's output (an instance's client.log): how it ended.
+        match &result {
+            Ok(()) => println!(
+                "{}",
+                self.config.locale.pick(
+                    "Sessão do Android encerrada.",
+                    "Android session ended.",
+                    "Sesión de Android terminada.",
+                )
+            ),
+            Err(error) => eprintln!("RustEmuDroid: {error}"),
         }
         match result {
             Ok(()) => {
@@ -798,6 +865,7 @@ impl eframe::App for Launcher {
         if let Some(wizard) = &mut self.installer {
             wizard.poll();
         }
+        self.instance_frame(ctx);
         self.poll_stop(ctx);
         self.receive(ctx, frame.gl().map(|gl| gl.as_ref()));
         self.poll_sound_notice(ctx);
@@ -996,7 +1064,12 @@ impl Launcher {
                 egui::SidePanel::right("android-tools")
                     .resizable(false)
                     .exact_width(46.)
-                    .frame(egui::Frame::new().fill(PANEL).inner_margin(5))
+                    .frame(
+                        egui::Frame::new()
+                            .fill(theme::RAIL)
+                            .stroke(egui::Stroke::new(1_f32, theme::LINE))
+                            .inner_margin(5),
+                    )
                     .show(ctx, |ui| {
                         ui.vertical_centered(|ui| {
                             if let Some(controls) = &mut self.controls {

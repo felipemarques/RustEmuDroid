@@ -246,9 +246,9 @@ fn status_text(
 fn notice(event: &Event, name: &str, locale: Locale) -> AudioNotice {
     // What gives the sound back for certain: the engine's own output.
     let remedy = locale.pick(
-        "Para voltar ao som do próprio motor, escolha “Padrão do sistema” em Configurações → Som → Saída de áudio e reinicie o Android.",
-        "To go back to the engine's own sound, select “System default” in Settings → Sound → Audio output and restart Android.",
-        "Para volver al sonido del propio motor, elige “Predeterminada del sistema” en Ajustes → Sonido → Salida de audio y reinicia Android.",
+        "Para voltar ao som do próprio motor, escolha “Padrão do sistema” em Configurações → Áudio → Saída de áudio e reinicie o Android.",
+        "To go back to the engine's own sound, select “System default” in Settings → Audio → Audio output and restart Android.",
+        "Para volver al sonido del propio motor, elige “Predeterminada del sistema” en Ajustes → Audio → Salida de audio y reinicia Android.",
     );
     let silent = |why: String| AudioNotice {
         text: format!("{}.", not_playing(locale)),
@@ -523,24 +523,24 @@ mod tests {
         assert_eq!(
             english.details.as_deref(),
             Some(
-                "The engine is not delivering its audio to the window (the engine did not announce its authenticated audio channel). To go back to the engine's own sound, select “System default” in Settings → Sound → Audio output and restart Android."
+                "The engine is not delivering its audio to the window (the engine did not announce its authenticated audio channel). To go back to the engine's own sound, select “System default” in Settings → Audio → Audio output and restart Android."
             )
         );
         for (locale, default, settings) in [
             (
                 Locale::PtBr,
                 "“Padrão do sistema”",
-                "Configurações → Som → Saída de áudio",
+                "Configurações → Áudio → Saída de áudio",
             ),
             (
                 Locale::EnUs,
                 "“System default”",
-                "Settings → Sound → Audio output",
+                "Settings → Audio → Audio output",
             ),
             (
                 Locale::EsEs,
                 "“Predeterminada del sistema”",
-                "Ajustes → Sonido → Salida de audio",
+                "Ajustes → Audio → Salida de audio",
             ),
         ] {
             for event in [&lost, &silent] {

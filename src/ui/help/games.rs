@@ -310,9 +310,9 @@ fn where_they_are(ui: &mut egui::Ui, l: Locale) {
         ui,
         "2.",
         l.pick(
-            "Abra **Perfis de jogos**. Lá você vê:",
-            "Open **Game profiles**. There you see:",
-            "Abre **Perfiles de juegos**. Ahí verás:",
+            "Abra **Jogos** → **Perfis de jogos**. Lá você vê:",
+            "Open **Games** → **Game profiles**. There you see:",
+            "Abre **Juegos** → **Perfiles de juegos**. Ahí verás:",
         ),
     );
     ui.indent("help-where", |ui| {
@@ -390,9 +390,9 @@ fn kinds(ui: &mut egui::Ui, l: Locale) {
         "Algunos juegos solo activan mejores gráficos para ciertas tarjetas de móvil. Este ajuste muestra al juego el nombre de otra tarjeta, solo mientras está en primer plano. Viene desactivado: ningún perfil integrado lo usa.",
     ));
     prose(ui, l.pick(
-        "Outros jogos olham o celular inteiro: modelo, marca e chip. Um **modelo do aparelho** faz o Android se apresentar a todos os apps como um celular topo de linha conhecido, com o nome da placa de vídeo dele. Escolha em engrenagem → **Modelo do aparelho** (para todos os jogos) ou com `device` no perfil de um jogo. Como o Android só lê o modelo ao iniciar, o emulador pergunta antes de reiniciar. Vale nas imagens do Android que o emulador conhece.",
-        "Other games look at the whole phone: model, brand and chip. A **device model** makes Android present itself to every app as a known high-end phone, with that phone's graphics card name. Choose it in gear → **Device model** (for every game) or with `device` in a game's profile. Android only reads the model when it starts, so the emulator asks before restarting. It works with the Android images the emulator knows.",
-        "Otros juegos miran el móvil entero: modelo, marca y chip. Un **modelo de dispositivo** hace que Android se presente a todas las aplicaciones como un móvil de gama alta conocido, con el nombre de su tarjeta gráfica. Elígelo en engranaje → **Modelo del dispositivo** (para todos los juegos) o con `device` en el perfil de un juego. Android solo lee el modelo al arrancar, así que el emulador pregunta antes de reiniciar. Funciona con las imágenes de Android que conoce el emulador.",
+        "Outros jogos olham o celular inteiro: modelo, marca e chip. Um **modelo do aparelho** faz o Android se apresentar a todos os apps como um celular topo de linha conhecido, com o nome da placa de vídeo dele. Escolha em engrenagem → **Aparelho** → **Modelo do aparelho** (para todos os jogos) ou com `device` no perfil de um jogo. Como o Android só lê o modelo ao iniciar, o emulador pergunta antes de reiniciar. Vale nas imagens do Android que o emulador conhece.",
+        "Other games look at the whole phone: model, brand and chip. A **device model** makes Android present itself to every app as a known high-end phone, with that phone's graphics card name. Choose it in gear → **Device** → **Device model** (for every game) or with `device` in a game's profile. Android only reads the model when it starts, so the emulator asks before restarting. It works with the Android images the emulator knows.",
+        "Otros juegos miran el móvil entero: modelo, marca y chip. Un **modelo de dispositivo** hace que Android se presente a todas las aplicaciones como un móvil de gama alta conocido, con el nombre de su tarjeta gráfica. Elígelo en engranaje → **Dispositivo** → **Modelo del dispositivo** (para todos los juegos) o con `device` en el perfil de un juego. Android solo lee el modelo al arrancar, así que el emulador pregunta antes de reiniciar. Funciona con las imágenes de Android que conoce el emulador.",
     ));
     for device in crate::game_profiles::devices::built_in() {
         bullet(ui, &format!("`{}`: {}", device.id, device.label(l)));
@@ -530,9 +530,9 @@ fn own(ui: &mut egui::Ui, l: Locale, file: Option<&Path>) {
         "Apaga Android (**Apagar Android** en la barra de título) y vuelve a iniciarlo. El archivo se lee cada vez que Android se inicia.",
     ));
     item(ui, "4.", l.pick(
-        "Abra **Perfis de jogos** nas configurações e confira se o jogo aparece como “seu arquivo”.",
-        "Open **Game profiles** in Settings and check that the game shows as “your file”.",
-        "Abre **Perfiles de juegos** en Ajustes y comprueba que el juego aparece como «tu archivo».",
+        "Abra **Jogos** → **Perfis de jogos** nas configurações e confira se o jogo aparece como “seu arquivo”.",
+        "Open **Games** → **Game profiles** in Settings and check that the game shows as “your file”.",
+        "Abre **Juegos** → **Perfiles de juegos** en Ajustes y comprueba que el juego aparece como «tu archivo».",
     ));
     subtitle(ui, l.pick("Os campos", "The fields", "Los campos"));
     bullet(
@@ -748,9 +748,9 @@ fn store(ui: &mut egui::Ui, l: Locale) {
 
 fn other(ui: &mut egui::Ui, l: Locale) {
     bullet(ui, l.pick(
-        "**Taxa da tela do Android:** engrenagem → **Gráficos** → **Taxa de atualização do Android**. Use 60 Hz para a maioria dos jogos, ou 120 Hz se o seu monitor for de 120 Hz e você quiser deixar o jogo escolher. Evite 90 Hz em jogos que ficam em 60.",
-        "**Android's display rate:** gear → **Graphics** → **Android refresh rate**. Use 60 Hz for most games, or 120 Hz if your monitor runs at 120 Hz and you want to let the game choose. Avoid 90 Hz for games that stay at 60.",
-        "**Frecuencia de la pantalla de Android:** engranaje → **Gráficos** → **Frecuencia de actualización de Android**. Usa 60 Hz para la mayoría de los juegos, o 120 Hz si tu monitor es de 120 Hz y quieres que el juego elija. Evita 90 Hz en juegos que se quedan en 60.",
+        "**Taxa da tela do Android:** engrenagem → **Exibição** → **Taxa de atualização**. Use 60 Hz para a maioria dos jogos, ou 120 Hz se o seu monitor for de 120 Hz e você quiser deixar o jogo escolher. Evite 90 Hz em jogos que ficam em 60.",
+        "**Android's display rate:** gear → **Display** → **Refresh rate**. Use 60 Hz for most games, or 120 Hz if your monitor runs at 120 Hz and you want to let the game choose. Avoid 90 Hz for games that stay at 60.",
+        "**Frecuencia de la pantalla de Android:** engranaje → **Pantalla** → **Frecuencia de actualización**. Usa 60 Hz para la mayoría de los juegos, o 120 Hz si tu monitor es de 120 Hz y quieres que el juego elija. Evita 90 Hz en juegos que se quedan en 60.",
     ));
     bullet(ui, l.pick(
         "**Drivers corrigidos do Android:** engrenagem → **Gráficos** → **Drivers gráficos do Android corrigidos**. Deixe ligado: corrige jogos que fecham o motor ou mostram a cena preta com o driver padrão.",
@@ -758,9 +758,9 @@ fn other(ui: &mut egui::Ui, l: Locale) {
         "**Controladores corregidos de Android:** engranaje → **Gráficos** → **Controladores gráficos de Android corregidos**. Déjalo activado: corrige juegos que cierran el motor o muestran la escena en negro con el controlador predeterminado.",
     ));
     bullet(ui, l.pick(
-        "**Modelo do aparelho:** engrenagem → **Modelo do aparelho**. Alguns jogos só mostram as opções de quadros mais altas em celulares que conhecem. Depois de trocar, confira as opções do jogo: ele pode voltar aos padrões dele.",
-        "**Device model:** gear → **Device model**. Some games only show their highest frame rate options on phones they know. After a change, check the game's options: it may go back to its defaults.",
-        "**Modelo del dispositivo:** engranaje → **Modelo del dispositivo**. Algunos juegos solo muestran sus opciones de fotogramas más altas en móviles que conocen. Tras cambiarlo, revisa las opciones del juego: puede volver a sus valores predeterminados.",
+        "**Modelo do aparelho:** engrenagem → **Aparelho** → **Modelo do aparelho**. Alguns jogos só mostram as opções de quadros mais altas em celulares que conhecem. Depois de trocar, confira as opções do jogo: ele pode voltar aos padrões dele.",
+        "**Device model:** gear → **Device** → **Device model**. Some games only show their highest frame rate options on phones they know. After a change, check the game's options: it may go back to its defaults.",
+        "**Modelo del dispositivo:** engranaje → **Dispositivo** → **Modelo del dispositivo**. Algunos juegos solo muestran sus opciones de fotogramas más altas en móviles que conocen. Tras cambiarlo, revisa las opciones del juego: puede volver a sus valores predeterminados.",
     ));
     bullet(ui, l.pick(
         "**Desligar todos os perfis:** abra o emulador com a variável de ambiente `RUSTEMUDROID_GAME_PROFILES=0`. Serve para testar se um problema vem de um perfil.",

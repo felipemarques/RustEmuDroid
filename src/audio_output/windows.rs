@@ -1,6 +1,7 @@
 //! The Windows audio device and stream interfaces, called through their
 //! documented COM interfaces. Only the methods used here are declared.
 
+pub(crate) mod mute;
 mod route;
 
 use super::{Device, Inventory};

@@ -235,9 +235,9 @@ pub(crate) fn check_explicit(
     if mode.windows && !mode.embedded {
         return Err(locale
             .pick(
-                "No Windows, boot não aceita --audio-output: o motor só toca na saída padrão do sistema, e apenas a janela do RustEmuDroid reproduz o som em outro dispositivo. Escolha o dispositivo em Configurações → Som → Saída de áudio.",
-                "On Windows, boot does not accept --audio-output: the engine only plays on the system default output, and only the RustEmuDroid window plays the sound on another device. Choose the device in Settings → Sound → Audio output.",
-                "En Windows, boot no admite --audio-output: el motor solo reproduce en la salida predeterminada del sistema, y únicamente la ventana de RustEmuDroid reproduce el sonido en otro dispositivo. Elige el dispositivo en Ajustes → Sonido → Salida de audio.",
+                "No Windows, boot não aceita --audio-output: o motor só toca na saída padrão do sistema, e apenas a janela do RustEmuDroid reproduz o som em outro dispositivo. Escolha o dispositivo em Configurações → Áudio → Saída de áudio.",
+                "On Windows, boot does not accept --audio-output: the engine only plays on the system default output, and only the RustEmuDroid window plays the sound on another device. Choose the device in Settings → Audio → Audio output.",
+                "En Windows, boot no admite --audio-output: el motor solo reproduce en la salida predeterminada del sistema, y únicamente la ventana de RustEmuDroid reproduce el sonido en otro dispositivo. Elige el dispositivo en Ajustes → Audio → Salida de audio.",
             )
             .into());
     }

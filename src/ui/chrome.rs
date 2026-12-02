@@ -4,7 +4,7 @@ use eframe::egui::{
 };
 
 const HEIGHT: f32 = 40.;
-const BAR: Color32 = Color32::from_rgb(30, 34, 51);
+const BAR: Color32 = super::theme::RAIL;
 const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 
 impl Launcher {
@@ -16,6 +16,7 @@ impl Launcher {
             .frame(
                 egui::Frame::NONE
                     .fill(BAR)
+                    .stroke(egui::Stroke::new(1_f32, super::theme::LINE))
                     .inner_margin(egui::Margin::symmetric(5, 0)),
             )
             .show(ctx, |ui| {
@@ -41,11 +42,22 @@ impl Launcher {
                         Color32::WHITE,
                     );
                     let name = brand.left_center() + vec2(38., -6.);
+                    // A window opened for an instance shows its name.
+                    let title = self.presence.chosen.as_ref().map_or_else(
+                        || "RustEmuDroid".to_owned(),
+                        |chosen| {
+                            let mut name: String = chosen.name.chars().take(12).collect();
+                            if chosen.name.chars().count() > 12 {
+                                name.push('…');
+                            }
+                            name
+                        },
+                    );
                     p.text(
                         name,
                         Align2::LEFT_CENTER,
-                        "RustEmuDroid",
-                        FontId::proportional(14.),
+                        title,
+                        super::theme::display(ctx, 15.),
                         INK,
                     );
                     p.text(
@@ -138,6 +150,19 @@ impl Launcher {
                         if Tool::Settings.button(ui, locale) {
                             self.open_settings();
                         }
+                        ui.add_space(4.);
+                        if super::instance_options::instances_button(ui, locale)
+                            && let Some(base) = self.prefs_file.parent()
+                            && let Err(error) = super::instance_options::open_manager(
+                                base,
+                                &self.config.sdk,
+                                locale,
+                            )
+                        {
+                            self.status = error.to_string();
+                            self.failed = true;
+                        }
+                        ui.add_space(4.);
                         if let Some(message) =
                             self.controls.as_ref().and_then(|c| c.message.as_ref())
                         {
