@@ -11,6 +11,8 @@ use eframe::egui;
 
 use crate::ui::{i18n::Locale, look::Look};
 
+mod close_apps;
+
 const HOME_PACKAGE: &str = "org.rustemudroid.home";
 /// How often [`Controls::watch_open_app`] asks Android for the foreground app.
 const OPEN_APP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
@@ -35,6 +37,9 @@ pub enum Action {
         force: bool,
     },
     Applications,
+    /// Closes every app in Android's recent apps, as the overview's
+    /// **Clear all** does, and leaves Home in front.
+    CloseApps,
 }
 
 pub enum Update {
@@ -350,6 +355,34 @@ impl Guest {
         }
     }
 
+    fn recent_tasks(&self) -> Result<Vec<close_apps::RecentTask>, String> {
+        let dump = self.command(["shell", "dumpsys", "activity", "recents"])?;
+        Ok(close_apps::visible_tasks(&dump))
+    }
+
+    fn close_apps(&self) -> Result<String, String> {
+        let tasks = self.recent_tasks()?;
+        // Home first: the overview closes and no app comes to the front
+        // while the ones above it go.
+        self.command(["shell", "input", "keyevent", "KEYCODE_HOME"])?;
+        let closing: Vec<_> = tasks.iter().filter(|task| task.closable()).collect();
+        let sdk = self
+            .command(["shell", "getprop", "ro.build.version.sdk"])
+            .ok()
+            .and_then(|level| level.trim().parse().ok())
+            .unwrap_or(0);
+        let Some(remove) = close_apps::remove_command(&closing, sdk) else {
+            return Ok(close_apps::closed_notice(0, self.locale));
+        };
+        self.command(["shell", &remove])?;
+        let after = self.recent_tasks()?;
+        let left = close_apps::left_open(&closing, &after);
+        if !left.is_empty() {
+            return Err(close_apps::left_open_error(&left, self.locale));
+        }
+        Ok(close_apps::closed_notice(closing.len(), self.locale))
+    }
+
     fn verify_session(&self) -> Result<(), String> {
         let avd = self.command(["emu", "avd", "path"])?;
         if avd
@@ -399,6 +432,7 @@ impl Guest {
                     .pick("Aplicativos", "Apps", "Aplicaciones")
                     .into()
             }
+            Action::CloseApps => self.close_apps()?,
             Action::Louder | Action::Quieter => {
                 let (direction, key) = if matches!(action, Action::Louder) {
                     ("RAISE", "KEYCODE_VOLUME_UP")

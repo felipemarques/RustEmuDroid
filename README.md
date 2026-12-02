@@ -15,7 +15,7 @@ The desktop window wears the same look from v1.2.0. The session screen, Settings
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.4.1, the files are `RustEmuDroid-v1.4.1-windows-x86_64.zip` and `RustEmuDroid-v1.4.1-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.5.0, the files are `RustEmuDroid-v1.5.0-windows-x86_64.zip` and `RustEmuDroid-v1.5.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -203,7 +203,7 @@ From v0.37.0, RustEmuDroid shares the Android running on your computer with othe
 
 You need a 64-bit phone with Android 8.0 or later on the same Wi-Fi as the computer.
 
-1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.4.1-debug-signed.apk` to download it.
+1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.5.0-debug-signed.apk` to download it.
 2. Open the downloaded file, from the browser's notification or its downloads list. The first time, Android asks to let the browser install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. If Android then warns about an unknown app, tap **More details** → **Install anyway**: the app is not from a store, and its source is this repository.
 3. Open **RustEmuDroid Remote**. You can turn the browser's permission off again afterwards.
 
@@ -256,7 +256,7 @@ In a checkout on Windows, [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustEmuDroid%2
 |---|---|
 | Find and install apps | Search under **Games** or **Apps**. Long-press a card to change its category. The install button on the right accepts a single APK and refreshes the library. |
 | Scroll the Android library | With the pointer over the cards in **Games** or **Apps**, use the mouse wheel or a vertical two-finger scroll on a touchpad. |
-| Navigate Android | The four-square button opens Apps. The title bar also contains **Back**, **Home** and **Recent apps**. Home returns to Games. Click to tap and drag to swipe. |
+| Navigate Android | The four-square button opens Apps. The title bar also contains **Back**, **Home** and **Recent apps**. Home returns to Games. Next to them, **Close all apps** (a square with a cross) empties Recent apps in one click, as the **Clear all** past the last card of Android's overview does: Android ends those apps and Home comes to the front. Home, the keyboard and Android's own services keep running. Click to tap and drag to swipe. |
 | Map a keyboard or controller | Open a game and click the keyboard icon. Choose **Button**, click a touch target, then press the physical key or controller button. For WASD or the left stick, choose **Directional control**, click the center of the virtual stick and adjust its radius. Right-click a marker to remove it. **Save** stores relative coordinates for that Android package. Windows gamepads use XInput. |
 | Adjust media | The right toolbar controls Android media volume, mute and screen rotation. Hold a volume button to change several levels. From v1.3.0 each click also shows Android's own volume bar. |
 | Use a webcam | In **Settings → Device → Camera**, select a front or rear host webcam, starting with index 0. Save and restart Android to apply hardware changes. Grant camera access inside the Android app when needed. A simulated front camera is also available. |

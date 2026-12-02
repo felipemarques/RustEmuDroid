@@ -15,7 +15,7 @@ A janela do computador ganha o mesmo visual na v1.2.0. A tela da sessão, as Con
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.4.1, os arquivos são `RustEmuDroid-v1.4.1-windows-x86_64.zip` e `RustEmuDroid-v1.4.1-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.5.0, os arquivos são `RustEmuDroid-v1.5.0-windows-x86_64.zip` e `RustEmuDroid-v1.5.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -203,7 +203,7 @@ A partir da v0.37.0, o RustEmuDroid compartilha o Android que roda no seu PC com
 
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
-1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.4.1-debug-signed.apk` para baixar.
+1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.5.0-debug-signed.apk` para baixar.
 2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 
@@ -256,7 +256,7 @@ Numa cópia do código no Windows, [Abrir RustEmuDroid Remoto.cmd](Abrir%20RustE
 |---|---|
 | Encontrar e instalar apps | Busque nas abas **Jogos** e **Aplicativos**. Pressione e segure um cartão para mudar sua categoria. O botão de instalação da barra direita aceita um APK e atualiza a biblioteca. |
 | Rolar a biblioteca do Android | Com o ponteiro sobre os cartões em **Jogos** ou **Aplicativos**, gire a roda do mouse ou deslize dois dedos na vertical no touchpad. |
-| Navegar no Android | O botão de quatro quadrados abre Aplicativos. A barra superior também traz **Voltar**, **Início** e **Aplicativos recentes**. Início retorna à aba Jogos. Clique para tocar e arraste para deslizar. |
+| Navegar no Android | O botão de quatro quadrados abre Aplicativos. A barra superior também traz **Voltar**, **Início** e **Aplicativos recentes**. Início retorna à aba Jogos. Ao lado deles, **Fechar todos os aplicativos** (um quadrado com um X) esvazia os Aplicativos recentes com um clique, como o **Limpar tudo** depois do último cartão da visão geral do Android: o Android encerra esses aplicativos e o Início vem para a frente. O Início, o teclado e os serviços do próprio Android continuam rodando. Clique para tocar e arraste para deslizar. |
 | Mapear teclado ou controle | Abra o jogo e clique no ícone de teclado. Em **Botão**, clique no ponto de toque e pressione a tecla ou botão físico. Para usar WASD ou o analógico esquerdo, escolha **Direcional**, clique no centro do joystick virtual e ajuste o raio. Clique com o botão direito para remover uma marca. **Salvar** guarda as posições relativas para aquele pacote Android. No Windows, os controles usam XInput. |
 | Ajustar mídia | A barra direita permite subir ou baixar o volume de mídia, silenciar, reativar e girar a tela. Segure um botão de volume para alterar vários níveis. A partir da v1.3.0, cada clique também mostra a barra de volume do próprio Android. |
 | Usar uma webcam | Em **Configurações → Aparelho → Câmera**, selecione a webcam frontal ou traseira do computador. O índice 0 representa a primeira câmera. Salve e reinicie o Android para aplicar a mudança. Conceda a permissão dentro do aplicativo Android quando necessário. Também há uma câmera frontal simulada. |
