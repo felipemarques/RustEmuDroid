@@ -387,6 +387,19 @@ At 1600 × 900 RustEmuDroid measured, by median, 17.4% more than BlueStacks, 29.
 
 The Rust window was the published v0.38.0 executable (SHA-256 `ce176e2c…c007`), started by a lab harness on a disposable Android 17 Google Play profile with the engine's environment set and the corrected Android graphics drivers on, the client's default. The performance engine is built from the published source kit and is not part of the download; the default engine was not measured. BlueStacks ran the debuggable variant of the game package, the others the same base package. [Full record: per-lap values with their times, present modes, each player's card, window sizes, host load, identities and the settings check](benchmarks/stk-1.5/windows-rtx4070-v0380-peers.md)
 
+### Boot time
+
+**Cold boot to the home screen on the RTX 4070 Ti SUPER · December 2, 2026, 10:11–10:57 · the published v1.2.0 client.** Each player was started from cold six times, taking turns with the others after one warm-up boot that was not counted. Each boot was timed to the player's first window, to Android reporting its boot complete and to the home screen resumed and drawn. BlueStacks reached its home screen first; RustEmuDroid was third, and its window appeared first.
+
+| Player | Window shown | Android boot completed | Home screen responsive |
+|---|---:|---:|---:|
+| BlueStacks 5 · Android 9 | 2.6 s | 10.2 s | **10.9 s** (10.7–11.2) |
+| Kemu 0.7.1 · Android 16 | 1.2 s | 14.6 s | **15.5 s** (15.0–18.6) |
+| **RustEmuDroid v1.2.0** · Android 17 Google Play | **1.1 s** | 16.4 s | **17.0 s** (16.8–17.4) |
+| LDPlayer 14 · Android 14 | 1.6 s | 17.3 s | **19.1 s** (18.0–20.4) |
+
+The table gives the median of six cold boots per player, in seconds from the start; the range is the lowest and highest home-screen time. The PC, card and power mode (Best performance) were the same as in the benchmark above. Every player was started from the desktop with the user's normal permissions, and all 24 counted boots completed. Each player ran its own Android version, so this compares the players as installed, not the same Android. The Windows file cache was warm after each warm-up, for every player alike. The RustEmuDroid client used the same lab engine and settings as the FPS benchmarks, not the engine that first-time setup installs. [Full record: every boot with its times, the criteria, how each player was started and closed, the background load and the settings check](benchmarks/boot/windows-rtx4070-v120-peers.md)
+
 ### Previous benchmark
 
 **SuperTuxKart 1.5 in uncapped Vulkan on the RTX 4070 Ti SUPER · November 29, 2026 · the published v0.29.0 client.** In one session that alternated the players on the RTX 4070 Ti SUPER, RustEmuDroid measured more than BlueStacks, Kemu and LDPlayer 14 in this replay on this PC, both at a 1600 × 900 panel and with the windows maximised. The panel's picture reached the screen on a plane of the graphics card instead of through Windows' compositor, which is the change in v0.29.0.

@@ -386,6 +386,19 @@ A 1600 × 900, RustEmuDroid marcó, por mediana, un 17,4 % más que BlueStacks, 
 
 La ventana Rust era el ejecutable publicado de la v0.38.0 (SHA-256 `ce176e2c…c007`), iniciado por un guion de laboratorio en un perfil Android 17 Google Play desechable, con el entorno del motor definido y los controladores gráficos de Android corregidos activados, como hace el cliente por defecto. El motor de rendimiento se compila a partir del kit de fuentes publicado y no forma parte de la descarga; el motor predeterminado no se midió. BlueStacks ejecutó la variante depurable del paquete del juego, y los demás el mismo paquete base. [Registro completo, en inglés: valores por vuelta con su hora, modos de presentación, la tarjeta de cada emulador, tamaños de ventana, carga del equipo, identidades y la comprobación de los ajustes](benchmarks/stk-1.5/windows-rtx4070-v0380-peers.md)
 
+### Tiempo de arranque
+
+**Arranque en frío hasta la pantalla de inicio en la RTX 4070 Ti SUPER · 2 de diciembre de 2026, 10:11–10:57 · el cliente v1.2.0 publicado.** Cada emulador se inició en frío seis veces, por turnos con los demás, después de un arranque de calentamiento que no se contó. Cada arranque se cronometró hasta la primera ventana del emulador, hasta que Android informó que había terminado de arrancar y hasta que la pantalla de inicio quedó activa y dibujada. BlueStacks llegó primero a su pantalla de inicio; RustEmuDroid quedó tercero, y su ventana apareció primero.
+
+| Emulador | Ventana abierta | Android arrancado | Pantalla de inicio lista |
+|---|---:|---:|---:|
+| BlueStacks 5 · Android 9 | 2,6 s | 10,2 s | **10,9 s** (10,7–11,2) |
+| Kemu 0.7.1 · Android 16 | 1,2 s | 14,6 s | **15,5 s** (15,0–18,6) |
+| **RustEmuDroid v1.2.0** · Android 17 Google Play | **1,1 s** | 16,4 s | **17,0 s** (16,8–17,4) |
+| LDPlayer 14 · Android 14 | 1,6 s | 17,3 s | **19,1 s** (18,0–20,4) |
+
+La tabla da la mediana de seis arranques en frío por emulador, en segundos desde el inicio; el intervalo va del menor al mayor tiempo hasta la pantalla de inicio. El PC, la tarjeta gráfica y el modo de energía (Máximo rendimiento) fueron los mismos que en el benchmark anterior de esta sección. Todos los emuladores se abrieron desde el escritorio con los permisos normales del usuario, y los 24 arranques contados terminaron. Cada emulador ejecutó su propia versión de Android, así que se comparan los emuladores tal como están instalados, no el mismo Android. La caché de archivos de Windows ya estaba caliente después de cada calentamiento, igual para todos. El cliente RustEmuDroid usó el mismo motor y los mismos ajustes de laboratorio que los benchmarks de FPS, no el motor que instala la primera configuración. [Registro completo: cada arranque con sus tiempos, los criterios, cómo se abrió y cerró cada emulador, la carga de fondo y la comprobación de los ajustes](benchmarks/boot/windows-rtx4070-v120-peers.md)
+
 ### Benchmark anterior
 
 **SuperTuxKart 1.5 con Vulkan sin límite en la RTX 4070 Ti SUPER · 29 de noviembre de 2026 · el cliente v0.29.0 publicado.** En una sesión que alternó los emuladores en la RTX 4070 Ti SUPER, RustEmuDroid marcó más que BlueStacks, Kemu y LDPlayer 14 en esta repetición y en este PC, tanto con un panel de 1600 × 900 como con las ventanas maximizadas. La imagen del panel llegó a la pantalla por un plano de la tarjeta gráfica en lugar de pasar por el compositor de Windows, que es el cambio de la v0.29.0.

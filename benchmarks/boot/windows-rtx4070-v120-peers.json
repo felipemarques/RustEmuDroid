@@ -1,0 +1,5317 @@
+{
+ "schema_version": "1",
+ "title": "Cold-boot time on the RTX 4070 Ti SUPER: the published RustEmuDroid v1.2.0 client, BlueStacks 5, Kemu 0.7.1 and LDPlayer 14, alternated",
+ "session": "bootb4",
+ "started_local": "2026-12-02T10:10:32",
+ "ended_local": "2026-12-02T10:57:28",
+ "utc_offset": "-03:00",
+ "summary": {
+  "R": {
+   "boots": 6,
+   "window_s": {
+    "n": 6,
+    "median": 1.13,
+    "mean": 1.12,
+    "min": 1.04,
+    "max": 1.16,
+    "spread": 0.12,
+    "sd": 0.04
+   },
+   "boot_s": {
+    "n": 6,
+    "median": 16.36,
+    "mean": 16.31,
+    "min": 15.95,
+    "max": 16.47,
+    "spread": 0.52,
+    "sd": 0.18
+   },
+   "home_s": {
+    "n": 6,
+    "median": 16.98,
+    "mean": 17.02,
+    "min": 16.79,
+    "max": 17.42,
+    "spread": 0.63,
+    "sd": 0.23
+   },
+   "failed": []
+  },
+  "B": {
+   "boots": 6,
+   "window_s": {
+    "n": 6,
+    "median": 2.56,
+    "mean": 2.58,
+    "min": 2.51,
+    "max": 2.64,
+    "spread": 0.13,
+    "sd": 0.05
+   },
+   "boot_s": {
+    "n": 6,
+    "median": 10.23,
+    "mean": 10.23,
+    "min": 10.06,
+    "max": 10.38,
+    "spread": 0.32,
+    "sd": 0.13
+   },
+   "home_s": {
+    "n": 6,
+    "median": 10.91,
+    "mean": 10.92,
+    "min": 10.66,
+    "max": 11.19,
+    "spread": 0.53,
+    "sd": 0.22
+   },
+   "failed": []
+  },
+  "K": {
+   "boots": 6,
+   "window_s": {
+    "n": 6,
+    "median": 1.23,
+    "mean": 1.24,
+    "min": 1.12,
+    "max": 1.39,
+    "spread": 0.27,
+    "sd": 0.12
+   },
+   "boot_s": {
+    "n": 6,
+    "median": 14.61,
+    "mean": 14.93,
+    "min": 14.31,
+    "max": 16.74,
+    "spread": 2.43,
+    "sd": 0.93
+   },
+   "home_s": {
+    "n": 6,
+    "median": 15.51,
+    "mean": 16.0,
+    "min": 14.97,
+    "max": 18.55,
+    "spread": 3.58,
+    "sd": 1.31
+   },
+   "failed": []
+  },
+  "L": {
+   "boots": 6,
+   "window_s": {
+    "n": 6,
+    "median": 1.58,
+    "mean": 1.54,
+    "min": 1.38,
+    "max": 1.6,
+    "spread": 0.22,
+    "sd": 0.08
+   },
+   "boot_s": {
+    "n": 6,
+    "median": 17.33,
+    "mean": 17.14,
+    "min": 16.1,
+    "max": 18.0,
+    "spread": 1.9,
+    "sd": 0.79
+   },
+   "home_s": {
+    "n": 6,
+    "median": 19.08,
+    "mean": 19.06,
+    "min": 18.03,
+    "max": 20.39,
+    "spread": 2.36,
+    "sd": 0.8
+   },
+   "failed": []
+  }
+ },
+ "pins": {
+  "R": {
+   "home_packages": [
+    "com.google.android.apps.nexuslauncher",
+    "org.rustemudroid.home"
+   ],
+   "resolved": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+   "start_screen": "org.rustemudroid.home/.HomeActivity",
+   "bootanim_frames": 0
+  },
+  "B": {
+   "home_packages": [
+    "com.bluestacks.gamecenter",
+    "com.uncube.launcher3"
+   ],
+   "resolved": "com.uncube.launcher3/com.bluestacks.launcher.activity.HomeActivity",
+   "start_screen": "com.bluestacks.gamecenter/.AppCenterActivity",
+   "bootanim_frames": 0
+  },
+  "K": {
+   "home_packages": [
+    "com.android.launcher3"
+   ],
+   "resolved": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+   "start_screen": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+   "bootanim_frames": 0
+  },
+  "L": {
+   "home_packages": [
+    "com.ldmnq.launcher3"
+   ],
+   "resolved": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+   "start_screen": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+   "bootanim_frames": 0
+  }
+ },
+ "preflight": {
+  "client_sha256": "b6c7b90bdbe464583fb988c24f8c0bb16487002763049b4a78f9605c8a75eb65",
+  "stage": {
+   "emulator/emulator.exe": true,
+   "emulator/qemu/windows-x86_64/qemu-system-x86_64.exe": true,
+   "emulator/lib64/libgfxstream_backend.dll": true
+  },
+  "B": {
+   "bst.enable_adb_access": "0",
+   "bst.instance.Pie64_1.adb_port": "5565",
+   "bst.instance.Pie64_1.status.adb_port": "5555",
+   "bst.instance.Pie64_1.cpus": "4",
+   "bst.instance.Pie64_1.ram": "8192",
+   "bst.instance.Pie64_1.fb_width": "1600",
+   "bst.instance.Pie64_1.fb_height": "900",
+   "bst.instance.Pie64_1.graphics_renderer": "vlcn",
+   "bst.instance.Pie64_1.gl_win_screen": "\\\\.\\DISPLAY9"
+  },
+  "K": {
+   "version": "v0.7.1",
+   "Kemu.exe": true,
+   "qemu/windows-x86_64/qemu-system-x86_64.exe": true,
+   "system-img/build.prop": true,
+   "perf_ini": [
+    "[performance]",
+    "cores=4",
+    "ramGb=8",
+    "resolution=4",
+    "width=1600",
+    "height=900",
+    "customWidth=1600",
+    "customHeight=900",
+    "fpsMode=3",
+    "fps=90",
+    "customFps=90",
+    "portrait=0"
+   ],
+   "avd_config": [
+    "hw.cpu.ncore=4",
+    "hw.lcd.height=900",
+    "hw.lcd.vsync=90",
+    "hw.lcd.width=1600",
+    "hw.ramSize=8192"
+   ],
+   "registry": {
+    "general": {
+     "language": [
+      1,
+      "en"
+     ],
+     "showFrameRate": [
+      1,
+      "true"
+     ]
+    },
+    "updates": {
+     "automatic": [
+      1,
+      "false"
+     ]
+    }
+   }
+  },
+  "L": {
+   "playerName": "rustemudroid-bench",
+   "resolution": {
+    "width": 1280,
+    "height": 720
+   },
+   "launch_cmd": "@echo off\nrem Starts the dedicated LDPlayer 14 benchmark instance from the normal (non-elevated) desktop session.\nrem Run it through explorer.exe: an elevated player cannot reach the non-elevated Ld9BoxSVC of the owner.\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\n"
+  }
+ },
+ "r_profile": {
+  "init_output": "AVD RustEmuDroid ready at C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd\\RustEmuDroid.avd",
+  "config": [
+   "AvdId=RustEmuDroid",
+   "abi.type=x86_64",
+   "hw.cpu.arch=x86_64",
+   "hw.cpu.ncore=4",
+   "hw.ramSize=8192",
+   "hw.lcd.width=1600",
+   "hw.lcd.height=900",
+   "hw.lcd.density=320",
+   "hw.initialOrientation=landscape",
+   "hw.lcd.vsync=60",
+   "userdata.useQcow2=no",
+   "skin.dynamic=no",
+   "skin.name=1600x900",
+   "skin.path=1600x900",
+   "disk.dataPartition.size=32G",
+   "hw.gpu.enabled=yes",
+   "hw.gpu.mode=auto",
+   "hw.keyboard=yes",
+   "PlayStore.enabled=true",
+   "image.sysdir.1=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\system-images\\android-37.0\\google_apis_playstore\\x86_64",
+   "tag.id=google_apis_playstore",
+   "hw.gltransport=asg",
+   "kernel.parameters=mitigations=off init_on_alloc=0 transparent_hugepage=always"
+  ],
+  "prefs": {
+   "sdk": "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk",
+   "image": "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\system-images\\android-37.0\\google_apis_playstore\\x86_64",
+   "state": "C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile",
+   "gpu": "Host",
+   "adaptive_video": true,
+   "show_fps": false,
+   "animate_mascot": false,
+   "hardware": {
+    "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+    "refresh_rate": 90,
+    "camera": "Profile",
+    "webcam_index": 0
+   }
+  }
+ },
+ "settings_applied": {
+  "applied": "2026-12-02T10:10:33",
+  "gpu_prefs": {
+   "C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe": "GpuPreference=2;",
+   "C:\\Program Files\\BlueStacks_nxt\\HD-GLCheck.exe": "GpuPreference=2;",
+   "C:\\Program Files\\ldplayer9box\\Ld9BoxHeadless.exe": "GpuPreference=2;",
+   "C:\\LDPlayer\\LDPlayer14\\dnplayer.exe": "GpuPreference=2;"
+  },
+  "gl_win_screen": "bst.instance.Pie64_1.gl_win_screen=\"\\\\.\\DISPLAY9\"",
+  "blue_window_lines": [
+   "bst.instance.Pie64_1.gl_win_height=\"900\"",
+   "bst.instance.Pie64_1.gl_win_screen=\"\\\\.\\DISPLAY9\"",
+   "bst.instance.Pie64_1.gl_win_x=\"144\"",
+   "bst.instance.Pie64_1.gl_win_y=\"82\""
+  ],
+  "blue_adb_before": {
+   "bst.enable_adb_access": "0",
+   "bst.instance.Pie64_1.adb_port": "5565",
+   "bst.instance.Pie64_1.status.adb_port": "5555"
+  },
+  "power_overlay": "00000000-0000-0000-0000-000000000000",
+  "ld": {
+   "manifest": {
+    "C:\\LDPlayer\\LDPlayer14\\vms\\config\\leidian1.config": "ca686cd258f7a9b0f93855aac68565e9f74e60dec3a5e3771fa1530b0f0288b2",
+    "C:\\LDPlayer\\LDPlayer14\\vms\\config\\leidians.config": "cb64a9691d7083817d505451e642b8c1d03540f5be07fd94ff17b24dfff51578",
+    "C:\\LDPlayer\\LDPlayer14\\leidians.config": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   },
+   "backup": "C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\ld\\backup",
+   "modify": {
+    "exit": -1,
+    "output": ""
+   },
+   "applied": {
+    "advancedSettings.resolution": {
+     "width": 1600,
+     "height": 900
+    },
+    "advancedSettings.resolutionDpi": 240,
+    "advancedSettings.cpuCount": 4,
+    "advancedSettings.memorySize": 8192,
+    "basicSettings.fps": 240,
+    "basicSettings.heightFrameRate": true,
+    "basicSettings.verticalSync": false,
+    "basicSettings.adbDebug": 1
+   }
+  },
+  "power_overlay_active": "ded574b5-45a0-4f42-8737-46345c09c238",
+  "restored": "2026-12-02T10:57:28",
+  "restore_result": {
+   "gpu_prefs": "restored",
+   "gl_win_screen": "restored",
+   "blue_adb": {
+    "bst.enable_adb_access": "0",
+    "bst.instance.Pie64_1.adb_port": "5565",
+    "bst.instance.Pie64_1.status.adb_port": "5555"
+   },
+   "blue_window_lines": "restored",
+   "ld_nat": "no NAT listener of LdNatNetwork1 on 5557 (owner None)",
+   "ld_config": {
+    "C:\\LDPlayer\\LDPlayer14\\vms\\config\\leidian1.config": {
+     "before_sha256": "ca686cd258f7a9b0f93855aac68565e9f74e60dec3a5e3771fa1530b0f0288b2",
+     "at_end_sha256": "f86fe8da77c658d800ed8d3fba1d33f1b7d80339cb2ce3d058b9c8cb4dc309f5",
+     "changed_during_run": true,
+     "changed_keys": {
+      "advancedSettings.cpuCount": [
+       null,
+       4
+      ],
+      "advancedSettings.memorySize": [
+       null,
+       8192
+      ],
+      "advancedSettings.resolution": [
+       {
+        "width": 1280,
+        "height": 720
+       },
+       {
+        "width": 1600,
+        "height": 900
+       }
+      ],
+      "basicSettings.adbDebug": [
+       null,
+       1
+      ],
+      "basicSettings.fps": [
+       null,
+       240
+      ],
+      "basicSettings.height": [
+       720,
+       900
+      ],
+      "basicSettings.heightFrameRate": [
+       null,
+       true
+      ],
+      "basicSettings.left": [
+       316,
+       156
+      ],
+      "basicSettings.realHeigh": [
+       763,
+       943
+      ],
+      "basicSettings.realWidth": [
+       1328,
+       1648
+      ],
+      "basicSettings.top": [
+       135,
+       45
+      ],
+      "basicSettings.width": [
+       1280,
+       1600
+      ]
+     },
+     "restored": true,
+     "final_sha256": "ca686cd258f7a9b0f93855aac68565e9f74e60dec3a5e3771fa1530b0f0288b2"
+    },
+    "C:\\LDPlayer\\LDPlayer14\\vms\\config\\leidians.config": {
+     "before_sha256": "cb64a9691d7083817d505451e642b8c1d03540f5be07fd94ff17b24dfff51578",
+     "at_end_sha256": "0392c8e630ac4858593cdf12a0cb4607e25cf84fdbb4442d2ecde4fdbf87de90",
+     "changed_during_run": true,
+     "changed_keys": {
+      "adLoadtime": [
+       1796165309,
+       1796219802
+      ],
+      "reportPCInfoTime": [
+       "20261201",
+       "20261202"
+      ]
+     },
+     "restored": true,
+     "final_sha256": "cb64a9691d7083817d505451e642b8c1d03540f5be07fd94ff17b24dfff51578"
+    },
+    "C:\\LDPlayer\\LDPlayer14\\leidians.config": {
+     "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "at_end_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+     "restored": true,
+     "final_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+   },
+   "power_overlay": "00000000-0000-0000-0000-000000000000"
+  }
+ },
+ "restore": {
+  "gpu_prefs": "restored",
+  "gl_win_screen": "restored",
+  "blue_adb": {
+   "bst.enable_adb_access": "0",
+   "bst.instance.Pie64_1.adb_port": "5565",
+   "bst.instance.Pie64_1.status.adb_port": "5555"
+  },
+  "blue_window_lines": "restored",
+  "ld_nat": "no NAT listener of LdNatNetwork1 on 5557 (owner None)",
+  "ld_config": {
+   "C:\\LDPlayer\\LDPlayer14\\vms\\config\\leidian1.config": {
+    "before_sha256": "ca686cd258f7a9b0f93855aac68565e9f74e60dec3a5e3771fa1530b0f0288b2",
+    "at_end_sha256": "f86fe8da77c658d800ed8d3fba1d33f1b7d80339cb2ce3d058b9c8cb4dc309f5",
+    "changed_during_run": true,
+    "changed_keys": {
+     "advancedSettings.cpuCount": [
+      null,
+      4
+     ],
+     "advancedSettings.memorySize": [
+      null,
+      8192
+     ],
+     "advancedSettings.resolution": [
+      {
+       "width": 1280,
+       "height": 720
+      },
+      {
+       "width": 1600,
+       "height": 900
+      }
+     ],
+     "basicSettings.adbDebug": [
+      null,
+      1
+     ],
+     "basicSettings.fps": [
+      null,
+      240
+     ],
+     "basicSettings.height": [
+      720,
+      900
+     ],
+     "basicSettings.heightFrameRate": [
+      null,
+      true
+     ],
+     "basicSettings.left": [
+      316,
+      156
+     ],
+     "basicSettings.realHeigh": [
+      763,
+      943
+     ],
+     "basicSettings.realWidth": [
+      1328,
+      1648
+     ],
+     "basicSettings.top": [
+      135,
+      45
+     ],
+     "basicSettings.width": [
+      1280,
+      1600
+     ]
+    },
+    "restored": true,
+    "final_sha256": "ca686cd258f7a9b0f93855aac68565e9f74e60dec3a5e3771fa1530b0f0288b2"
+   },
+   "C:\\LDPlayer\\LDPlayer14\\vms\\config\\leidians.config": {
+    "before_sha256": "cb64a9691d7083817d505451e642b8c1d03540f5be07fd94ff17b24dfff51578",
+    "at_end_sha256": "0392c8e630ac4858593cdf12a0cb4607e25cf84fdbb4442d2ecde4fdbf87de90",
+    "changed_during_run": true,
+    "changed_keys": {
+     "adLoadtime": [
+      1796165309,
+      1796219802
+     ],
+     "reportPCInfoTime": [
+      "20261201",
+      "20261202"
+     ]
+    },
+    "restored": true,
+    "final_sha256": "cb64a9691d7083817d505451e642b8c1d03540f5be07fd94ff17b24dfff51578"
+   },
+   "C:\\LDPlayer\\LDPlayer14\\leidians.config": {
+    "before_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "at_end_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+    "restored": true,
+    "final_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+   }
+  },
+  "power_overlay": "00000000-0000-0000-0000-000000000000"
+ },
+ "snapshot_diff": [],
+ "samples": [
+  {
+   "label": "w-R",
+   "player": "R",
+   "counted": false,
+   "status": "ok",
+   "started_local": "2026-12-02T10:11:23",
+   "ended_local": "2026-12-02T10:12:47",
+   "window_s": 1.15,
+   "boot_s": 34.55,
+   "home_s": 55.2,
+   "serial": "emulator-5570",
+   "serial_proof": {
+    "console_port": 5570,
+    "avd": "-avd RustEmuDroid, AVD home C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd",
+    "engine_pid": 23748
+   },
+   "serial_at_s": 34.48,
+   "window": {
+    "pid": 10352,
+    "title": "RustEmuDroid v1.2.0",
+    "class": "Window Class",
+    "rect": [
+     26,
+     26,
+     1106,
+     706
+    ],
+    "process": "rustemudroid.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "17",
+    "ro.build.version.sdk": "37",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "ro.product.model": "sdk_gphone64_x86_64"
+   },
+   "focus": "mCurrentFocus=Window{34b4487 u0 org.rustemudroid.home/org.rustemudroid.home.HomeActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 55.2,
+     "top": "org.rustemudroid.home/.HomeActivity",
+     "std": 12.99,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "f743f8f75160193e8b14c0d92bbc57f55fa8574e39860e92557290d2518bf1bf",
+   "warmup_pin": {
+    "resolved_home": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+    "resumed_after_settle": "org.rustemudroid.home/.HomeActivity",
+    "home_package": "com.google.android.apps.nexuslauncher,org.rustemudroid.home",
+    "bootanim_frames_taken": 0,
+    "bootanim_frames_kept": 0,
+    "settled_home_std": 12.99
+   },
+   "machine_busy_cores_before": 0.738,
+   "top_before": [
+    [
+     "claude.exe",
+     0.125
+    ],
+    [
+     "dwm.exe",
+     0.091
+    ],
+    [
+     "svchost.exe",
+     0.087
+    ],
+    [
+     "System",
+     0.058
+    ],
+    [
+     "WhatsApp.Root.exe",
+     0.052
+    ],
+    [
+     "MsMpEng.exe",
+     0.039
+    ]
+   ],
+   "other_programs_cores_boot": [
+    1.228,
+    [
+     [
+      "System",
+      0.445
+     ],
+     [
+      "MsMpEng.exe",
+      0.175
+     ],
+     [
+      "dwm.exe",
+      0.162
+     ],
+     [
+      "svchost.exe",
+      0.092
+     ],
+     [
+      "chrome.exe",
+      0.063
+     ],
+     [
+      "audiodg.exe",
+      0.024
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:12:40",
+    "busy": [
+     {
+      "pid": 10352,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 4.3
+     },
+     {
+      "pid": 12824,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 1.4
+     }
+    ]
+   },
+   "card_log": [
+    "Vulkan: NVIDIA GeForce RTX 4070 Ti SUPER (Dedicated).",
+    "Boot confirmed in 30.7s (emulator-5570, Android 17, sys.boot_completed=1).",
+    "Android's graphics card: NVIDIA GeForce RTX 4070 Ti SUPER (dedicated)",
+    "Android image: google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "INFO         | RustEmuDroid QA: requested cached Vulkan host allocations",
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "WARNING      | RustEmuDroid QA: cached mappable device-local Vulkan allocations active (v2), guest->host: 5->3",
+    "WARNING      | RustEmuDroid QA: Vulkan memory type table (mode 2): guest type 0 (0x0 heap 1) -> host type 0 (0x0 heap 1); guest type 1 (0x1 heap 0) -> host type 1 (0x1 heap 0); guest type 2 (0x6 heap 1) -> host type 3 (0xe heap 1); guest type 3 (0xe heap 1) -> host type 3 (0xe heap 1); guest type 4 (0x1 heap 0) -> host type 1 (0x1 heap 0) [AHB/ColorBuffer only]; guest type 5 (0x7 heap 0) -> host type 4 (0x7 heap 0) [allocates host type 3 (0xe heap 1)]",
+    "INFO         |   androidboot.hardware.angle_feature_overrides_disabled=enablePrec*:supportsExternalFD:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: vCPU placement mode=sets-high vcpu->cpus: 0->{8,9} 1->{10,11} 2->{12,13} 3->{14,15} default={0,1,2,3,4,5,6,7}",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized init vcpus=4",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized reset vcpus=4",
+    "WARNING      | RustEmuDroid QA: ASG consumer spin active, spin_us=3000"
+   ],
+   "close": {
+    "forced": [],
+    "how": "client window closed (CloseMainWindow)",
+    "main_exit_s": 6.7
+   },
+   "adb_server": {
+    "port": 5061,
+    "started": true,
+    "pids": [
+     13188
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_USER_HOME=\"\r\nset \"RUSTEMUDROID_PANEL=\"\r\nset \"RUSTEMUDROID_QA_WHPX_SYNC_TSC=1\"\r\nset \"RUSTEMUDROID_QA_WHPX_APIC=hv\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2\"\r\nset \"RUSTEMUDROID_QA_ASG_SPIN_US=3000\"\r\nset \"RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high\"\r\nset \"ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked\"\r\nset \"ANDROID_HOME=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_SDK_ROOT=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_ADB_SERVER_PORT=5061\"\r\nset \"RUSTEMUDROID_FIRST_CONSOLE_PORT=5570\"\r\ncd /d \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\"\r\n\"C:\\radev\\claude-lab\\boot120\\client\\rustemudroid.exe\" --sdk \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\" --lang en-us --state-dir \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\" ui > \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-client\\w-R.log\" 2>&1\r\n"
+  },
+  {
+   "label": "w-B",
+   "player": "B",
+   "counted": false,
+   "status": "ok",
+   "started_local": "2026-12-02T10:13:35",
+   "ended_local": "2026-12-02T10:14:35",
+   "window_s": 2.68,
+   "boot_s": 10.78,
+   "home_s": 22.02,
+   "serial": "127.0.0.1:5565",
+   "serial_proof": {
+    "listener_pid": 16124,
+    "player_pid": 16124
+   },
+   "serial_at_s": 10.71,
+   "window": {
+    "pid": 16124,
+    "title": "RustEmuDroid Lab",
+    "class": "Qt672QWindowIcon",
+    "rect": [
+     143,
+     49,
+     1777,
+     983
+    ],
+    "process": "HD-Player.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "9",
+    "ro.build.version.sdk": "28",
+    "ro.build.fingerprint": "samsung/b0qxxx/b0q:9/TP1A.220624.014/S908EXXS2BWA2:user/release-keys",
+    "ro.product.model": "SM-S908E"
+   },
+   "focus": "mCurrentFocus=Window{d42bb29 u0 com.bluestacks.gamecenter/com.bluestacks.gamecenter.AppCenterActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 22.02,
+     "top": "com.bluestacks.gamecenter/.AppCenterActivity",
+     "std": 90.83,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "d1b3af11e6d0f2a4babbda1422af332eb8ee0910986f1e0ddf2b833468b3fcb9",
+   "warmup_pin": {
+    "resolved_home": "com.uncube.launcher3/com.bluestacks.launcher.activity.HomeActivity",
+    "resumed_after_settle": "com.bluestacks.gamecenter/.AppCenterActivity",
+    "home_package": "com.bluestacks.gamecenter,com.uncube.launcher3",
+    "bootanim_frames_taken": 0,
+    "bootanim_frames_kept": 0,
+    "settled_home_std": 90.83
+   },
+   "machine_busy_cores_before": 0.401,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.076
+    ],
+    [
+     "chrome.exe",
+     0.061
+    ],
+    [
+     "System",
+     0.045
+    ],
+    [
+     "dwm.exe",
+     0.045
+    ],
+    [
+     "svchost.exe",
+     0.042
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.844,
+    [
+     [
+      "System",
+      0.147
+     ],
+     [
+      "svchost.exe",
+      0.099
+     ],
+     [
+      "MsMpEng.exe",
+      0.099
+     ],
+     [
+      "claude.exe",
+      0.075
+     ],
+     [
+      "dwm.exe",
+      0.06
+     ],
+     [
+      "WmiPrvSE.exe",
+      0.021
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:14:18",
+    "busy": [
+     {
+      "pid": 16124,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 2.2
+     }
+    ]
+   },
+   "card_log": [
+    "2026-12-02 10:13:38.654-0300 16124 30348 AGA    Pie64_1 [StartingKernel] I: GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2"
+   ],
+   "close": {
+    "forced": [],
+    "how": "Android powered off (adb shell reboot -p); once its adb port closed, the window was closed and the process ended if still running, as the player's own lab wrapper does",
+    "android_off_s": 1.2,
+    "ended_after_android_off": [
+     "HD-Player.exe:16124"
+    ],
+    "main_exit_s": 11.8
+   },
+   "adb_server": {
+    "port": 5062,
+    "started": true,
+    "pids": [
+     17420
+    ]
+   },
+   "launch_cmd": "@echo off\r\nstart \"\" \"C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe\" --instance Pie64_1\r\n"
+  },
+  {
+   "label": "w-K",
+   "player": "K",
+   "counted": false,
+   "status": "ok",
+   "started_local": "2026-12-02T10:15:23",
+   "ended_local": "2026-12-02T10:16:16",
+   "window_s": 1.35,
+   "boot_s": 14.72,
+   "home_s": 26.07,
+   "serial": "emulator-5554",
+   "serial_proof": {
+    "console_port": 5554,
+    "avd": "-avd kemu, AVD home D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local",
+    "engine_pid": 25976
+   },
+   "serial_at_s": 9.84,
+   "window": {
+    "pid": 25976,
+    "title": "Kemu",
+    "class": "Qt653QWindowIcon",
+    "rect": [
+     293,
+     135,
+     1627,
+     897
+    ],
+    "process": "qemu-system-x86_64.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Kemu/sdk_phone64_x86_64_digitalis/emu64xa:Baklava/BP4A.251205.006/eng.kulopo:userdebug/test-keys",
+    "ro.product.model": "Kemu"
+   },
+   "focus": "mCurrentFocus=Window{7446e4f u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}",
+   "polls": {
+    "boot": 9,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 26.07,
+     "top": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+     "std": 26.48,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "a848bba1fac3d38959c8b24dfe7675b4ae4efaeee97a01f2750480756d94d75d",
+   "warmup_pin": {
+    "resolved_home": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+    "resumed_after_settle": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+    "home_package": "com.android.launcher3",
+    "bootanim_frames_taken": 0,
+    "bootanim_frames_kept": 0,
+    "settled_home_std": 26.48
+   },
+   "machine_busy_cores_before": 0.303,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.076
+    ],
+    [
+     "System",
+     0.045
+    ],
+    [
+     "dwm.exe",
+     0.045
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.437,
+    [
+     [
+      "MsMpEng.exe",
+      0.079
+     ],
+     [
+      "svchost.exe",
+      0.076
+     ],
+     [
+      "System",
+      0.061
+     ],
+     [
+      "dwm.exe",
+      0.037
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:16:10",
+    "busy": []
+   },
+   "card_log": [
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "INFOWHPX: XsaveFeatures=0x0000000000ffffdf query_hr=00000000 (XsaveSupport=1 XsaveSupervisorSupport=1)",
+    "WHPX: XSAVE force-disable SKIPPED (Stage-1 probe)",
+    "WHPX: using the user-mode APIC"
+   ],
+   "close": {
+    "forced": [],
+    "how": "engine window closed (CloseMainWindow); it powers Android off first",
+    "main_exit_s": 5.9
+   },
+   "adb_server": {
+    "port": 5063,
+    "started": true,
+    "pids": [
+     29412
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_ADB_SERVER_PORT=\"\r\nset \"QT_SCALE_FACTOR=\"\r\nset \"QT_QPA_PLATFORM=\"\r\nset \"LOCALAPPDATA=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local\"\r\nset \"ANDROID_USER_HOME=C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\k-android-user\"\r\nset \"ANDROID_EMU_VK_SELECT_GPU=NVIDIA GeForce RTX 4070 Ti SUPER\"\r\nset \"KEMU_WHPX_APIC=user\"\r\nset \"KEMU_WHPX_XSAVE_COMPAT=1\"\r\ncd /d \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\"\r\nstart \"\" \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\\Kemu.exe\"\r\n"
+  },
+  {
+   "label": "w-L",
+   "player": "L",
+   "counted": false,
+   "status": "ok",
+   "started_local": "2026-12-02T10:17:04",
+   "ended_local": "2026-12-02T10:18:13",
+   "window_s": 1.75,
+   "boot_s": 26.03,
+   "home_s": 44.03,
+   "serial": "127.0.0.1:5557",
+   "serial_proof": {
+    "vm_pid": 31760,
+    "listener_pid": 24092
+   },
+   "serial_at_s": 25.95,
+   "window": {
+    "pid": 28880,
+    "title": "rustemudroid-bench",
+    "class": "LDPlayerMainFrame",
+    "rect": [
+     156,
+     45,
+     1764,
+     988
+    ],
+    "process": "dnplayer.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "14",
+    "ro.build.version.sdk": "34",
+    "ro.build.fingerprint": "samsung/star2qltezh/star2qltechn:14/UQ1A.240205.11101510/ucsm.20261110.151005:user/release-keys",
+    "ro.product.model": "ROG Phone 7 Ultimate"
+   },
+   "focus": "mCurrentFocus=Window{1875292 u0 com.ldmnq.launcher3/com.android.launcher3.Launcher}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 44.03,
+     "top": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+     "std": 30.81,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "c7c45557df16d63e610a8a60a94e27fac0427eb23066910915284e3ea6f94921",
+   "warmup_pin": {
+    "resolved_home": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+    "resumed_after_settle": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+    "home_package": "com.ldmnq.launcher3",
+    "bootanim_frames_taken": 0,
+    "bootanim_frames_kept": 0,
+    "settled_home_std": 30.83
+   },
+   "machine_busy_cores_before": 0.932,
+   "top_before": [
+    [
+     "Notepad.exe",
+     0.471
+    ],
+    [
+     "svchost.exe",
+     0.081
+    ],
+    [
+     "System",
+     0.052
+    ],
+    [
+     "claude.exe",
+     0.033
+    ],
+    [
+     "dwm.exe",
+     0.03
+    ],
+    [
+     "explorer.exe",
+     0.023
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.794,
+    [
+     [
+      "MsMpEng.exe",
+      0.096
+     ],
+     [
+      "System",
+      0.095
+     ],
+     [
+      "svchost.exe",
+      0.093
+     ],
+     [
+      "dwm.exe",
+      0.074
+     ],
+     [
+      "explorer.exe",
+      0.049
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:18:10",
+    "busy": [
+     {
+      "pid": 31760,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 15.7
+     }
+    ]
+   },
+   "card_log": [],
+   "close": {
+    "forced": [],
+    "how": "ldconsole quit --index 1 (exit 0)",
+    "main_exit_s": 2.8
+   },
+   "adb_server": {
+    "port": 5064,
+    "started": true,
+    "pids": [
+     30828
+    ]
+   },
+   "launch_cmd": "@echo off\r\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\r\n"
+  },
+  {
+   "label": "r1-R",
+   "player": "R",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:19:01",
+   "ended_local": "2026-12-02T10:19:45",
+   "window_s": 1.16,
+   "boot_s": 16.37,
+   "home_s": 17.02,
+   "serial": "emulator-5570",
+   "serial_proof": {
+    "console_port": 5570,
+    "avd": "-avd RustEmuDroid, AVD home C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd",
+    "engine_pid": 30672
+   },
+   "serial_at_s": 9.64,
+   "window": {
+    "pid": 5388,
+    "title": "RustEmuDroid v1.2.0",
+    "class": "Window Class",
+    "rect": [
+     234,
+     234,
+     1314,
+     914
+    ],
+    "process": "rustemudroid.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "17",
+    "ro.build.version.sdk": "37",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "ro.product.model": "sdk_gphone64_x86_64"
+   },
+   "focus": "mCurrentFocus=Window{9d6afa7 u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}",
+   "polls": {
+    "boot": 13,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 17.02,
+     "top": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+     "std": 25.11,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "464ea0493766d7ded9bafbae6826862d21dd9598ce062155f567c45eb02d9d86",
+   "machine_busy_cores_before": 0.479,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.08
+    ],
+    [
+     "claude.exe",
+     0.064
+    ],
+    [
+     "MsMpEng.exe",
+     0.055
+    ],
+    [
+     "System",
+     0.031
+    ],
+    [
+     "WmiPrvSE.exe",
+     0.025
+    ],
+    [
+     "nvcontainer.exe",
+     0.025
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.814,
+    [
+     [
+      "MsMpEng.exe",
+      0.176
+     ],
+     [
+      "dwm.exe",
+      0.171
+     ],
+     [
+      "System",
+      0.129
+     ],
+     [
+      "svchost.exe",
+      0.088
+     ],
+     [
+      "WmiPrvSE.exe",
+      0.021
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:19:40",
+    "busy": []
+   },
+   "card_log": [
+    "Vulkan: NVIDIA GeForce RTX 4070 Ti SUPER (Dedicated).",
+    "Boot confirmed in 20.9s (emulator-5570, Android 17, sys.boot_completed=1).",
+    "Android's graphics card: NVIDIA GeForce RTX 4070 Ti SUPER (dedicated)",
+    "Android image: google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "INFO         | RustEmuDroid QA: requested cached Vulkan host allocations",
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "WARNING      | RustEmuDroid QA: cached mappable device-local Vulkan allocations active (v2), guest->host: 5->3",
+    "WARNING      | RustEmuDroid QA: Vulkan memory type table (mode 2): guest type 0 (0x0 heap 1) -> host type 0 (0x0 heap 1); guest type 1 (0x1 heap 0) -> host type 1 (0x1 heap 0); guest type 2 (0x6 heap 1) -> host type 3 (0xe heap 1); guest type 3 (0xe heap 1) -> host type 3 (0xe heap 1); guest type 4 (0x1 heap 0) -> host type 1 (0x1 heap 0) [AHB/ColorBuffer only]; guest type 5 (0x7 heap 0) -> host type 4 (0x7 heap 0) [allocates host type 3 (0xe heap 1)]",
+    "IND:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: vCPU placement mode=sets-high vcpu->cpus: 0->{8,9} 1->{10,11} 2->{12,13} 3->{14,15} default={0,1,2,3,4,5,6,7}",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized init vcpus=4",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized reset vcpus=4",
+    "WARNING      | RustEmuDroid QA: ASG consumer spin active, spin_us=3000"
+   ],
+   "close": {
+    "forced": [],
+    "how": "client window closed (CloseMainWindow)",
+    "main_exit_s": 5.2
+   },
+   "adb_server": {
+    "port": 5061,
+    "started": true,
+    "pids": [
+     17772
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_USER_HOME=\"\r\nset \"RUSTEMUDROID_PANEL=\"\r\nset \"RUSTEMUDROID_QA_WHPX_SYNC_TSC=1\"\r\nset \"RUSTEMUDROID_QA_WHPX_APIC=hv\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2\"\r\nset \"RUSTEMUDROID_QA_ASG_SPIN_US=3000\"\r\nset \"RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high\"\r\nset \"ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked\"\r\nset \"ANDROID_HOME=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_SDK_ROOT=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_ADB_SERVER_PORT=5061\"\r\nset \"RUSTEMUDROID_FIRST_CONSOLE_PORT=5570\"\r\ncd /d \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\"\r\n\"C:\\radev\\claude-lab\\boot120\\client\\rustemudroid.exe\" --sdk \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\" --lang en-us --state-dir \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\" ui > \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-client\\r1-R.log\" 2>&1\r\n"
+  },
+  {
+   "label": "r1-B",
+   "player": "B",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:20:33",
+   "ended_local": "2026-12-02T10:21:22",
+   "window_s": 2.64,
+   "boot_s": 10.32,
+   "home_s": 11.09,
+   "serial": "127.0.0.1:5565",
+   "serial_proof": {
+    "listener_pid": 30684,
+    "player_pid": 30684
+   },
+   "serial_at_s": 10.2,
+   "window": {
+    "pid": 30684,
+    "title": "RustEmuDroid Lab",
+    "class": "Qt672QWindowIcon",
+    "rect": [
+     143,
+     49,
+     1777,
+     983
+    ],
+    "process": "HD-Player.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "9",
+    "ro.build.version.sdk": "28",
+    "ro.build.fingerprint": "samsung/b0qxxx/b0q:9/TP1A.220624.014/S908EXXS2BWA2:user/release-keys",
+    "ro.product.model": "SM-S908E"
+   },
+   "focus": "mCurrentFocus=Window{36ce171 u0 com.bluestacks.gamecenter/com.bluestacks.gamecenter.AppCenterActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 11.09,
+     "top": "com.bluestacks.gamecenter/.AppCenterActivity",
+     "std": 77.65,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "7e8dd822693a401b02ac1e8cae415b415d1cad20657bf25bdae20a51c66f7ab0",
+   "machine_busy_cores_before": 0.339,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.07
+    ],
+    [
+     "svchost.exe",
+     0.034
+    ],
+    [
+     "System",
+     0.028
+    ],
+    [
+     "dwm.exe",
+     0.027
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.936,
+    [
+     [
+      "System",
+      0.145
+     ],
+     [
+      "svchost.exe",
+      0.106
+     ],
+     [
+      "MsMpEng.exe",
+      0.085
+     ],
+     [
+      "dwm.exe",
+      0.073
+     ],
+     [
+      "explorer.exe",
+      0.031
+     ],
+     [
+      "explorer.exe",
+      0.028
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:21:06",
+    "busy": [
+     {
+      "pid": 30684,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 2.1
+     }
+    ]
+   },
+   "card_log": [
+    "2026-12-02 10:20:36.305-0300 30684 32008 AGA    Pie64_1 [StartingKernel] I: GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2"
+   ],
+   "close": {
+    "forced": [],
+    "how": "Android powered off (adb shell reboot -p); once its adb port closed, the window was closed and the process ended if still running, as the player's own lab wrapper does",
+    "android_off_s": 2.2,
+    "ended_after_android_off": [
+     "HD-Player.exe:30684"
+    ],
+    "main_exit_s": 12.8
+   },
+   "adb_server": {
+    "port": 5062,
+    "started": true,
+    "pids": [
+     31380
+    ]
+   },
+   "launch_cmd": "@echo off\r\nstart \"\" \"C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe\" --instance Pie64_1\r\n"
+  },
+  {
+   "label": "r1-K",
+   "player": "K",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:22:10",
+   "ended_local": "2026-12-02T10:22:56",
+   "window_s": 1.14,
+   "boot_s": 16.74,
+   "home_s": 18.55,
+   "serial": "emulator-5554",
+   "serial_proof": {
+    "console_port": 5554,
+    "avd": "-avd kemu, AVD home D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local",
+    "engine_pid": 32692
+   },
+   "serial_at_s": 10.53,
+   "window": {
+    "pid": 32692,
+    "title": "Kemu",
+    "class": "Qt653QWindowIcon",
+    "rect": [
+     293,
+     135,
+     1627,
+     897
+    ],
+    "process": "qemu-system-x86_64.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Kemu/sdk_phone64_x86_64_digitalis/emu64xa:Baklava/BP4A.251205.006/eng.kulopo:userdebug/test-keys",
+    "ro.product.model": "Kemu"
+   },
+   "focus": "mCurrentFocus=Window{8f3281a u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}",
+   "polls": {
+    "boot": 12,
+    "home": 3,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 16.92,
+     "top": "com.android.settings/.FallbackHome"
+    },
+    {
+     "at_s": 17.53,
+     "top": "com.android.settings/.FallbackHome"
+    },
+    {
+     "at_s": 18.55,
+     "top": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+     "std": 13.51,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "3c9d601148500512e1330ab211c90376c54c23421ce3fe338af9bb1dfd54c010",
+   "machine_busy_cores_before": 0.446,
+   "top_before": [
+    [
+     "dwm.exe",
+     0.109
+    ],
+    [
+     "svchost.exe",
+     0.075
+    ],
+    [
+     "System",
+     0.048
+    ],
+    [
+     "claude.exe",
+     0.044
+    ],
+    [
+     "audiodg.exe",
+     0.033
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.751,
+    [
+     [
+      "dwm.exe",
+      0.119
+     ],
+     [
+      "MsMpEng.exe",
+      0.116
+     ],
+     [
+      "claude.exe",
+      0.111
+     ],
+     [
+      "svchost.exe",
+      0.092
+     ],
+     [
+      "System",
+      0.078
+     ],
+     [
+      "audiodg.exe",
+      0.038
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:22:50",
+    "busy": []
+   },
+   "card_log": [
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "INFOWHPX: XsaveFeatures=0x0000000000ffffdf query_hr=00000000 (XsaveSupport=1 XsaveSupervisorSupport=1)",
+    "WHPX: XSAVE force-disable SKIPPED (Stage-1 probe)",
+    "WHPX: using the user-mode APIC"
+   ],
+   "close": {
+    "forced": [],
+    "how": "engine window closed (CloseMainWindow); it powers Android off first",
+    "main_exit_s": 6.1
+   },
+   "adb_server": {
+    "port": 5063,
+    "started": true,
+    "pids": [
+     30140
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_ADB_SERVER_PORT=\"\r\nset \"QT_SCALE_FACTOR=\"\r\nset \"QT_QPA_PLATFORM=\"\r\nset \"LOCALAPPDATA=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local\"\r\nset \"ANDROID_USER_HOME=C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\k-android-user\"\r\nset \"ANDROID_EMU_VK_SELECT_GPU=NVIDIA GeForce RTX 4070 Ti SUPER\"\r\nset \"KEMU_WHPX_APIC=user\"\r\nset \"KEMU_WHPX_XSAVE_COMPAT=1\"\r\ncd /d \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\"\r\nstart \"\" \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\\Kemu.exe\"\r\n"
+  },
+  {
+   "label": "r1-L",
+   "player": "L",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:23:44",
+   "ended_local": "2026-12-02T10:24:33",
+   "window_s": 1.38,
+   "boot_s": 17.82,
+   "home_s": 20.39,
+   "serial": "127.0.0.1:5557",
+   "serial_proof": {
+    "vm_pid": 26464,
+    "listener_pid": 3352
+   },
+   "serial_at_s": 17.76,
+   "window": {
+    "pid": 32316,
+    "title": "rustemudroid-bench",
+    "class": "LDPlayerMainFrame",
+    "rect": [
+     156,
+     45,
+     1764,
+     988
+    ],
+    "process": "dnplayer.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "14",
+    "ro.build.version.sdk": "34",
+    "ro.build.fingerprint": "samsung/star2qltezh/star2qltechn:14/UQ1A.240205.11101510/ucsm.20261110.151005:user/release-keys",
+    "ro.product.model": "ROG Phone 7 Ultimate"
+   },
+   "focus": "mCurrentFocus=Window{3cb4869 u0 com.ldmnq.launcher3/com.android.launcher3.Launcher}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 20.39,
+     "top": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+     "std": 31.17,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "ecb1c4e14f1b4a64789a73344973fc235e48be4e8e52321456082376865597a5",
+   "machine_busy_cores_before": 0.56,
+   "top_before": [
+    [
+     "dwm.exe",
+     0.156
+    ],
+    [
+     "svchost.exe",
+     0.081
+    ],
+    [
+     "claude.exe",
+     0.072
+    ],
+    [
+     "System",
+     0.048
+    ]
+   ],
+   "other_programs_cores_boot": [
+    2.316,
+    [
+     [
+      "MsMpEng.exe",
+      0.883
+     ],
+     [
+      "dwm.exe",
+      0.194
+     ],
+     [
+      "explorer.exe",
+      0.17
+     ],
+     [
+      "System",
+      0.124
+     ],
+     [
+      "rustc.exe",
+      0.107
+     ],
+     [
+      "svchost.exe",
+      0.105
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:24:29",
+    "busy": [
+     {
+      "pid": 26464,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 17.6
+     }
+    ]
+   },
+   "card_log": [],
+   "close": {
+    "forced": [],
+    "how": "ldconsole quit --index 1 (exit 0)",
+    "main_exit_s": 3.2
+   },
+   "adb_server": {
+    "port": 5064,
+    "started": true,
+    "pids": [
+     15464
+    ]
+   },
+   "launch_cmd": "@echo off\r\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\r\n"
+  },
+  {
+   "label": "r2-R",
+   "player": "R",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:27:02",
+   "ended_local": "2026-12-02T10:27:46",
+   "window_s": 1.14,
+   "boot_s": 16.47,
+   "home_s": 16.93,
+   "serial": "emulator-5570",
+   "serial_proof": {
+    "console_port": 5570,
+    "avd": "-avd RustEmuDroid, AVD home C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd",
+    "engine_pid": 30344
+   },
+   "serial_at_s": 9.71,
+   "window": {
+    "pid": 31560,
+    "title": "RustEmuDroid v1.2.0",
+    "class": "Window Class",
+    "rect": [
+     182,
+     182,
+     1262,
+     862
+    ],
+    "process": "rustemudroid.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "17",
+    "ro.build.version.sdk": "37",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "ro.product.model": "sdk_gphone64_x86_64"
+   },
+   "focus": "mCurrentFocus=Window{b9570bb u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}",
+   "polls": {
+    "boot": 13,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 16.93,
+     "top": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+     "std": 24.94,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "7355dc05f38c6085776cf1d096768f30553667346695a19fdb008f8d1cbad45e",
+   "machine_busy_cores_before": 0.532,
+   "top_before": [
+    [
+     "dwm.exe",
+     0.114
+    ],
+    [
+     "svchost.exe",
+     0.091
+    ],
+    [
+     "claude.exe",
+     0.075
+    ],
+    [
+     "System",
+     0.041
+    ],
+    [
+     "audiodg.exe",
+     0.027
+    ],
+    [
+     "MsMpEng.exe",
+     0.02
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.889,
+    [
+     [
+      "MsMpEng.exe",
+      0.161
+     ],
+     [
+      "System",
+      0.155
+     ],
+     [
+      "dwm.exe",
+      0.138
+     ],
+     [
+      "svchost.exe",
+      0.085
+     ],
+     [
+      "chrome.exe",
+      0.048
+     ],
+     [
+      "msedgewebview2.exe",
+      0.021
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:27:40",
+    "busy": []
+   },
+   "card_log": [
+    "Vulkan: NVIDIA GeForce RTX 4070 Ti SUPER (Dedicated).",
+    "Boot confirmed in 20.7s (emulator-5570, Android 17, sys.boot_completed=1).",
+    "Android's graphics card: NVIDIA GeForce RTX 4070 Ti SUPER (dedicated)",
+    "Android image: google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "INFO         | RustEmuDroid QA: requested cached Vulkan host allocations",
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "WARNING      | RustEmuDroid QA: cached mappable device-local Vulkan allocations active (v2), guest->host: 5->3",
+    "WARNING      | RustEmuDroid QA: Vulkan memory type table (mode 2): guest type 0 (0x0 heap 1) -> host type 0 (0x0 heap 1); guest type 1 (0x1 heap 0) -> host type 1 (0x1 heap 0); guest type 2 (0x6 heap 1) -> host type 3 (0xe heap 1); guest type 3 (0xe heap 1) -> host type 3 (0xe heap 1); guest type 4 (0x1 heap 0) -> host type 1 (0x1 heap 0) [AHB/ColorBuffer only]; guest type 5 (0x7 heap 0) -> host type 4 (0x7 heap 0) [allocates host type 3 (0xe heap 1)]",
+    "IND:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: vCPU placement mode=sets-high vcpu->cpus: 0->{8,9} 1->{10,11} 2->{12,13} 3->{14,15} default={0,1,2,3,4,5,6,7}",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized init vcpus=4",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized reset vcpus=4",
+    "WARNING      | RustEmuDroid QA: ASG consumer spin active, spin_us=3000"
+   ],
+   "close": {
+    "forced": [],
+    "how": "client window closed (CloseMainWindow)",
+    "main_exit_s": 5.3
+   },
+   "adb_server": {
+    "port": 5061,
+    "started": true,
+    "pids": [
+     30736
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_USER_HOME=\"\r\nset \"RUSTEMUDROID_PANEL=\"\r\nset \"RUSTEMUDROID_QA_WHPX_SYNC_TSC=1\"\r\nset \"RUSTEMUDROID_QA_WHPX_APIC=hv\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2\"\r\nset \"RUSTEMUDROID_QA_ASG_SPIN_US=3000\"\r\nset \"RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high\"\r\nset \"ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked\"\r\nset \"ANDROID_HOME=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_SDK_ROOT=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_ADB_SERVER_PORT=5061\"\r\nset \"RUSTEMUDROID_FIRST_CONSOLE_PORT=5570\"\r\ncd /d \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\"\r\n\"C:\\radev\\claude-lab\\boot120\\client\\rustemudroid.exe\" --sdk \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\" --lang en-us --state-dir \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\" ui > \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-client\\r2-R.log\" 2>&1\r\n"
+  },
+  {
+   "label": "r2-B",
+   "player": "B",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:28:34",
+   "ended_local": "2026-12-02T10:29:23",
+   "window_s": 2.63,
+   "boot_s": 10.06,
+   "home_s": 10.77,
+   "serial": "127.0.0.1:5565",
+   "serial_proof": {
+    "listener_pid": 28840,
+    "player_pid": 28840
+   },
+   "serial_at_s": 10.0,
+   "window": {
+    "pid": 28840,
+    "title": "RustEmuDroid Lab",
+    "class": "Qt672QWindowIcon",
+    "rect": [
+     143,
+     49,
+     1777,
+     983
+    ],
+    "process": "HD-Player.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "9",
+    "ro.build.version.sdk": "28",
+    "ro.build.fingerprint": "samsung/b0qxxx/b0q:9/TP1A.220624.014/S908EXXS2BWA2:user/release-keys",
+    "ro.product.model": "SM-S908E"
+   },
+   "focus": "mCurrentFocus=Window{fb1e458 u0 com.bluestacks.gamecenter/com.bluestacks.gamecenter.AppCenterActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 10.77,
+     "top": "com.bluestacks.gamecenter/.AppCenterActivity",
+     "std": 83.98,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "25b7f5cb63843ae885e5b43acd8bc51ff00b985b06f61363dc1279c072b0ec23",
+   "machine_busy_cores_before": 0.351,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.086
+    ],
+    [
+     "svchost.exe",
+     0.034
+    ],
+    [
+     "System",
+     0.025
+    ],
+    [
+     "audiodg.exe",
+     0.02
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.998,
+    [
+     [
+      "System",
+      0.151
+     ],
+     [
+      "dwm.exe",
+      0.099
+     ],
+     [
+      "svchost.exe",
+      0.09
+     ],
+     [
+      "MsMpEng.exe",
+      0.084
+     ],
+     [
+      "claude.exe",
+      0.044
+     ],
+     [
+      "AMDRSServ.exe",
+      0.029
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:29:06",
+    "busy": [
+     {
+      "pid": 28840,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 2.6
+     }
+    ]
+   },
+   "card_log": [
+    "2026-12-02 10:28:36.724-0300 28840 28940 AGA    Pie64_1 [StartingKernel] I: GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2"
+   ],
+   "close": {
+    "forced": [],
+    "how": "Android powered off (adb shell reboot -p); once its adb port closed, the window was closed and the process ended if still running, as the player's own lab wrapper does",
+    "android_off_s": 2.2,
+    "ended_after_android_off": [
+     "HD-Player.exe:28840"
+    ],
+    "main_exit_s": 12.8
+   },
+   "adb_server": {
+    "port": 5062,
+    "started": true,
+    "pids": [
+     17420
+    ]
+   },
+   "launch_cmd": "@echo off\r\nstart \"\" \"C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe\" --instance Pie64_1\r\n"
+  },
+  {
+   "label": "r2-K",
+   "player": "K",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:30:11",
+   "ended_local": "2026-12-02T10:31:00",
+   "window_s": 1.14,
+   "boot_s": 14.37,
+   "home_s": 14.97,
+   "serial": "emulator-5554",
+   "serial_proof": {
+    "console_port": 5554,
+    "avd": "-avd kemu, AVD home D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local",
+    "engine_pid": 28692
+   },
+   "serial_at_s": 9.9,
+   "window": {
+    "pid": 28692,
+    "title": "Kemu",
+    "class": "Qt653QWindowIcon",
+    "rect": [
+     293,
+     135,
+     1627,
+     897
+    ],
+    "process": "qemu-system-x86_64.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Kemu/sdk_phone64_x86_64_digitalis/emu64xa:Baklava/BP4A.251205.006/eng.kulopo:userdebug/test-keys",
+    "ro.product.model": "Kemu"
+   },
+   "focus": "mCurrentFocus=Window{6330b90 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}",
+   "polls": {
+    "boot": 9,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 14.97,
+     "top": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+     "std": 24.08,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "2741a22a6016325271bf928575dfbe9295a67c6992bbcabb5e894ab371729838",
+   "machine_busy_cores_before": 1.105,
+   "top_before": [
+    [
+     "TiWorker.exe",
+     0.507
+    ],
+    [
+     "MoUsoCoreWorker.exe",
+     0.098
+    ],
+    [
+     "svchost.exe",
+     0.08
+    ],
+    [
+     "System",
+     0.075
+    ],
+    [
+     "svchost.exe",
+     0.034
+    ],
+    [
+     "svchost.exe",
+     0.031
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.678,
+    [
+     [
+      "MsMpEng.exe",
+      0.163
+     ],
+     [
+      "svchost.exe",
+      0.087
+     ],
+     [
+      "System",
+      0.072
+     ],
+     [
+      "dwm.exe",
+      0.039
+     ],
+     [
+      "audiodg.exe",
+      0.039
+     ],
+     [
+      "claude.exe",
+      0.032
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:30:47",
+    "busy": []
+   },
+   "card_log": [
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "INFOWHPX: XsaveFeatures=0x0000000000ffffdf query_hr=00000000 (XsaveSupport=1 XsaveSupervisorSupport=1)",
+    "WHPX: XSAVE force-disable SKIPPED (Stage-1 probe)",
+    "WHPX: using the user-mode APIC"
+   ],
+   "close": {
+    "forced": [],
+    "how": "engine window closed (CloseMainWindow); it powers Android off first",
+    "main_exit_s": 5.9
+   },
+   "adb_server": {
+    "port": 5063,
+    "started": true,
+    "pids": [
+     30388
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_ADB_SERVER_PORT=\"\r\nset \"QT_SCALE_FACTOR=\"\r\nset \"QT_QPA_PLATFORM=\"\r\nset \"LOCALAPPDATA=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local\"\r\nset \"ANDROID_USER_HOME=C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\k-android-user\"\r\nset \"ANDROID_EMU_VK_SELECT_GPU=NVIDIA GeForce RTX 4070 Ti SUPER\"\r\nset \"KEMU_WHPX_APIC=user\"\r\nset \"KEMU_WHPX_XSAVE_COMPAT=1\"\r\ncd /d \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\"\r\nstart \"\" \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\\Kemu.exe\"\r\n"
+  },
+  {
+   "label": "r2-L",
+   "player": "L",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:31:48",
+   "ended_local": "2026-12-02T10:32:32",
+   "window_s": 1.53,
+   "boot_s": 18.0,
+   "home_s": 19.25,
+   "serial": "127.0.0.1:5557",
+   "serial_proof": {
+    "vm_pid": 31604,
+    "listener_pid": 24384
+   },
+   "serial_at_s": 17.93,
+   "window": {
+    "pid": 2704,
+    "title": "rustemudroid-bench",
+    "class": "LDPlayerMainFrame",
+    "rect": [
+     156,
+     45,
+     1764,
+     988
+    ],
+    "process": "dnplayer.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "14",
+    "ro.build.version.sdk": "34",
+    "ro.build.fingerprint": "samsung/star2qltezh/star2qltechn:14/UQ1A.240205.11101510/ucsm.20261110.151005:user/release-keys",
+    "ro.product.model": "ROG Phone 7 Ultimate"
+   },
+   "focus": "mCurrentFocus=Window{1398afc u0 com.ldmnq.launcher3/com.android.launcher3.Launcher}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 19.25,
+     "top": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+     "std": 31.18,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "875c2589992bb0fc0330328c8e399c1d13202fd25b69bc3d2a7f7cec16a0159d",
+   "machine_busy_cores_before": 0.329,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.069
+    ],
+    [
+     "System",
+     0.05
+    ],
+    [
+     "MsMpEng.exe",
+     0.036
+    ],
+    [
+     "audiodg.exe",
+     0.033
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.95,
+    [
+     [
+      "System",
+      0.091
+     ],
+     [
+      "explorer.exe",
+      0.09
+     ],
+     [
+      "svchost.exe",
+      0.089
+     ],
+     [
+      "dwm.exe",
+      0.088
+     ],
+     [
+      "MsMpEng.exe",
+      0.062
+     ],
+     [
+      "audiodg.exe",
+      0.052
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:32:30",
+    "busy": [
+     {
+      "pid": 31604,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 15.6
+     }
+    ]
+   },
+   "card_log": [],
+   "close": {
+    "forced": [],
+    "how": "ldconsole quit --index 1 (exit 0)",
+    "main_exit_s": 2.7
+   },
+   "adb_server": {
+    "port": 5064,
+    "started": true,
+    "pids": [
+     22940
+    ]
+   },
+   "launch_cmd": "@echo off\r\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\r\n"
+  },
+  {
+   "label": "r3-R",
+   "player": "R",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:33:21",
+   "ended_local": "2026-12-02T10:34:04",
+   "window_s": 1.1,
+   "boot_s": 16.36,
+   "home_s": 16.85,
+   "serial": "emulator-5570",
+   "serial_proof": {
+    "console_port": 5570,
+    "avd": "-avd RustEmuDroid, AVD home C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd",
+    "engine_pid": 25968
+   },
+   "serial_at_s": 9.6,
+   "window": {
+    "pid": 8132,
+    "title": "RustEmuDroid v1.2.0",
+    "class": "Window Class",
+    "rect": [
+     104,
+     104,
+     1184,
+     784
+    ],
+    "process": "rustemudroid.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "17",
+    "ro.build.version.sdk": "37",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "ro.product.model": "sdk_gphone64_x86_64"
+   },
+   "focus": "mCurrentFocus=Window{adf5a2e u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}",
+   "polls": {
+    "boot": 13,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 16.85,
+     "top": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+     "std": 25.27,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "5f459c98bd3c5c958b57ebfbcdffd63ce6e09b939b5122af6767a5c6e36e4d91",
+   "machine_busy_cores_before": 0.312,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.078
+    ],
+    [
+     "MsMpEng.exe",
+     0.044
+    ],
+    [
+     "System",
+     0.023
+    ],
+    [
+     "claude.exe",
+     0.023
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.889,
+    [
+     [
+      "MsMpEng.exe",
+      0.172
+     ],
+     [
+      "dwm.exe",
+      0.16
+     ],
+     [
+      "System",
+      0.113
+     ],
+     [
+      "svchost.exe",
+      0.091
+     ],
+     [
+      "claude.exe",
+      0.023
+     ],
+     [
+      "WmiPrvSE.exe",
+      0.022
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:33:59",
+    "busy": []
+   },
+   "card_log": [
+    "Vulkan: NVIDIA GeForce RTX 4070 Ti SUPER (Dedicated).",
+    "Boot confirmed in 20.7s (emulator-5570, Android 17, sys.boot_completed=1).",
+    "Android's graphics card: NVIDIA GeForce RTX 4070 Ti SUPER (dedicated)",
+    "Android image: google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "INFO         | RustEmuDroid QA: requested cached Vulkan host allocations",
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "WARNING      | RustEmuDroid QA: cached mappable device-local Vulkan allocations active (v2), guest->host: 5->3",
+    "WARNING      | RustEmuDroid QA: Vulkan memory type table (mode 2): guest type 0 (0x0 heap 1) -> host type 0 (0x0 heap 1); guest type 1 (0x1 heap 0) -> host type 1 (0x1 heap 0); guest type 2 (0x6 heap 1) -> host type 3 (0xe heap 1); guest type 3 (0xe heap 1) -> host type 3 (0xe heap 1); guest type 4 (0x1 heap 0) -> host type 1 (0x1 heap 0) [AHB/ColorBuffer only]; guest type 5 (0x7 heap 0) -> host type 4 (0x7 heap 0) [allocates host type 3 (0xe heap 1)]",
+    "INFO         |   androidboot.hardware.D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: vCPU placement mode=sets-high vcpu->cpus: 0->{8,9} 1->{10,11} 2->{12,13} 3->{14,15} default={0,1,2,3,4,5,6,7}",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized init vcpus=4",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized reset vcpus=4",
+    "WARNING      | RustEmuDroid QA: ASG consumer spin active, spin_us=3000"
+   ],
+   "close": {
+    "forced": [],
+    "how": "client window closed (CloseMainWindow)",
+    "main_exit_s": 5.4
+   },
+   "adb_server": {
+    "port": 5061,
+    "started": true,
+    "pids": [
+     11856
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_USER_HOME=\"\r\nset \"RUSTEMUDROID_PANEL=\"\r\nset \"RUSTEMUDROID_QA_WHPX_SYNC_TSC=1\"\r\nset \"RUSTEMUDROID_QA_WHPX_APIC=hv\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2\"\r\nset \"RUSTEMUDROID_QA_ASG_SPIN_US=3000\"\r\nset \"RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high\"\r\nset \"ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked\"\r\nset \"ANDROID_HOME=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_SDK_ROOT=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_ADB_SERVER_PORT=5061\"\r\nset \"RUSTEMUDROID_FIRST_CONSOLE_PORT=5570\"\r\ncd /d \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\"\r\n\"C:\\radev\\claude-lab\\boot120\\client\\rustemudroid.exe\" --sdk \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\" --lang en-us --state-dir \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\" ui > \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-client\\r3-R.log\" 2>&1\r\n"
+  },
+  {
+   "label": "r3-B",
+   "player": "B",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:34:52",
+   "ended_local": "2026-12-02T10:35:41",
+   "window_s": 2.57,
+   "boot_s": 10.12,
+   "home_s": 10.66,
+   "serial": "127.0.0.1:5565",
+   "serial_proof": {
+    "listener_pid": 12764,
+    "player_pid": 12764
+   },
+   "serial_at_s": 10.04,
+   "window": {
+    "pid": 12764,
+    "title": "RustEmuDroid Lab",
+    "class": "Qt672QWindowIcon",
+    "rect": [
+     143,
+     49,
+     1777,
+     983
+    ],
+    "process": "HD-Player.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "9",
+    "ro.build.version.sdk": "28",
+    "ro.build.fingerprint": "samsung/b0qxxx/b0q:9/TP1A.220624.014/S908EXXS2BWA2:user/release-keys",
+    "ro.product.model": "SM-S908E"
+   },
+   "focus": "mCurrentFocus=Window{a1846f1 u0 com.bluestacks.gamecenter/com.bluestacks.gamecenter.AppCenterActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 10.66,
+     "top": "com.bluestacks.gamecenter/.AppCenterActivity",
+     "std": 88.29,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "006c7f59062b853604f55bb878a40f1cf03c92f6dcaffddc828955c91e9439f1",
+   "machine_busy_cores_before": 0.406,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.072
+    ],
+    [
+     "System",
+     0.042
+    ],
+    [
+     "svchost.exe",
+     0.034
+    ],
+    [
+     "MsMpEng.exe",
+     0.023
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.992,
+    [
+     [
+      "System",
+      0.145
+     ],
+     [
+      "svchost.exe",
+      0.095
+     ],
+     [
+      "MsMpEng.exe",
+      0.072
+     ],
+     [
+      "dwm.exe",
+      0.064
+     ],
+     [
+      "NVIDIA Overlay.exe",
+      0.032
+     ],
+     [
+      "RadeonSoftware.exe",
+      0.029
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:35:24",
+    "busy": [
+     {
+      "pid": 12764,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 2.4
+     }
+    ]
+   },
+   "card_log": [
+    "2026-12-02 10:34:55.499-0300 12764 31916 AGA    Pie64_1 [StartingKernel] I: GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2"
+   ],
+   "close": {
+    "forced": [],
+    "how": "Android powered off (adb shell reboot -p); once its adb port closed, the window was closed and the process ended if still running, as the player's own lab wrapper does",
+    "android_off_s": 2.2,
+    "ended_after_android_off": [
+     "HD-Player.exe:12764"
+    ],
+    "main_exit_s": 12.7
+   },
+   "adb_server": {
+    "port": 5062,
+    "started": true,
+    "pids": [
+     15416
+    ]
+   },
+   "launch_cmd": "@echo off\r\nstart \"\" \"C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe\" --instance Pie64_1\r\n"
+  },
+  {
+   "label": "r3-K",
+   "player": "K",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:36:29",
+   "ended_local": "2026-12-02T10:37:12",
+   "window_s": 1.32,
+   "boot_s": 14.85,
+   "home_s": 15.46,
+   "serial": "emulator-5554",
+   "serial_proof": {
+    "console_port": 5554,
+    "avd": "-avd kemu, AVD home D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local",
+    "engine_pid": 31700
+   },
+   "serial_at_s": 9.84,
+   "window": {
+    "pid": 31700,
+    "title": "Kemu",
+    "class": "Qt653QWindowIcon",
+    "rect": [
+     293,
+     135,
+     1627,
+     897
+    ],
+    "process": "qemu-system-x86_64.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Kemu/sdk_phone64_x86_64_digitalis/emu64xa:Baklava/BP4A.251205.006/eng.kulopo:userdebug/test-keys",
+    "ro.product.model": "Kemu"
+   },
+   "focus": "mCurrentFocus=Window{8946094 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}",
+   "polls": {
+    "boot": 10,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 15.46,
+     "top": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+     "std": 24.08,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "2741a22a6016325271bf928575dfbe9295a67c6992bbcabb5e894ab371729838",
+   "machine_busy_cores_before": 0.42,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.073
+    ],
+    [
+     "MsMpEng.exe",
+     0.045
+    ],
+    [
+     "System",
+     0.03
+    ],
+    [
+     "dwm.exe",
+     0.02
+    ],
+    [
+     "claude.exe",
+     0.02
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.502,
+    [
+     [
+      "svchost.exe",
+      0.086
+     ],
+     [
+      "MsMpEng.exe",
+      0.083
+     ],
+     [
+      "System",
+      0.069
+     ],
+     [
+      "dwm.exe",
+      0.05
+     ],
+     [
+      "explorer.exe",
+      0.021
+     ],
+     [
+      "msedgewebview2.exe",
+      0.021
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:37:06",
+    "busy": []
+   },
+   "card_log": [
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "INFO   WHPX: XsaveFeatures=0x0000000000ffffdf query_hr=00000000 (XsaveSupport=1 XsaveSupervisorSupport=1)",
+    "WHPX: XSAVE force-disable SKIPPED (Stage-1 probe)",
+    "WHPX: using the user-mode APIC"
+   ],
+   "close": {
+    "forced": [],
+    "how": "engine window closed (CloseMainWindow); it powers Android off first",
+    "main_exit_s": 5.9
+   },
+   "adb_server": {
+    "port": 5063,
+    "started": true,
+    "pids": [
+     29840
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_ADB_SERVER_PORT=\"\r\nset \"QT_SCALE_FACTOR=\"\r\nset \"QT_QPA_PLATFORM=\"\r\nset \"LOCALAPPDATA=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local\"\r\nset \"ANDROID_USER_HOME=C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\k-android-user\"\r\nset \"ANDROID_EMU_VK_SELECT_GPU=NVIDIA GeForce RTX 4070 Ti SUPER\"\r\nset \"KEMU_WHPX_APIC=user\"\r\nset \"KEMU_WHPX_XSAVE_COMPAT=1\"\r\ncd /d \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\"\r\nstart \"\" \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\\Kemu.exe\"\r\n"
+  },
+  {
+   "label": "r3-L",
+   "player": "L",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:38:00",
+   "ended_local": "2026-12-02T10:38:47",
+   "window_s": 1.58,
+   "boot_s": 17.29,
+   "home_s": 18.96,
+   "serial": "127.0.0.1:5557",
+   "serial_proof": {
+    "vm_pid": 8072,
+    "listener_pid": 4984
+   },
+   "serial_at_s": 17.23,
+   "window": {
+    "pid": 3148,
+    "title": "rustemudroid-bench",
+    "class": "LDPlayerMainFrame",
+    "rect": [
+     156,
+     45,
+     1764,
+     988
+    ],
+    "process": "dnplayer.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "14",
+    "ro.build.version.sdk": "34",
+    "ro.build.fingerprint": "samsung/star2qltezh/star2qltechn:14/UQ1A.240205.11101510/ucsm.20261110.151005:user/release-keys",
+    "ro.product.model": "ROG Phone 7 Ultimate"
+   },
+   "focus": "mCurrentFocus=Window{1aeb008 u0 com.ldmnq.launcher3/com.android.launcher3.Launcher}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 18.96,
+     "top": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+     "std": 30.91,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "a415cce506e0960db7b590503d736ad10b9d31335efb31f4383017b3cae03830",
+   "machine_busy_cores_before": 0.499,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.092
+    ],
+    [
+     "chrome.exe",
+     0.066
+    ],
+    [
+     "MsMpEng.exe",
+     0.055
+    ],
+    [
+     "svchost.exe",
+     0.051
+    ],
+    [
+     "audiodg.exe",
+     0.036
+    ],
+    [
+     "System",
+     0.025
+    ]
+   ],
+   "other_programs_cores_boot": [
+    1.029,
+    [
+     [
+      "System",
+      0.101
+     ],
+     [
+      "svchost.exe",
+      0.093
+     ],
+     [
+      "explorer.exe",
+      0.092
+     ],
+     [
+      "dwm.exe",
+      0.084
+     ],
+     [
+      "MsMpEng.exe",
+      0.059
+     ],
+     [
+      "audiodg.exe",
+      0.034
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:38:41",
+    "busy": [
+     {
+      "pid": 8072,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 16.5
+     }
+    ]
+   },
+   "card_log": [],
+   "close": {
+    "forced": [],
+    "how": "ldconsole quit --index 1 (exit 0)",
+    "main_exit_s": 2.7
+   },
+   "adb_server": {
+    "port": 5064,
+    "started": true,
+    "pids": [
+     31284
+    ]
+   },
+   "launch_cmd": "@echo off\r\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\r\n"
+  },
+  {
+   "label": "r4-R",
+   "player": "R",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:39:35",
+   "ended_local": "2026-12-02T10:40:20",
+   "window_s": 1.14,
+   "boot_s": 16.35,
+   "home_s": 17.09,
+   "serial": "emulator-5570",
+   "serial_proof": {
+    "console_port": 5570,
+    "avd": "-avd RustEmuDroid, AVD home C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd",
+    "engine_pid": 13040
+   },
+   "serial_at_s": 9.63,
+   "window": {
+    "pid": 23616,
+    "title": "RustEmuDroid v1.2.0",
+    "class": "Window Class",
+    "rect": [
+     208,
+     208,
+     1288,
+     888
+    ],
+    "process": "rustemudroid.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "17",
+    "ro.build.version.sdk": "37",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "ro.product.model": "sdk_gphone64_x86_64"
+   },
+   "focus": "mCurrentFocus=Window{e74c4cb u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}",
+   "polls": {
+    "boot": 13,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 17.09,
+     "top": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+     "std": 23.3,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "36e8309914dccde453b84f2033a6daf12602a2bfa714bf4d39d23df17ab4bdc6",
+   "machine_busy_cores_before": 0.448,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.073
+    ],
+    [
+     "chrome.exe",
+     0.056
+    ],
+    [
+     "MsMpEng.exe",
+     0.037
+    ],
+    [
+     "System",
+     0.025
+    ],
+    [
+     "audiodg.exe",
+     0.022
+    ],
+    [
+     "claude.exe",
+     0.02
+    ]
+   ],
+   "other_programs_cores_boot": [
+    1.016,
+    [
+     [
+      "dwm.exe",
+      0.187
+     ],
+     [
+      "MsMpEng.exe",
+      0.159
+     ],
+     [
+      "System",
+      0.136
+     ],
+     [
+      "svchost.exe",
+      0.09
+     ],
+     [
+      "claude.exe",
+      0.063
+     ],
+     [
+      "audiodg.exe",
+      0.044
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:40:13",
+    "busy": []
+   },
+   "card_log": [
+    "Vulkan: NVIDIA GeForce RTX 4070 Ti SUPER (Dedicated).",
+    "Boot confirmed in 20.4s (emulator-5570, Android 17, sys.boot_completed=1).",
+    "Android's graphics card: NVIDIA GeForce RTX 4070 Ti SUPER (dedicated)",
+    "Android image: google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "INFO         | RustEmuDroid QA: requested cached Vulkan host allocations",
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "WARNING      | RustEmuDroid QA: cached mappable device-local Vulkan allocations active (v2), guest->host: 5->3",
+    "WARNING      | RustEmuDroid QA: Vulkan memory type table (mode 2): guest type 0 (0x0 heap 1) -> host type 0 (0x0 heap 1); guest type 1 (0x1 heap 0) -> host type 1 (0x1 heap 0); guest type 2 (0x6 heap 1) -> host type 3 (0xe heap 1); guest type 3 (0xe heap 1) -> host type 3 (0xe heap 1); guest type 4 (0x1 heap 0) -> host type 1 (0x1 heap 0) [AHB/ColorBuffer only]; guest type 5 (0x7 heap 0) -> host type 4 (0x7 heap 0) [allocates host type 3 (0xe heap 1)]",
+    "IND:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: vCPU placement mode=sets-high vcpu->cpus: 0->{8,9} 1->{10,11} 2->{12,13} 3->{14,15} default={0,1,2,3,4,5,6,7}",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized init vcpus=4",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized reset vcpus=4",
+    "WARNING      | RustEmuDroid QA: ASG consumer spin active, spin_us=3000"
+   ],
+   "close": {
+    "forced": [],
+    "how": "client window closed (CloseMainWindow)",
+    "main_exit_s": 6.3
+   },
+   "adb_server": {
+    "port": 5061,
+    "started": true,
+    "pids": [
+     29804
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_USER_HOME=\"\r\nset \"RUSTEMUDROID_PANEL=\"\r\nset \"RUSTEMUDROID_QA_WHPX_SYNC_TSC=1\"\r\nset \"RUSTEMUDROID_QA_WHPX_APIC=hv\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2\"\r\nset \"RUSTEMUDROID_QA_ASG_SPIN_US=3000\"\r\nset \"RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high\"\r\nset \"ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked\"\r\nset \"ANDROID_HOME=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_SDK_ROOT=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_ADB_SERVER_PORT=5061\"\r\nset \"RUSTEMUDROID_FIRST_CONSOLE_PORT=5570\"\r\ncd /d \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\"\r\n\"C:\\radev\\claude-lab\\boot120\\client\\rustemudroid.exe\" --sdk \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\" --lang en-us --state-dir \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\" ui > \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-client\\r4-R.log\" 2>&1\r\n"
+  },
+  {
+   "label": "r4-B",
+   "player": "B",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:41:08",
+   "ended_local": "2026-12-02T10:41:58",
+   "window_s": 2.51,
+   "boot_s": 10.38,
+   "home_s": 11.19,
+   "serial": "127.0.0.1:5565",
+   "serial_proof": {
+    "listener_pid": 30648,
+    "player_pid": 30648
+   },
+   "serial_at_s": 10.31,
+   "window": {
+    "pid": 30648,
+    "title": "RustEmuDroid Lab",
+    "class": "Qt672QWindowIcon",
+    "rect": [
+     143,
+     49,
+     1777,
+     983
+    ],
+    "process": "HD-Player.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "9",
+    "ro.build.version.sdk": "28",
+    "ro.build.fingerprint": "samsung/b0qxxx/b0q:9/TP1A.220624.014/S908EXXS2BWA2:user/release-keys",
+    "ro.product.model": "SM-S908E"
+   },
+   "focus": "mCurrentFocus=Window{9dbd12f u0 com.bluestacks.gamecenter/com.bluestacks.gamecenter.AppCenterActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 11.19,
+     "top": "com.bluestacks.gamecenter/.AppCenterActivity",
+     "std": 76.85,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "9bbacf430163e8b7bf179aefea881aff1b813604751d09068616c4e622e40707",
+   "machine_busy_cores_before": 0.918,
+   "top_before": [
+    [
+     "MsMpEng.exe",
+     0.183
+    ],
+    [
+     "claude.exe",
+     0.183
+    ],
+    [
+     "dwm.exe",
+     0.136
+    ],
+    [
+     "svchost.exe",
+     0.078
+    ],
+    [
+     "System",
+     0.055
+    ],
+    [
+     "svchost.exe",
+     0.037
+    ]
+   ],
+   "other_programs_cores_boot": [
+    1.05,
+    [
+     [
+      "System",
+      0.149
+     ],
+     [
+      "MsMpEng.exe",
+      0.141
+     ],
+     [
+      "svchost.exe",
+      0.112
+     ],
+     [
+      "dwm.exe",
+      0.084
+     ],
+     [
+      "claude.exe",
+      0.067
+     ],
+     [
+      "WmiPrvSE.exe",
+      0.038
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:41:41",
+    "busy": [
+     {
+      "pid": 30648,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 2.4
+     }
+    ]
+   },
+   "card_log": [
+    "2026-12-02 10:41:11.166-0300 30648 31488 AGA    Pie64_1 [StartingKernel] I: GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2"
+   ],
+   "close": {
+    "forced": [],
+    "how": "Android powered off (adb shell reboot -p); once its adb port closed, the window was closed and the process ended if still running, as the player's own lab wrapper does",
+    "android_off_s": 2.2,
+    "ended_after_android_off": [
+     "HD-Player.exe:30648"
+    ],
+    "main_exit_s": 12.8
+   },
+   "adb_server": {
+    "port": 5062,
+    "started": true,
+    "pids": [
+     28688
+    ]
+   },
+   "launch_cmd": "@echo off\r\nstart \"\" \"C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe\" --instance Pie64_1\r\n"
+  },
+  {
+   "label": "r4-K",
+   "player": "K",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:42:46",
+   "ended_local": "2026-12-02T10:43:28",
+   "window_s": 1.32,
+   "boot_s": 14.33,
+   "home_s": 15.55,
+   "serial": "emulator-5554",
+   "serial_proof": {
+    "console_port": 5554,
+    "avd": "-avd kemu, AVD home D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local",
+    "engine_pid": 12824
+   },
+   "serial_at_s": 9.87,
+   "window": {
+    "pid": 12824,
+    "title": "Kemu",
+    "class": "Qt653QWindowIcon",
+    "rect": [
+     293,
+     135,
+     1627,
+     897
+    ],
+    "process": "qemu-system-x86_64.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Kemu/sdk_phone64_x86_64_digitalis/emu64xa:Baklava/BP4A.251205.006/eng.kulopo:userdebug/test-keys",
+    "ro.product.model": "Kemu"
+   },
+   "focus": "mCurrentFocus=Window{3159721 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}",
+   "polls": {
+    "boot": 9,
+    "home": 2,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 14.4,
+     "top": "com.android.settings/.FallbackHome"
+    },
+    {
+     "at_s": 15.55,
+     "top": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+     "std": 24.52,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "0948c5314628737a462108d437ffbe388cbf57ba883f220b24fe9fb50be0c8f4",
+   "machine_busy_cores_before": 0.436,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.076
+    ],
+    [
+     "MsMpEng.exe",
+     0.056
+    ],
+    [
+     "claude.exe",
+     0.042
+    ],
+    [
+     "System",
+     0.039
+    ],
+    [
+     "dwm.exe",
+     0.039
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.606,
+    [
+     [
+      "MsMpEng.exe",
+      0.128
+     ],
+     [
+      "System",
+      0.083
+     ],
+     [
+      "svchost.exe",
+      0.082
+     ],
+     [
+      "claude.exe",
+      0.052
+     ],
+     [
+      "dwm.exe",
+      0.046
+     ],
+     [
+      "explorer.exe",
+      0.021
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:43:22",
+    "busy": []
+   },
+   "card_log": [
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "INFO         |   androidboot.hardware.angle_WHPX: XsaveFeatures=0x0000000000ffffdf query_hr=00000000 (XsaveSupport=1 XsaveSupervisorSupport=1)",
+    "WHPX: XSAVE force-disable SKIPPED (Stage-1 probe)",
+    "WHPX: using the user-mode APIC"
+   ],
+   "close": {
+    "forced": [],
+    "how": "engine window closed (CloseMainWindow); it powers Android off first",
+    "main_exit_s": 6.0
+   },
+   "adb_server": {
+    "port": 5063,
+    "started": true,
+    "pids": [
+     31244
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_ADB_SERVER_PORT=\"\r\nset \"QT_SCALE_FACTOR=\"\r\nset \"QT_QPA_PLATFORM=\"\r\nset \"LOCALAPPDATA=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local\"\r\nset \"ANDROID_USER_HOME=C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\k-android-user\"\r\nset \"ANDROID_EMU_VK_SELECT_GPU=NVIDIA GeForce RTX 4070 Ti SUPER\"\r\nset \"KEMU_WHPX_APIC=user\"\r\nset \"KEMU_WHPX_XSAVE_COMPAT=1\"\r\ncd /d \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\"\r\nstart \"\" \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\\Kemu.exe\"\r\n"
+  },
+  {
+   "label": "r4-L",
+   "player": "L",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:44:16",
+   "ended_local": "2026-12-02T10:44:59",
+   "window_s": 1.6,
+   "boot_s": 16.27,
+   "home_s": 18.51,
+   "serial": "127.0.0.1:5557",
+   "serial_proof": {
+    "vm_pid": 30292,
+    "listener_pid": 27328
+   },
+   "serial_at_s": 16.06,
+   "window": {
+    "pid": 11032,
+    "title": "rustemudroid-bench",
+    "class": "LDPlayerMainFrame",
+    "rect": [
+     156,
+     45,
+     1764,
+     988
+    ],
+    "process": "dnplayer.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "14",
+    "ro.build.version.sdk": "34",
+    "ro.build.fingerprint": "samsung/star2qltezh/star2qltechn:14/UQ1A.240205.11101510/ucsm.20261110.151005:user/release-keys",
+    "ro.product.model": "ROG Phone 7 Ultimate"
+   },
+   "focus": "mCurrentFocus=Window{2a89c8f u0 com.ldmnq.launcher3/com.android.launcher3.Launcher}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 18.51,
+     "top": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+     "std": 31.63,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "dab1e970a56eee1af59f6613feb104ed33b24129c95ecf0dd6ac5bd5ab6a4c8d",
+   "machine_busy_cores_before": 0.498,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.076
+    ],
+    [
+     "dwm.exe",
+     0.055
+    ],
+    [
+     "claude.exe",
+     0.052
+    ],
+    [
+     "audiodg.exe",
+     0.044
+    ],
+    [
+     "MsMpEng.exe",
+     0.039
+    ],
+    [
+     "System",
+     0.037
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.977,
+    [
+     [
+      "explorer.exe",
+      0.116
+     ],
+     [
+      "System",
+      0.102
+     ],
+     [
+      "dwm.exe",
+      0.096
+     ],
+     [
+      "svchost.exe",
+      0.086
+     ],
+     [
+      "MsMpEng.exe",
+      0.051
+     ],
+     [
+      "audiodg.exe",
+      0.046
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:44:56",
+    "busy": [
+     {
+      "pid": 30292,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 14.3
+     }
+    ]
+   },
+   "card_log": [],
+   "close": {
+    "forced": [],
+    "how": "ldconsole quit --index 1 (exit 0)",
+    "main_exit_s": 2.7
+   },
+   "adb_server": {
+    "port": 5064,
+    "started": true,
+    "pids": [
+     29008
+    ]
+   },
+   "launch_cmd": "@echo off\r\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\r\n"
+  },
+  {
+   "label": "r5-R",
+   "player": "R",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:45:47",
+   "ended_local": "2026-12-02T10:46:33",
+   "window_s": 1.12,
+   "boot_s": 15.95,
+   "home_s": 17.42,
+   "serial": "emulator-5570",
+   "serial_proof": {
+    "console_port": 5570,
+    "avd": "-avd RustEmuDroid, AVD home C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd",
+    "engine_pid": 25740
+   },
+   "serial_at_s": 9.77,
+   "window": {
+    "pid": 29808,
+    "title": "RustEmuDroid v1.2.0",
+    "class": "Window Class",
+    "rect": [
+     78,
+     78,
+     1158,
+     758
+    ],
+    "process": "rustemudroid.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "17",
+    "ro.build.version.sdk": "37",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "ro.product.model": "sdk_gphone64_x86_64"
+   },
+   "focus": "mCurrentFocus=Window{ca2214f u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}",
+   "polls": {
+    "boot": 12,
+    "home": 2,
+    "screens": 2
+   },
+   "home_polls": [
+    {
+     "at_s": 16.32,
+     "top": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+     "std": 5.68,
+     "nearest_bootanim_mad": null,
+     "home": false
+    },
+    {
+     "at_s": 17.42,
+     "top": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+     "std": 28.56,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "a1a66cf35191bf464aa9a3d511a1ee5d0e5ca2d42f6db0c60f6d85c34a38dbb6",
+   "machine_busy_cores_before": 0.524,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.081
+    ],
+    [
+     "dwm.exe",
+     0.067
+    ],
+    [
+     "System",
+     0.056
+    ],
+    [
+     "claude.exe",
+     0.056
+    ],
+    [
+     "MsMpEng.exe",
+     0.055
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.991,
+    [
+     [
+      "MsMpEng.exe",
+      0.229
+     ],
+     [
+      "dwm.exe",
+      0.186
+     ],
+     [
+      "System",
+      0.125
+     ],
+     [
+      "svchost.exe",
+      0.091
+     ],
+     [
+      "claude.exe",
+      0.056
+     ],
+     [
+      "audiodg.exe",
+      0.035
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:46:26",
+    "busy": []
+   },
+   "card_log": [
+    "Vulkan: NVIDIA GeForce RTX 4070 Ti SUPER (Dedicated).",
+    "Boot confirmed in 20.7s (emulator-5570, Android 17, sys.boot_completed=1).",
+    "Android's graphics card: NVIDIA GeForce RTX 4070 Ti SUPER (dedicated)",
+    "Android image: google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "INFO         | RustEmuDroid QA: requested cached Vulkan host allocations",
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "WARNING      | RustEmuDroid QA: cached mappable device-local Vulkan allocations active (v2), guest->host: 5->3",
+    "WARNING      | RustEmuDroid QA: Vulkan memory type table (mode 2): guest type 0 (0x0 heap 1) -> host type 0 (0x0 heap 1); guest type 1 (0x1 heap 0) -> host type 1 (0x1 heap 0); guest type 2 (0x6 heap 1) -> host type 3 (0xe heap 1); guest type 3 (0xe heap 1) -> host type 3 (0xe heap 1); guest type 4 (0x1 heap 0) -> host type 1 (0x1 heap 0) [AHB/ColorBuffer only]; guest type 5 (0x7 heap 0) -> host type 4 (0x7 heap 0) [allocates host type 3 (0xe heap 1)]",
+    "INFO    D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: vCPU placement mode=sets-high vcpu->cpus: 0->{8,9} 1->{10,11} 2->{12,13} 3->{14,15} default={0,1,2,3,4,5,6,7}",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized init vcpus=4",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized reset vcpus=4",
+    "WARNING      | RustEmuDroid QA: ASG consumer spin active, spin_us=3000"
+   ],
+   "close": {
+    "forced": [],
+    "how": "client window closed (CloseMainWindow)",
+    "main_exit_s": 6.4
+   },
+   "adb_server": {
+    "port": 5061,
+    "started": true,
+    "pids": [
+     16056
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_USER_HOME=\"\r\nset \"RUSTEMUDROID_PANEL=\"\r\nset \"RUSTEMUDROID_QA_WHPX_SYNC_TSC=1\"\r\nset \"RUSTEMUDROID_QA_WHPX_APIC=hv\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2\"\r\nset \"RUSTEMUDROID_QA_ASG_SPIN_US=3000\"\r\nset \"RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high\"\r\nset \"ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked\"\r\nset \"ANDROID_HOME=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_SDK_ROOT=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_ADB_SERVER_PORT=5061\"\r\nset \"RUSTEMUDROID_FIRST_CONSOLE_PORT=5570\"\r\ncd /d \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\"\r\n\"C:\\radev\\claude-lab\\boot120\\client\\rustemudroid.exe\" --sdk \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\" --lang en-us --state-dir \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\" ui > \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-client\\r5-R.log\" 2>&1\r\n"
+  },
+  {
+   "label": "r5-B",
+   "player": "B",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:47:21",
+   "ended_local": "2026-12-02T10:48:10",
+   "window_s": 2.56,
+   "boot_s": 10.34,
+   "home_s": 11.05,
+   "serial": "127.0.0.1:5565",
+   "serial_proof": {
+    "listener_pid": 29808,
+    "player_pid": 29808
+   },
+   "serial_at_s": 10.23,
+   "window": {
+    "pid": 29808,
+    "title": "RustEmuDroid Lab",
+    "class": "Qt672QWindowIcon",
+    "rect": [
+     143,
+     49,
+     1777,
+     983
+    ],
+    "process": "HD-Player.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "9",
+    "ro.build.version.sdk": "28",
+    "ro.build.fingerprint": "samsung/b0qxxx/b0q:9/TP1A.220624.014/S908EXXS2BWA2:user/release-keys",
+    "ro.product.model": "SM-S908E"
+   },
+   "focus": "mCurrentFocus=Window{83691a6 u0 com.bluestacks.gamecenter/com.bluestacks.gamecenter.AppCenterActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 11.05,
+     "top": "com.bluestacks.gamecenter/.AppCenterActivity",
+     "std": 77.25,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "57e863db5834800ec5d1eaa371c12cb7c66802f8e2bdadd9db5a9e088be2cdcd",
+   "machine_busy_cores_before": 0.553,
+   "top_before": [
+    [
+     "claude.exe",
+     0.083
+    ],
+    [
+     "svchost.exe",
+     0.072
+    ],
+    [
+     "dwm.exe",
+     0.053
+    ],
+    [
+     "MsMpEng.exe",
+     0.045
+    ],
+    [
+     "svchost.exe",
+     0.036
+    ],
+    [
+     "System",
+     0.023
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.942,
+    [
+     [
+      "System",
+      0.122
+     ],
+     [
+      "MsMpEng.exe",
+      0.105
+     ],
+     [
+      "svchost.exe",
+      0.1
+     ],
+     [
+      "dwm.exe",
+      0.058
+     ],
+     [
+      "explorer.exe",
+      0.025
+     ],
+     [
+      "NVIDIA Overlay.exe",
+      0.025
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:47:53",
+    "busy": [
+     {
+      "pid": 29808,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 2.5
+     }
+    ]
+   },
+   "card_log": [
+    "2026-12-02 10:47:24.042-0300 29808 29260 AGA    Pie64_1 [StartingKernel] I: GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2"
+   ],
+   "close": {
+    "forced": [],
+    "how": "Android powered off (adb shell reboot -p); once its adb port closed, the window was closed and the process ended if still running, as the player's own lab wrapper does",
+    "android_off_s": 1.2,
+    "ended_after_android_off": [
+     "HD-Player.exe:29808"
+    ],
+    "main_exit_s": 11.8
+   },
+   "adb_server": {
+    "port": 5062,
+    "started": true,
+    "pids": [
+     19780
+    ]
+   },
+   "launch_cmd": "@echo off\r\nstart \"\" \"C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe\" --instance Pie64_1\r\n"
+  },
+  {
+   "label": "r5-K",
+   "player": "K",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:48:58",
+   "ended_local": "2026-12-02T10:49:41",
+   "window_s": 1.39,
+   "boot_s": 14.98,
+   "home_s": 16.16,
+   "serial": "emulator-5554",
+   "serial_proof": {
+    "console_port": 5554,
+    "avd": "-avd kemu, AVD home D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local",
+    "engine_pid": 26408
+   },
+   "serial_at_s": 9.96,
+   "window": {
+    "pid": 26408,
+    "title": "Kemu",
+    "class": "Qt653QWindowIcon",
+    "rect": [
+     293,
+     135,
+     1627,
+     897
+    ],
+    "process": "qemu-system-x86_64.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Kemu/sdk_phone64_x86_64_digitalis/emu64xa:Baklava/BP4A.251205.006/eng.kulopo:userdebug/test-keys",
+    "ro.product.model": "Kemu"
+   },
+   "focus": "mCurrentFocus=Window{3a17338 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}",
+   "polls": {
+    "boot": 10,
+    "home": 2,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 15.12,
+     "top": "com.android.settings/.FallbackHome"
+    },
+    {
+     "at_s": 16.16,
+     "top": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+     "std": 24.62,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "2a3b5a1ac434cf865760643158f6cee12596d6c337dcf9ab4e57d696614cc318",
+   "machine_busy_cores_before": 0.512,
+   "top_before": [
+    [
+     "claude.exe",
+     0.08
+    ],
+    [
+     "svchost.exe",
+     0.078
+    ],
+    [
+     "MsMpEng.exe",
+     0.073
+    ],
+    [
+     "System",
+     0.058
+    ],
+    [
+     "dwm.exe",
+     0.05
+    ],
+    [
+     "nvcontainer.exe",
+     0.025
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.693,
+    [
+     [
+      "MsMpEng.exe",
+      0.118
+     ],
+     [
+      "System",
+      0.106
+     ],
+     [
+      "explorer.exe",
+      0.085
+     ],
+     [
+      "svchost.exe",
+      0.083
+     ],
+     [
+      "dwm.exe",
+      0.052
+     ],
+     [
+      "claude.exe",
+      0.044
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:49:35",
+    "busy": []
+   },
+   "card_log": [
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "INFOWHPX: XsaveFeatures=0x0000000000ffffdf query_hr=00000000 (XsaveSupport=1 XsaveSupervisorSupport=1)",
+    "WHPX: XSAVE force-disable SKIPPED (Stage-1 probe)",
+    "WHPX: using the user-mode APIC"
+   ],
+   "close": {
+    "forced": [],
+    "how": "engine window closed (CloseMainWindow); it powers Android off first",
+    "main_exit_s": 5.9
+   },
+   "adb_server": {
+    "port": 5063,
+    "started": true,
+    "pids": [
+     3096
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_ADB_SERVER_PORT=\"\r\nset \"QT_SCALE_FACTOR=\"\r\nset \"QT_QPA_PLATFORM=\"\r\nset \"LOCALAPPDATA=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local\"\r\nset \"ANDROID_USER_HOME=C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\k-android-user\"\r\nset \"ANDROID_EMU_VK_SELECT_GPU=NVIDIA GeForce RTX 4070 Ti SUPER\"\r\nset \"KEMU_WHPX_APIC=user\"\r\nset \"KEMU_WHPX_XSAVE_COMPAT=1\"\r\ncd /d \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\"\r\nstart \"\" \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\\Kemu.exe\"\r\n"
+  },
+  {
+   "label": "r5-L",
+   "player": "L",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:50:29",
+   "ended_local": "2026-12-02T10:51:13",
+   "window_s": 1.58,
+   "boot_s": 17.37,
+   "home_s": 19.2,
+   "serial": "127.0.0.1:5557",
+   "serial_proof": {
+    "vm_pid": 28704,
+    "listener_pid": 30588
+   },
+   "serial_at_s": 17.32,
+   "window": {
+    "pid": 27768,
+    "title": "rustemudroid-bench",
+    "class": "LDPlayerMainFrame",
+    "rect": [
+     156,
+     45,
+     1764,
+     988
+    ],
+    "process": "dnplayer.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "14",
+    "ro.build.version.sdk": "34",
+    "ro.build.fingerprint": "samsung/star2qltezh/star2qltechn:14/UQ1A.240205.11101510/ucsm.20261110.151005:user/release-keys",
+    "ro.product.model": "ROG Phone 7 Ultimate"
+   },
+   "focus": "mCurrentFocus=Window{92126ea u0 com.ldmnq.launcher3/com.android.launcher3.Launcher}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 19.2,
+     "top": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+     "std": 31.32,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "4f8bf9d77e50ed75c82bbcb155ff6d1b7b7428511719b39d9da9e3bd6073a0b8",
+   "machine_busy_cores_before": 0.637,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.084
+    ],
+    [
+     "dwm.exe",
+     0.064
+    ],
+    [
+     "claude.exe",
+     0.061
+    ],
+    [
+     "svchost.exe",
+     0.055
+    ],
+    [
+     "MsMpEng.exe",
+     0.047
+    ],
+    [
+     "System",
+     0.036
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.923,
+    [
+     [
+      "explorer.exe",
+      0.099
+     ],
+     [
+      "System",
+      0.096
+     ],
+     [
+      "dwm.exe",
+      0.09
+     ],
+     [
+      "svchost.exe",
+      0.084
+     ],
+     [
+      "MsMpEng.exe",
+      0.057
+     ],
+     [
+      "NVIDIA Overlay.exe",
+      0.027
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:51:10",
+    "busy": [
+     {
+      "pid": 28704,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 16.6
+     }
+    ]
+   },
+   "card_log": [],
+   "close": {
+    "forced": [],
+    "how": "ldconsole quit --index 1 (exit 0)",
+    "main_exit_s": 2.8
+   },
+   "adb_server": {
+    "port": 5064,
+    "started": true,
+    "pids": [
+     11528
+    ]
+   },
+   "launch_cmd": "@echo off\r\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\r\n"
+  },
+  {
+   "label": "r6-R",
+   "player": "R",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:52:01",
+   "ended_local": "2026-12-02T10:52:46",
+   "window_s": 1.04,
+   "boot_s": 16.36,
+   "home_s": 16.79,
+   "serial": "emulator-5570",
+   "serial_proof": {
+    "console_port": 5570,
+    "avd": "-avd RustEmuDroid, AVD home C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\\avd",
+    "engine_pid": 23012
+   },
+   "serial_at_s": 9.62,
+   "window": {
+    "pid": 10528,
+    "title": "RustEmuDroid v1.2.0",
+    "class": "Window Class",
+    "rect": [
+     26,
+     26,
+     1106,
+     706
+    ],
+    "process": "rustemudroid.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "17",
+    "ro.build.version.sdk": "37",
+    "ro.build.fingerprint": "google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "ro.product.model": "sdk_gphone64_x86_64"
+   },
+   "focus": "mCurrentFocus=Window{6275b0c u0 com.google.android.apps.nexuslauncher/com.google.android.apps.nexuslauncher.NexusLauncherActivity}",
+   "polls": {
+    "boot": 13,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 16.79,
+     "top": "com.google.android.apps.nexuslauncher/.NexusLauncherActivity",
+     "std": 25.16,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "f6f072b7f397fc1ad8a99a36fb8918bf7206e105d5b3d89db5a661a4b93e21d8",
+   "machine_busy_cores_before": 0.407,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.076
+    ],
+    [
+     "System",
+     0.037
+    ],
+    [
+     "audiodg.exe",
+     0.036
+    ],
+    [
+     "dwm.exe",
+     0.034
+    ],
+    [
+     "nvcontainer.exe",
+     0.023
+    ],
+    [
+     "MsMpEng.exe",
+     0.02
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.916,
+    [
+     [
+      "MsMpEng.exe",
+      0.171
+     ],
+     [
+      "dwm.exe",
+      0.169
+     ],
+     [
+      "System",
+      0.146
+     ],
+     [
+      "chrome.exe",
+      0.124
+     ],
+     [
+      "svchost.exe",
+      0.088
+     ],
+     [
+      "audiodg.exe",
+      0.047
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:52:39",
+    "busy": []
+   },
+   "card_log": [
+    "Vulkan: NVIDIA GeForce RTX 4070 Ti SUPER (Dedicated).",
+    "Boot confirmed in 20.7s (emulator-5570, Android 17, sys.boot_completed=1).",
+    "Android's graphics card: NVIDIA GeForce RTX 4070 Ti SUPER (dedicated)",
+    "Android image: google/sdk_gphone64_x86_64/emu64xa:17/CE2A.260420.051.A2/16418371:user/release-keys",
+    "INFO         | RustEmuDroid QA: requested cached Vulkan host allocations",
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "WARNING      | RustEmuDroid QA: cached mappable device-local Vulkan allocations active (v2), guest->host: 5->3",
+    "WARNING      | RustEmuDroid QA: Vulkan memory type table (mode 2): guest type 0 (0x0 heap 1) -> host type 0 (0x0 heap 1); guest type 1 (0x1 heap 0) -> host type 1 (0x1 heap 0); guest type 2 (0x6 heap 1) -> host type 3 (0xe heap 1); guest type 3 (0xe heap 1) -> host type 3 (0xe heap 1); guest type 4 (0x1 heap 0) -> host type 1 (0x1 heap 0) [AHB/ColorBuffer only]; guest type 5 (0x7 heap 0) -> host type 4 (0x7 heap 0) [allocates host type 3 (0xe heap 1)]",
+    "IND:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: WHPX local APIC emulated by the hypervisor (xAPIC)",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: RustEmuDroid QA: vCPU placement mode=sets-high vcpu->cpus: 0->{8,9} 1->{10,11} 2->{12,13} 3->{14,15} default={0,1,2,3,4,5,6,7}",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized init vcpus=4",
+    "D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\\emulator\\qemu\\windows-x86_64\\qemu-system-x86_64.exe: info: WHPX TSC QA: synchronized reset vcpus=4",
+    "WARNING      | RustEmuDroid QA: ASG consumer spin active, spin_us=3000"
+   ],
+   "close": {
+    "forced": [],
+    "how": "client window closed (CloseMainWindow)",
+    "main_exit_s": 6.4
+   },
+   "adb_server": {
+    "port": 5061,
+    "started": true,
+    "pids": [
+     32428
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_USER_HOME=\"\r\nset \"RUSTEMUDROID_PANEL=\"\r\nset \"RUSTEMUDROID_QA_WHPX_SYNC_TSC=1\"\r\nset \"RUSTEMUDROID_QA_WHPX_APIC=hv\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_HOST=1\"\r\nset \"RUSTEMUDROID_QA_VULKAN_CACHED_DEVICE_LOCAL=2\"\r\nset \"RUSTEMUDROID_QA_ASG_SPIN_US=3000\"\r\nset \"RUSTEMUDROID_QA_VCPU_PLACEMENT=sets-high\"\r\nset \"ANDROID_EMULATOR_FEATURES=VulkanNativeSwapchain,-QuickbootFileBacked\"\r\nset \"ANDROID_HOME=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_SDK_ROOT=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\"\r\nset \"ANDROID_ADB_SERVER_PORT=5061\"\r\nset \"RUSTEMUDROID_FIRST_CONSOLE_PORT=5570\"\r\ncd /d \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\"\r\n\"C:\\radev\\claude-lab\\boot120\\client\\rustemudroid.exe\" --sdk \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\stk-arms-mailbox-0220\\stages\\eng-abcdhlijno2l2pqr-01\\sdk\" --lang en-us --state-dir \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-profile\" ui > \"C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\r-client\\r6-R.log\" 2>&1\r\n"
+  },
+  {
+   "label": "r6-B",
+   "player": "B",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:53:34",
+   "ended_local": "2026-12-02T10:54:23",
+   "window_s": 2.56,
+   "boot_s": 10.15,
+   "home_s": 10.77,
+   "serial": "127.0.0.1:5565",
+   "serial_proof": {
+    "listener_pid": 14992,
+    "player_pid": 14992
+   },
+   "serial_at_s": 10.1,
+   "window": {
+    "pid": 14992,
+    "title": "RustEmuDroid Lab",
+    "class": "Qt672QWindowIcon",
+    "rect": [
+     143,
+     49,
+     1777,
+     983
+    ],
+    "process": "HD-Player.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "9",
+    "ro.build.version.sdk": "28",
+    "ro.build.fingerprint": "samsung/b0qxxx/b0q:9/TP1A.220624.014/S908EXXS2BWA2:user/release-keys",
+    "ro.product.model": "SM-S908E"
+   },
+   "focus": "mCurrentFocus=Window{244f782 u0 com.bluestacks.gamecenter/com.bluestacks.gamecenter.AppCenterActivity}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 10.77,
+     "top": "com.bluestacks.gamecenter/.AppCenterActivity",
+     "std": 74.87,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "408be384a337a9418fc71b30f58ee21192d83b40947a9b9c8cd171712293eb73",
+   "machine_busy_cores_before": 0.395,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.076
+    ],
+    [
+     "MsMpEng.exe",
+     0.059
+    ],
+    [
+     "System",
+     0.036
+    ],
+    [
+     "dwm.exe",
+     0.036
+    ],
+    [
+     "claude.exe",
+     0.031
+    ],
+    [
+     "audiodg.exe",
+     0.027
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.899,
+    [
+     [
+      "System",
+      0.125
+     ],
+     [
+      "svchost.exe",
+      0.093
+     ],
+     [
+      "MsMpEng.exe",
+      0.062
+     ],
+     [
+      "dwm.exe",
+      0.059
+     ],
+     [
+      "chrome.exe",
+      0.038
+     ],
+     [
+      "explorer.exe",
+      0.03
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:54:06",
+    "busy": []
+   },
+   "card_log": [
+    "2026-12-02 10:53:36.877-0300 14992 27356 AGA    Pie64_1 [StartingKernel] I: GL_RENDERER = NVIDIA GeForce RTX 4070 Ti SUPER/PCIe/SSE2"
+   ],
+   "close": {
+    "forced": [],
+    "how": "Android powered off (adb shell reboot -p); once its adb port closed, the window was closed and the process ended if still running, as the player's own lab wrapper does",
+    "android_off_s": 1.2,
+    "ended_after_android_off": [
+     "HD-Player.exe:14992"
+    ],
+    "main_exit_s": 11.8
+   },
+   "adb_server": {
+    "port": 5062,
+    "started": true,
+    "pids": [
+     10404
+    ]
+   },
+   "launch_cmd": "@echo off\r\nstart \"\" \"C:\\Program Files\\BlueStacks_nxt\\HD-Player.exe\" --instance Pie64_1\r\n"
+  },
+  {
+   "label": "r6-K",
+   "player": "K",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:55:11",
+   "ended_local": "2026-12-02T10:55:53",
+   "window_s": 1.12,
+   "boot_s": 14.31,
+   "home_s": 15.31,
+   "serial": "emulator-5554",
+   "serial_proof": {
+    "console_port": 5554,
+    "avd": "-avd kemu, AVD home D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local",
+    "engine_pid": 5380
+   },
+   "serial_at_s": 9.84,
+   "window": {
+    "pid": 5380,
+    "title": "Kemu",
+    "class": "Qt653QWindowIcon",
+    "rect": [
+     293,
+     135,
+     1627,
+     897
+    ],
+    "process": "qemu-system-x86_64.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "16",
+    "ro.build.version.sdk": "36",
+    "ro.build.fingerprint": "Kemu/sdk_phone64_x86_64_digitalis/emu64xa:Baklava/BP4A.251205.006/eng.kulopo:userdebug/test-keys",
+    "ro.product.model": "Kemu"
+   },
+   "focus": "mCurrentFocus=Window{23a6193 u0 com.android.launcher3/com.android.launcher3.uioverrides.QuickstepLauncher}",
+   "polls": {
+    "boot": 9,
+    "home": 2,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 14.43,
+     "top": "com.android.settings/.FallbackHome"
+    },
+    {
+     "at_s": 15.31,
+     "top": "com.android.launcher3/.uioverrides.QuickstepLauncher",
+     "std": 24.08,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "2741a22a6016325271bf928575dfbe9295a67c6992bbcabb5e894ab371729838",
+   "machine_busy_cores_before": 0.47,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.075
+    ],
+    [
+     "MsMpEng.exe",
+     0.05
+    ],
+    [
+     "System",
+     0.039
+    ],
+    [
+     "dwm.exe",
+     0.039
+    ],
+    [
+     "claude.exe",
+     0.027
+    ],
+    [
+     "audiodg.exe",
+     0.025
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.504,
+    [
+     [
+      "svchost.exe",
+      0.091
+     ],
+     [
+      "MsMpEng.exe",
+      0.083
+     ],
+     [
+      "System",
+      0.063
+     ],
+     [
+      "dwm.exe",
+      0.032
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:55:47",
+    "busy": []
+   },
+   "card_log": [
+    "INFO         | Selecting Vulkan device: NVIDIA GeForce RTX 4070 Ti SUPER, Version: 1.4.341",
+    "INFO WHPX: XsaveFeatures=0x0000000000ffffdf query_hr=00000000 (XsaveSupport=1 XsaveSupervisorSupport=1)",
+    "WHPX: XSAVE force-disable SKIPPED (Stage-1 probe)",
+    "WHPX: using the user-mode APIC"
+   ],
+   "close": {
+    "forced": [],
+    "how": "engine window closed (CloseMainWindow); it powers Android off first",
+    "main_exit_s": 5.9
+   },
+   "adb_server": {
+    "port": 5063,
+    "started": true,
+    "pids": [
+     6768
+    ]
+   },
+   "launch_cmd": "@echo off\r\nset \"ANDROID_HOME=\"\r\nset \"ANDROID_SDK_ROOT=\"\r\nset \"ANDROID_AVD_HOME=\"\r\nset \"ANDROID_EMULATOR_HOME=\"\r\nset \"ANDROID_ADB_SERVER_PORT=\"\r\nset \"QT_SCALE_FACTOR=\"\r\nset \"QT_QPA_PLATFORM=\"\r\nset \"LOCALAPPDATA=D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\run\\local\"\r\nset \"ANDROID_USER_HOME=C:\\radev\\claude-lab\\boot120\\sessions\\bootb4\\k-android-user\"\r\nset \"ANDROID_EMU_VK_SELECT_GPU=NVIDIA GeForce RTX 4070 Ti SUPER\"\r\nset \"KEMU_WHPX_APIC=user\"\r\nset \"KEMU_WHPX_XSAVE_COMPAT=1\"\r\ncd /d \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\"\r\nstart \"\" \"D:\\Desktop\\RustEmuDroid\\.rustemudroid\\qa\\kemu-original-90hz\\runtime\\Kemu.exe\"\r\n"
+  },
+  {
+   "label": "r6-L",
+   "player": "L",
+   "counted": true,
+   "status": "ok",
+   "started_local": "2026-12-02T10:56:41",
+   "ended_local": "2026-12-02T10:57:27",
+   "window_s": 1.57,
+   "boot_s": 16.1,
+   "home_s": 18.03,
+   "serial": "127.0.0.1:5557",
+   "serial_proof": {
+    "vm_pid": 32636,
+    "listener_pid": 28808
+   },
+   "serial_at_s": 15.96,
+   "window": {
+    "pid": 13372,
+    "title": "rustemudroid-bench",
+    "class": "LDPlayerMainFrame",
+    "rect": [
+     156,
+     45,
+     1764,
+     988
+    ],
+    "process": "dnplayer.exe"
+   },
+   "identity": {
+    "ro.build.version.release": "14",
+    "ro.build.version.sdk": "34",
+    "ro.build.fingerprint": "samsung/star2qltezh/star2qltechn:14/UQ1A.240205.11101510/ucsm.20261110.151005:user/release-keys",
+    "ro.product.model": "ROG Phone 7 Ultimate"
+   },
+   "focus": "mCurrentFocus=Window{59d3a5d u0 com.ldmnq.launcher3/com.android.launcher3.Launcher}",
+   "polls": {
+    "boot": 1,
+    "home": 1,
+    "screens": 1
+   },
+   "home_polls": [
+    {
+     "at_s": 18.03,
+     "top": "com.ldmnq.launcher3/com.android.launcher3.Launcher",
+     "std": 30.81,
+     "nearest_bootanim_mad": null,
+     "home": true
+    }
+   ],
+   "home_frame_sha256": "52a4a84142888a43c2ca24e871647908b1b1ee7bfbc094950e45f0af74c60831",
+   "machine_busy_cores_before": 0.403,
+   "top_before": [
+    [
+     "svchost.exe",
+     0.081
+    ],
+    [
+     "MsMpEng.exe",
+     0.05
+    ],
+    [
+     "svchost.exe",
+     0.044
+    ],
+    [
+     "dwm.exe",
+     0.034
+    ],
+    [
+     "System",
+     0.027
+    ]
+   ],
+   "other_programs_cores_boot": [
+    0.918,
+    [
+     [
+      "explorer.exe",
+      0.113
+     ],
+     [
+      "svchost.exe",
+      0.091
+     ],
+     [
+      "System",
+      0.088
+     ],
+     [
+      "dwm.exe",
+      0.081
+     ],
+     [
+      "MsMpEng.exe",
+      0.058
+     ],
+     [
+      "NVIDIA Overlay.exe",
+      0.026
+     ]
+    ]
+   ],
+   "lingering_at_start": [],
+   "lingering_other_players": {},
+   "power_overlay": "ded574b5-45a0-4f42-8737-46345c09c238",
+   "displays": [
+    {
+     "device": "\\\\.\\DISPLAY1",
+     "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+     "rect": [
+      0,
+      0,
+      1920,
+      1080
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": true
+    },
+    {
+     "device": "\\\\.\\DISPLAY5",
+     "adapter": "AMD Radeon 780M Graphics",
+     "rect": [
+      0,
+      -1080,
+      1920,
+      0
+     ],
+     "mode": [
+      1920,
+      1080
+     ],
+     "hz": 120,
+     "primary": false
+    }
+   ],
+   "gpu": {
+    "at": "2026-12-02T10:57:21",
+    "busy": [
+     {
+      "pid": 32636,
+      "adapter": "NVIDIA GeForce RTX 4070 Ti SUPER",
+      "engine": "3d",
+      "percent": 15.9
+     }
+    ]
+   },
+   "card_log": [],
+   "close": {
+    "forced": [],
+    "how": "ldconsole quit --index 1 (exit 0)",
+    "main_exit_s": 2.7
+   },
+   "adb_server": {
+    "port": 5064,
+    "started": true,
+    "pids": [
+     5732
+    ]
+   },
+   "launch_cmd": "@echo off\r\n\"C:\\LDPlayer\\LDPlayer14\\ldconsole.exe\" launch --name rustemudroid-bench\r\n"
+  }
+ ]
+}
