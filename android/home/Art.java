@@ -71,6 +71,7 @@ final class Art {
     /** Fills with `inner` at 30 % / 20 % of the box fading to `outer`. */
     Shape radial(int inner, int outer) {
       radial = new int[] {inner, outer, outer};
+      fill.setColor(0xff000000); // The paint's alpha scales the gradient.
       return this;
     }
 

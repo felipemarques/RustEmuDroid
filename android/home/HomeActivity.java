@@ -125,7 +125,7 @@ public final class HomeActivity extends Activity {
       heroArt = Math.min(Math.round(hero * 0.56f), Math.round(main * 0.3f));
       heroV = compact ? 16 : 30;
       heroH = compact ? 18 : 34;
-      gameColumn = compact ? 140 : 180;
+      gameColumn = compact ? 128 : 180;
       appColumn = compact ? 84 : 96;
       icon = compact ? 54 : 62;
       search = compact ? 40 : 44;
@@ -539,9 +539,12 @@ public final class HomeActivity extends Activity {
       for (Entry e : all)
         if (last(e) > last(hero))
           hero = e;
-      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, px(sizes.hero));
+      // At least the design's height; taller when the text needs it (large fonts, short screens).
+      View panel = hero(hero, last(hero) > 0);
+      panel.setMinimumHeight(px(sizes.hero));
+      LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
       params.bottomMargin = px(sizes.gap);
-      content.addView(hero(hero, last(hero) > 0), params);
+      content.addView(panel, params);
     }
     Views.Grid grid = games ? new Views.Grid(this, px(sizes.gameColumn), px(14), px(14))
                             : new Views.Grid(this, px(sizes.appColumn), px(12), px(18));
@@ -621,8 +624,10 @@ public final class HomeActivity extends Activity {
     LinearLayout text = new LinearLayout(this);
     text.setOrientation(LinearLayout.VERTICAL);
     text.setGravity(Gravity.BOTTOM);
+    text.setClipToPadding(false); // The button's light reaches into the padding.
+    text.setClipChildren(false);
     text.setPadding(px(sizes.heroH), px(sizes.heroV), px(sizes.heroH), px(sizes.heroV));
-    FrameLayout.LayoutParams textParams = new FrameLayout.LayoutParams(-1, -1);
+    FrameLayout.LayoutParams textParams = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM);
     if (!e.banner)
       textParams.rightMargin = art + px(sizes.heroH) / 2;
     hero.addView(text, textParams);
