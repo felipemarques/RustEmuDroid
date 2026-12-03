@@ -68,6 +68,10 @@ const CATALOG_NAMES: &[(usize, &str)] = &[
         6,
         "b048ca99c5ca7e8bf9e014c4fd2c87741d9d715c8c0698ebc3dbd53cc11d530b",
     ),
+    (
+        8,
+        "a9635ec52baf2c48a1b2b3e1b346b079650ef896f1017a64a84db5c46d151fb0",
+    ),
 ];
 
 fn names_in(text: &str) -> Vec<String> {
@@ -658,6 +662,36 @@ fn pictures_only_come_from_the_app_folder_of_the_repository() {
         "https://f-droid.org/repo/org.example.game/pt-BR/featureGraphic.png",
         pkg
     ));
+    // The icon the repository took from one of the app's APKs.
+    for url in [
+        "https://f-droid.org/repo/icons-640/org.example.game.298.png",
+        "https://f-droid.org/repo/icons-120/org.example.game.1.png",
+    ] {
+        assert!(allowed(url, pkg), "{url}");
+    }
+    for url in [
+        "http://f-droid.org/repo/icons-640/org.example.game.298.png",
+        "https://f-droid.org.evil.example/repo/icons-640/org.example.game.298.png",
+        "https://f-droid.org:8443/repo/icons-640/org.example.game.298.png",
+        "https://f-droid.org/repo/icons-640/org.example.game.298.png?x=1",
+        "https://f-droid.org/archive/icons-640/org.example.game.298.png",
+        "https://f-droid.org/repo/icons-641/org.example.game.298.png",
+        "https://f-droid.org/repo/icons/org.example.game.298.png",
+        "https://f-droid.org/repo/icons-640/sub/org.example.game.298.png",
+        "https://f-droid.org/repo/icons-640/../org.example.game.298.png",
+        "https://f-droid.org/repo/icons-640/org.other.game.298.png",
+        "https://f-droid.org/repo/icons-640/org.example.gamer.298.png",
+        "https://f-droid.org/repo/icons-640/org.example.game.extra.298.png",
+        "https://f-droid.org/repo/icons-640/org.example.game.png",
+        "https://f-droid.org/repo/icons-640/org.example.game..png",
+        "https://f-droid.org/repo/icons-640/org.example.game.29a.png",
+        "https://f-droid.org/repo/icons-640/org.example.game_298.png",
+        "https://f-droid.org/repo/icons-640/org.example.game.298.svg",
+        "https://f-droid.org/repo/icons-640/org.example.game.298.png.png",
+        "https://f-droid.org/repo/icons-640/org.example.game.298",
+    ] {
+        assert!(!allowed(url, pkg), "{url}");
+    }
     for url in [
         "http://f-droid.org/repo/org.example.game/en-US/icon.png",
         "https://f-droid.org.evil.example/repo/org.example.game/en-US/icon.png",

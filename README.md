@@ -87,6 +87,7 @@ No game, no APK and no store sign-in are needed to see what RustEmuDroid does. *
 | Item | What it tests | Size |
 |---|---|---|
 | 3D block world | 3D in OpenGL ES, a keyboard and mouse layout with free look | 44 MB |
+| 3D kart racing | 3D in OpenGL ES, a gamepad or the arrow keys | 165 MB |
 | Space arena combat | an ARM-only app through the image's ARM translation, 2D and 3D | 47 MB |
 | Vulkan platformer | 3D in Vulkan and ARM translation together | 87 MB |
 | Vulkan space arcade | Vulkan on x86-64, an on-screen stick for a gamepad or keyboard layout | 74 MB |

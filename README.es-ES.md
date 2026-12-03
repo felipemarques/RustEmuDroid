@@ -89,6 +89,7 @@ Para ver lo que hace RustEmuDroid no hace falta un juego, un APK ni iniciar sesi
 | Elemento | Qué prueba | Tamaño |
 |---|---|---|
 | Mundo de bloques en 3D | 3D en OpenGL ES, un esquema de teclado y ratón con vista libre | 44 MB |
+| Carreras de karts en 3D | 3D en OpenGL ES, un mando o las flechas del teclado | 165 MB |
 | Combate espacial en arena | una app solo con código ARM, con la traducción ARM de la imagen, en 2D y 3D | 47 MB |
 | Plataformas en Vulkan | 3D en Vulkan y traducción ARM a la vez | 87 MB |
 | Arcade espacial en Vulkan | Vulkan en x86-64, una cruceta en pantalla para un esquema de mando o teclado | 74 MB |

@@ -4,6 +4,20 @@
 
 Last updated 2026-12-03. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
+### Handoff · 2026-12-03, Try it without an account: the kart racing game is back, with the icon the repository reads from its APK (branch `feature/try-it-more`)
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| The owner asked for the kart racing game (dropped in v1.7.0 for lack of an icon), a game he called by a Portuguese name meaning "free vine", and the commercial action game of the stick-release work. Branch `feature/try-it-more` from `main` (`f6e910d`, v1.8.0), no version bump, not merged. | `catalog.json` has six items: `racing` (`org.supertuxkart.stk`, version code 312, 165 323 629 bytes, GPL-3.0-only, tags 3D / OpenGL ES / gamepad) second, after the block world. The repository's `index-v2.json` and `index-v1.json` still publish no `icon` for it (no locale, no screenshots), but the repository also keeps the launcher icon it reads from each APK in `/repo/icons-<density>/<package>.<versionCode>.png`; for this app only version 298 has one (densities 120–640 answer 200; 311, 312 and `/archive/` answer 404). Pinned: `https://f-droid.org/repo/icons-640/org.supertuxkart.stk.298.png`, 192×192, 29 352 bytes, SHA-256 `eb30efdd…6c70`, license recorded as the app's. `catalog::allowed_picture_url` now also takes `/repo/icons-{120,160,240,320,480,640}/<package>.<digits>.png` (same host and URL rules, exact package, digits only, `.png` only); `pictures_only_come_from_the_app_folder_of_the_repository` lists 2 accepted and 19 refused shapes of it (http, other host, port, query, `/archive/`, unknown density, plain `icons/`, sub-folder, `..`, other or longer package, missing or non-digit version, `_` separator, other extension). The tests' hashed names gained the racing game's shorter name. If the repository publishes a newer version, 298 may move to the archive and its icon leave `/repo/`: the card then keeps the neutral tile (nothing else changes); pin the newest `icons-640` file that answers 200. READMEs ×3: one row added. | Live results below. Lab: `C:/radev/claude-lab/try-it-more/` (`run.cmd`, `rclick.sh` = real click after 90 s without desktop input, `tryitem.sh`, `fps.py`, `shot2.ps1`), state `.rustemudroid/claude/try-it-state/a17`, console ports from 5570, ADB server 5197; captures in `.rustemudroid/claude/captures/try-it-more/`. |
+
+Live check, 2026-12-03, Windows test PC, Android 17 Google Play x86_64 image, disposable profile, through the dialog with real clicks (the game uninstalled first):
+
+| Item (id, package) | Tags | APK · license | Result |
+| --- | --- | --- | --- |
+| `racing` (`org.supertuxkart.stk` 312) | 3D, GLES, gamepad | 165 MB · GPL-3.0-only | the card shows the pinned icon; in front 106 s after the click (download, check, install, open); logcat: OpenGL ES 3.1 on the host GPU; 60 FPS in the menu and while driving on the tutorial track (60 Hz cap) |
+
+Not added: the "free vine" game is not in the repository (names, summaries and descriptions in `index-v2.json` searched for the word and its translations) and web searches found no game of that name; the commercial action game (`com.megajam.monkeykingthreetowns`) is not open source and its developer publishes it only as a 440 MB zip (an APK inside, no account needed) on a game-hosting page, with no license or redistribution terms and no stable direct APK address; nothing was downloaded. The owner decides.
+
 ### Handoff · 2026-12-03, updates: check, tray sign, signed install, checkout mode, What's new (released as v1.8.0)
 
 | Work item | State | Where to continue |

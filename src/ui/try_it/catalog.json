@@ -41,6 +41,45 @@
       }
     },
     {
+      "id": "racing",
+      "package": "org.supertuxkart.stk",
+      "version_code": 312,
+      "size": 165323629,
+      "sha256": "b6469d2888970b0c87df0c9eb472ea7d12f331f57f7623c6769986209e830a2f",
+      "urls": [
+        "https://f-droid.org/repo/org.supertuxkart.stk_312.apk",
+        "https://f-droid.org/archive/org.supertuxkart.stk_312.apk"
+      ],
+      "license": "GPL-3.0-only",
+      "icon": {
+        "url": "https://f-droid.org/repo/icons-640/org.supertuxkart.stk.298.png",
+        "size": 29352,
+        "sha256": "eb30efdd1881cdff36136c952d0bf2968bc5fa7028889b85ebf62414849e6c70",
+        "license": "GPL-3.0-only"
+      },
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "tags": [
+        "three-d",
+        "gles",
+        "gamepad"
+      ],
+      "title": {
+        "pt-br": "Corrida de kart em 3D",
+        "en-us": "3D kart racing",
+        "es-es": "Carreras de karts en 3D"
+      },
+      "about": {
+        "pt-br": "Corridas com itens em pistas variadas, desenhadas com OpenGL ES. Bom para testar um controle ou as setas do teclado. É o maior download da lista.",
+        "en-us": "Races with power-ups on varied tracks, drawn with OpenGL ES. Good for trying a gamepad or the arrow keys. It is the largest download in the list.",
+        "es-es": "Carreras con objetos en circuitos variados, dibujadas con OpenGL ES. Buena para probar un mando o las flechas del teclado. Es la descarga más grande de la lista."
+      }
+    },
+    {
       "id": "arena-arm",
       "package": "com.astrostrike.game",
       "version_code": 2,
