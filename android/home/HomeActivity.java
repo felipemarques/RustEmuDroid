@@ -824,7 +824,12 @@ public final class HomeActivity extends Activity {
   }
 
   private void launch(Entry item) {
-    Intent intent = Intent.makeMainActivity(item.component);
+    // In its own task, as a launcher opens apps. Without it the app joins Home's
+    // task: Home's next return (single task) destroys it, the app's process stays,
+    // and a game whose engine starts once per process draws nothing when opened
+    // again. A running app's task is brought back instead of a second copy.
+    Intent intent = Intent.makeMainActivity(item.component)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED);
     try {
       startActivity(intent);
     } catch (ActivityNotFoundException | SecurityException ex) {

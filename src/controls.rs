@@ -17,7 +17,7 @@ const HOME_PACKAGE: &str = "org.rustemudroid.home";
 /// How often [`Controls::watch_open_app`] asks Android for the foreground app.
 const OPEN_APP_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
 const HOME_ACTIVITY: &str = "org.rustemudroid.home/.HomeActivity";
-const HOME_APK_VERSION: u32 = 5;
+const HOME_APK_VERSION: u32 = 6;
 /// How often the client asks Home, while it is in front, for a look chosen
 /// in its Theme tab.
 const LOOK_SYNC_INTERVAL: std::time::Duration = std::time::Duration::from_secs(5);
