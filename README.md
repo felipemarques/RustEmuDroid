@@ -29,7 +29,7 @@ The archive contains only the executable, `rustemudroid.exe` on Windows or `rust
 
 ## Updates
 
-The first time RustEmuDroid opens, it asks whether to look for new versions. If you say yes, it asks GitHub for the number of the latest release when it starts and every 12 hours, and nothing else (see [Update privacy](#update-privacy)). **Settings → System → Updates** turns this on or off, and **Check now** asks at once. When a newer version is out:
+The first time RustEmuDroid opens, it asks whether to look for new versions. Nothing opens over Android by itself: while Android starts or runs in the window, the question (and What's new after an update) waits behind an **Updates?** (or **What's new**) button in the title bar. If you say yes, it asks GitHub for the number of the latest release when it starts and every 12 hours, and nothing else (see [Update privacy](#update-privacy)). **Settings → System → Updates** turns this on or off, and **Check now** asks at once. When a newer version is out:
 
 - the manager's icon in the tray gets a green sign with an arrow, its tooltip says "RustEmuDroid X.Y.Z is out" and its menu starts with **Update to RustEmuDroid X.Y.Z…**. A notification says so once per version: the icon's own notification on Windows, a desktop notification on Linux when `notify-send` is installed;
 - the Android window shows a **New version X.Y.Z** button in its title bar, and RustEmuDroid Multi a line under its title bar, until **Later**.

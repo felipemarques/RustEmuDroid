@@ -1231,3 +1231,58 @@ fn a_new_version_is_asked_about_once_then_shown_in_the_title_bar_until_later() {
         );
     }
 }
+
+#[test]
+fn with_android_on_screen_the_question_and_whats_new_wait_behind_the_title_bar_button() {
+    let ctx = egui::Context::default();
+    let brand = ctx.load_texture(
+        "brand",
+        egui::ColorImage::filled([2, 2], INK),
+        Default::default(),
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let prefs = dir.path().join("launcher.json");
+    let mut config = LaunchConfig::load(None, dir.path().into(), None, &prefs);
+    config.locale = Locale::EnUs;
+    // An older version ran here before: What's new is due too.
+    crate::update::change(dir.path(), |saved| saved.ran = Some("0.1.0".into()));
+    let mut app = Launcher::new(brand, config, prefs, false);
+    app.updates = Some(updates::Updates::new(dir.path().into()));
+    app.playing = true;
+    let mut frame = eframe::Frame::_new_kittest();
+    let mut tick = |app: &mut Launcher, events| {
+        ctx.run(
+            RawInput {
+                events,
+                screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(1080., 680.))),
+                ..Default::default()
+            },
+            |ctx| app.update(ctx, &mut frame),
+        )
+    };
+    let question = "Look for new versions?";
+    tick(&mut app, vec![]);
+    let out = tick(&mut app, vec![]);
+    // Nothing over Android; a button in the title bar instead.
+    assert!(labels(&out, question).is_empty());
+    assert!(!ctx.memory(|memory| memory.top_modal_layer().is_some()));
+    let pill = labels(&out, "Updates?");
+    assert_eq!(pill.len(), 1);
+    assert!(pill[0].bottom() <= 40.);
+    let at = pill[0].center();
+    tick(&mut app, vec![Event::PointerMoved(at), button(at, true)]);
+    tick(&mut app, vec![button(at, false)]);
+    let out = tick(&mut app, vec![]);
+    assert_eq!(labels(&out, question).len(), 1);
+    let no = labels(&out, "No")[0].center();
+    tick(&mut app, vec![Event::PointerMoved(no), button(no, true)]);
+    tick(&mut app, vec![button(no, false)]);
+    // Clicked once, the question leads to What's new (a new window shows
+    // from its second frame).
+    tick(&mut app, vec![]);
+    let out = tick(&mut app, vec![]);
+    assert!(labels(&out, question).is_empty());
+    let heading = format!("What's new in RustEmuDroid {}", env!("CARGO_PKG_VERSION"));
+    let whats_new = crate::update::whats_new().is_some();
+    assert_eq!(labels(&out, &heading).len(), usize::from(whats_new));
+}

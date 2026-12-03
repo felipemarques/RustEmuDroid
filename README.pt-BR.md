@@ -29,7 +29,7 @@ O pacote contém apenas o executável, `rustemudroid.exe` no Windows ou `rustemu
 
 ## Atualizações
 
-Na primeira vez que abre, o RustEmuDroid pergunta se deve procurar versões novas. Se você disser sim, ele pede ao GitHub o número da versão mais recente ao abrir e a cada 12 horas, e nada mais (veja [Privacidade das atualizações](#privacidade-das-atualizações)). **Configurações → Sistema → Atualizações** liga ou desliga isso, e **Procurar agora** pergunta na hora. Quando sai uma versão nova:
+Na primeira vez que abre, o RustEmuDroid pergunta se deve procurar versões novas. Nada se abre sozinho por cima do Android: enquanto o Android inicia ou roda na janela, a pergunta (e as novidades depois de uma atualização) espera atrás do botão **Atualizações?** (ou **Novidades**) na barra de título. Se você disser sim, ele pede ao GitHub o número da versão mais recente ao abrir e a cada 12 horas, e nada mais (veja [Privacidade das atualizações](#privacidade-das-atualizações)). **Configurações → Sistema → Atualizações** liga ou desliga isso, e **Procurar agora** pergunta na hora. Quando sai uma versão nova:
 
 - o ícone do gerenciador na bandeja ganha um sinal verde com uma seta, a dica dele diz "RustEmuDroid X.Y.Z foi lançado" e o menu começa com **Atualizar para o RustEmuDroid X.Y.Z…**. Uma notificação avisa uma vez por versão: a notificação do próprio ícone no Windows, uma notificação da área de trabalho no Linux quando o `notify-send` está instalado;
 - a janela do Android mostra o botão **Nova versão X.Y.Z** na barra de título, e o RustEmuDroid Multi uma linha abaixo da barra de título, até **Depois**.

@@ -1189,10 +1189,13 @@ impl Launcher {
             && self.game_offer.is_none()
             && self.thirty_two_bit.is_none();
         let own = std::path::absolute(self.config.state.trim()).ok();
+        // Starting or running Android: nothing opens over it by itself.
+        let quiet = self.play || self.playing || self.task.is_some();
         let Some(updates) = &mut self.updates else {
             return;
         };
         updates.own = own;
+        updates.quiet = quiet;
         updates.dialogs(ctx, self.config.locale, free);
         for event in updates.poll(ctx) {
             match event {

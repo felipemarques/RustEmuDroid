@@ -104,11 +104,22 @@ pub(crate) struct Updates {
     whats_new: Option<String>,
     /// The update's dialog is open.
     open: bool,
+    /// Android is on screen in this window: nothing opens over it by
+    /// itself. The first question and What's new wait behind the title-bar
+    /// button, which opens them when clicked.
+    pub quiet: bool,
     events: Vec<Event>,
     /// The window's language, for the texts of the update's thread.
     locale: Locale,
     /// Only with a test server on this computer (`RUSTEMUDROID_UPDATE_URL`).
     test: Option<TestRun>,
+}
+
+/// What waits behind the title-bar button while Android is on screen.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Waiting {
+    Question,
+    WhatsNew,
 }
 
 /// The live test of the update, against a release server on this computer:
@@ -163,6 +174,7 @@ impl Updates {
             stage: Stage::Idle,
             whats_new: if show { update::whats_new() } else { None },
             open: false,
+            quiet: false,
             events: Vec::new(),
             locale: Locale::default(),
             test: TestRun::from_environment(),
@@ -234,6 +246,20 @@ impl Updates {
         !matches!(self.stage, Stage::Idle)
             || self.saved.line().is_some()
             || self.saved.restart_pending()
+            || self.waiting().is_some()
+    }
+
+    /// The question or What's new, held back while Android is on screen.
+    fn waiting(&self) -> Option<Waiting> {
+        if !self.quiet || self.open {
+            None
+        } else if self.saved.check.is_none() {
+            Some(Waiting::Question)
+        } else if self.whats_new.is_some() {
+            Some(Waiting::WhatsNew)
+        } else {
+            None
+        }
     }
 
     /// Once a frame, before the window's own panels: reads the shared file,
@@ -494,6 +520,12 @@ impl Updates {
             return;
         }
         let label = match &self.stage {
+            Stage::Idle if self.waiting() == Some(Waiting::Question) => l
+                .pick("Atualizações?", "Updates?", "¿Actualizaciones?")
+                .to_owned(),
+            Stage::Idle if self.waiting() == Some(Waiting::WhatsNew) => {
+                l.pick("Novidades", "What's new", "Novedades").to_owned()
+            }
             Stage::Working { .. } | Stage::Waiting { .. } | Stage::Ask(_) => l
                 .pick("Atualizando…", "Updating…", "Actualizando…")
                 .to_owned(),
@@ -529,11 +561,29 @@ impl Updates {
             .corner_radius(11.)
             .min_size(egui::vec2(0., 22.));
         let response = ui.add(button);
-        let tip = self
-            .saved
-            .line()
-            .map(|version| text::is_out(l, version))
-            .unwrap_or_default();
+        let tip = match self.waiting() {
+            Some(Waiting::Question) => l
+                .pick(
+                    "Procurar versões novas?",
+                    "Look for new versions?",
+                    "¿Buscar versiones nuevas?",
+                )
+                .to_owned(),
+            Some(Waiting::WhatsNew) => format!(
+                "{} {}",
+                l.pick(
+                    "Novidades da versão",
+                    "What's new in",
+                    "Novedades de la versión"
+                ),
+                update::CURRENT
+            ),
+            None => self
+                .saved
+                .line()
+                .map(|version| text::is_out(l, version))
+                .unwrap_or_default(),
+        };
         if response.on_hover_text(tip).clicked() {
             self.open = true;
         }
@@ -824,7 +874,9 @@ impl Updates {
         if !free {
             return;
         }
-        if self.saved.check.is_none() {
+        if self.waiting().is_some() {
+            // Behind the title-bar button until clicked.
+        } else if self.saved.check.is_none() {
             self.question(ctx, l);
             self.shot(ctx, "question");
         } else if self.whats_new.is_some() {
