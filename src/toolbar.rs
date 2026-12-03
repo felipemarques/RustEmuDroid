@@ -13,6 +13,7 @@ pub enum Tool {
     CloseApps,
     Rotate,
     Install,
+    TryIt,
     Settings,
     Library,
     Keymap,
@@ -126,6 +127,11 @@ impl Tool {
             ),
             Self::Rotate => locale.pick("Girar tela", "Rotate screen", "Girar pantalla"),
             Self::Install => locale.pick("Instalar APK", "Install APK", "Instalar APK"),
+            Self::TryIt => locale.pick(
+                "Experimentar sem conta: jogos livres com um clique",
+                "Try it without an account: free games in one click",
+                "Probar sin cuenta: juegos libres con un clic",
+            ),
             Self::Settings => locale.pick("Configurações", "Settings", "Ajustes"),
             Self::Library => locale.pick(
                 "Biblioteca de aplicativos",
@@ -448,6 +454,14 @@ impl Tool {
                 path(&[(0., -8.), (0., 3.)]);
                 path(&[(-4., -1.), (0., 3.), (4., -1.)]);
                 path(&[(-7., 3.), (-7., 7.), (7., 7.), (7., 3.)]);
+            }
+            Self::TryIt => {
+                // A gift: box, lid, ribbon and bow.
+                path(&[(-6., -1.), (-6., 7.), (6., 7.), (6., -1.)]);
+                path(&[(-8., -4.), (8., -4.), (8., -1.), (-8., -1.), (-8., -4.)]);
+                path(&[(0., -4.), (0., 7.)]);
+                path(&[(0., -4.), (-4., -8.), (-5., -5.), (0., -4.)]);
+                path(&[(0., -4.), (4., -8.), (5., -5.), (0., -4.)]);
             }
             Self::Settings => {
                 painter.circle_stroke(center, 5.7, stroke);

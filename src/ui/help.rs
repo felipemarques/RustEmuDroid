@@ -6,7 +6,7 @@ mod games;
 mod remote;
 mod start;
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
 
 pub(super) use games::Section as GamesSection;
 

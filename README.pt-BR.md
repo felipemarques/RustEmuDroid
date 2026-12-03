@@ -63,6 +63,24 @@ Outra imagem compatível é `system-images;android-35;google_apis;x86_64`. Consu
 
 No Ubuntu 24.04 com WSL2, a versão v0.7.0 para Linux iniciou o Android 17 com Google Play usando KVM. No WSLg, um jogo de ação em arena apresentou 60 quadros/s em uma partida com OpenGL ES nativo na GPU integrada do computador via Direct3D 12. O Vulkan do Android usou a CPU nesse computador. [Configuração, seleção do driver e medições, em inglês](docs/linux-runtime.md)
 
+## Experimentar sem conta
+
+Para ver o que o RustEmuDroid faz, não é preciso ter um jogo, um APK nem entrar na loja. **Experimentar sem conta**, na tela inicial, ou o botão de presente na barra da direita, abaixo de **Instalar APK**, abre uma lista curta de jogos e apps livres, de código aberto. Um clique em **Instalar e abrir** baixa o item, confere, instala e abre; se o Android estiver desligado, ele liga antes. Cada item mostra o ícone, o que testa, o tamanho e a licença:
+
+| Item | O que testa | Tamanho |
+|---|---|---|
+| Mundo de blocos em 3D | 3D em OpenGL ES, esquema de teclado e mouse com visão livre | 44 MB |
+| Combate espacial em arena | app só com código ARM, pela tradução ARM da imagem, em 2D e 3D | 47 MB |
+| Plataforma em Vulkan | 3D em Vulkan e tradução ARM juntos | 87 MB |
+| Arcade espacial em Vulkan | Vulkan em x86-64, direcional na tela para um esquema de controle ou teclado | 74 MB |
+| Masmorra em 2D, por turnos | jogar à distância pelo celular, gravação e capturas | 31 MB |
+
+Os arquivos vêm de um repositório público de apps Android de código aberto, direto para este computador, sem conta; nada sobre você é enviado além do pedido do arquivo. O RustEmuDroid guarda o endereço, o tamanho e a impressão digital SHA-256 de cada arquivo e só instala um arquivo que bata com eles; qualquer outro é descartado. Os jogos são dos seus autores, com licenças livres. Abaixo da lista, a janela sugere o que testar em seguida: o editor de esquemas de controle, uma captura de tela, uma gravação, jogar à distância, uma segunda instância e **Fechar todos os aplicativos**.
+
+Os ícones vêm do mesmo repositório, com as mesmas conferências, só depois que a janela abre; ficam em `try-it-pictures`, ao lado do `launcher.json`.
+
+**Conferido** em 03/12/2026 no PC de testes com Windows (placa de vídeo dedicada, Android 17 com Google Play em 1600 × 900, perfil novo): cada um dos cinco itens foi instalado e aberto pela janela, entre 1½ e 2 minutos do clique até o jogo na frente, quase tudo download. Jogando, o contador de quadros do Android mostrou 57 quadros/s no mundo de blocos, 55 a 60 no modo 3D da arena e 60 na plataforma em Vulkan, no arcade em Vulkan e na masmorra. Jogar à distância com esses itens não foi testado.
+
 ## Escolher um perfil
 
 Abra a engrenagem na barra de título. Cada perfil tem seu próprio disco gravável, aplicativos, contas e progresso salvo. **Original** é o perfil padrão daquele diretório de trabalho. A versão do Android depende da imagem escolhida.

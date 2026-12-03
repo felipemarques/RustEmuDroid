@@ -63,6 +63,24 @@ For a Google APIs image, another supported package is `system-images;android-35;
 
 On Ubuntu 24.04 under WSL2, the v0.7.0 Linux release booted Android 17 Google Play with KVM. In WSLg, an arena action game presented 60 frames/s in a match using native OpenGL ES on the integrated host GPU through Direct3D 12. Guest Vulkan used a CPU renderer on this machine. [Setup, driver selection and game measurements](docs/linux-runtime.md)
 
+## Try it without an account
+
+No game, no APK and no store sign-in are needed to see what RustEmuDroid does. **Try it without an account** on the start screen, or the gift button on the right-hand bar under **Install APK**, opens a short list of free, open-source games and apps. One click on **Install and open** downloads the item, checks it, installs it and opens it; Android starts first if it is off. Each item shows its icon, what it tests, its size and its license:
+
+| Item | What it tests | Size |
+|---|---|---|
+| 3D block world | 3D in OpenGL ES, a keyboard and mouse layout with free look | 44 MB |
+| Space arena combat | an ARM-only app through the image's ARM translation, 2D and 3D | 47 MB |
+| Vulkan platformer | 3D in Vulkan and ARM translation together | 87 MB |
+| Vulkan space arcade | Vulkan on x86-64, an on-screen stick for a gamepad or keyboard layout | 74 MB |
+| Turn-based 2D dungeon | remote play from a phone, recording and screenshots | 31 MB |
+
+The files come from a public repository of open-source Android apps, straight to this computer, without an account; nothing about you is sent beyond the file request. RustEmuDroid holds the address, size and SHA-256 fingerprint of each file and installs only a file that matches them; any other file is discarded. The games belong to their authors, under free licenses. Below the list, the dialog suggests what to try next: the control scheme editor, a screenshot, a recording, remote play, a second instance and **Close all apps**.
+
+The icons come from the same repository, with the same checks, only once the dialog is open; they are kept in `try-it-pictures` next to `launcher.json`.
+
+**Checked** on 2026-12-03 on the Windows test PC (dedicated graphics card, Android 17 with Google Play at 1600 × 900, a new profile): each of the five items was installed and opened from the dialog, between 1½ and 2 minutes from the click to the game in front, mostly the download. In play, Android's frame counter showed 57 frames/s in the block world, 55 to 60 in the arena's 3D mode, 60 in the Vulkan platformer, the Vulkan arcade and the dungeon. Remote play with these items was not tried.
+
 ## Choose a profile
 
 Open the gear in the title bar. Each profile has its own writable disk, installed apps, accounts and saves. **Original** is the default profile for that working directory. Its Android version depends on the chosen image.

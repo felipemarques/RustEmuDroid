@@ -2,7 +2,28 @@
 
 ## Handoff
 
-Last updated 2026-12-02. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
+Last updated 2026-12-03. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
+
+### Handoff · 2026-12-03, Try it without an account: free games installed with one click (branch `feature/try-it`, not released)
+
+| Work item | State | Where to continue |
+| --- | --- | --- |
+| Someone with no game, no APK and no store sign-in can still test the emulator. Branch `feature/try-it` from `main` (`fafd9b8`, v1.6.0), no version bump. | Entry points: **Experimentar sem conta / Try it without an account / Probar sin cuenta** first on the idle start screen (`src/ui/session_panel.rs`), `Tool::TryIt` (gift) right under **Install APK** on the right bar (`src/toolbar.rs`, `src/ui.rs`), mentioned in Help → Getting started (`src/ui/help/start.rs`). Dialog `src/ui/try_it.rs` (`TryIt`, `show_try_it`, `try_it_page`, `item_row`, card colours in `card`, checklist built from the toolbar's own labels). Table `src/ui/try_it/catalog.json` read by `catalog.rs` (`parse` refuses the whole table on any broken rule: id, package, version code, size ≤ 400 MiB, lowercase SHA-256, every URL `allowed_url` = https, the repository host `catalog::HOST` only, no port/user/query/fragment, `/repo/` or `/archive/`, file `<package>_<versionCode>.apk`; ARM tag ⇔ ARM-only ABIs; three languages; pinned icon with `allowed_picture_url` = `/repo/<package>/<lang>/<name>.png`, ≤ 2 MiB, license). `fetch.rs`: reqwest blocking, https only, no redirects, UA `RustEmuDroid/<version>`, `copy_verified` (size + SHA-256, cancel), temp file `rustemudroid-try-*.apk` in TEMP deleted on drop; `run` = decide first if Android is linked (installed same/newer → just open), download → wait for Android → `adb install -r` → `resolve-activity` + `am start`. `picture.rs`: icons only while the dialog is open, same checks, cached as `<sha256>.png` in `try-it-pictures` next to `launcher.json`, decoded (png crate, ≤ 1024 px) on a thread, textures dropped when the dialog closes; neutral tile + spinner meanwhile. 13 unit tests in `src/ui/try_it/tests.rs`, incl. contrast ≥ 4.5:1 of every card text and of each accent's button. Third-party names: none in code, docs, UI; the tests hash the names (`CATALOG_NAMES`). | Catalog choice and live results are in the table below. Adding an item: take URL, size and SHA-256 of the APK and of the icon from the repository's `index-v2.json` (`packages.<pkg>.versions.*.file`, `metadata.icon.en-US`); keep 4–7 items covering every `Tag`; check it on an x86-64 Android 17 lab through the dialog. The racing item was dropped because the repository publishes no icon for it; a 2D factory game was dropped untested to keep the list at seven or fewer. |
+
+Live check, 2026-12-03, Windows test PC (dedicated graphics card), Android 17 Google Play x86_64 image, disposable profile, every item installed through the dialog with real clicks (FPS from `dumpsys SurfaceFlinger --latency`, 60 Hz):
+
+| Item (id, package) | Tags | APK · license | Result |
+| --- | --- | --- | --- |
+| `voxel` | 3D, GLES, keyboard/mouse | 44 MB · LGPL-2.1-or-later | in front 12 s after the click; needs its base game from its own in-app browser (3 MB, no account); 57 FPS in a new world |
+| `arena-arm` | 3D, 2D, GLES, ARM translation, keyboard/mouse | 47 MB · CC0-1.0 | arm64 only, runs through the image's translation; 60 FPS menu, 55.5 FPS in the 3D mission (renders with the engine's GLES compatibility path, not Vulkan) |
+| `platformer-vulkan` | 3D, Vulkan, ARM translation | 87 MB · CC0-1.0 | arm64 only; logcat: Vulkan 1.3 on the host GPU; 60 FPS in a level |
+| `arcade-vulkan` | 2D, Vulkan, gamepad | 74 MB · GPL-3.0-only | x86/x86_64; Vulkan 1.3; 60 FPS in a round; touch stick on screen |
+| `dungeon` | 2D, remote play, keyboard/mouse | 31 MB · GPL-3.0-only | 60 FPS on the title screen; remote play not tried |
+| dropped: racing | — | 165 MB · GPL-3.0-only | worked (60 FPS, OpenGL ES 3.1, not Vulkan) but the repository publishes no icon for it |
+| dropped: graphics test | — | 10 MB · GPL-3.0-only | installs (targetSdk 26 warning) but crashes in its native log call when a run starts on Android 17 |
+| dropped: 2D factory | — | 78 MB · GPL-3.0-or-later | not tried, to keep the list short |
+
+Icons: each item's `metadata.icon.en-US` from `index-v2.json`, the app's own published metadata, license recorded as the app's. Contrast fix after the owner's feedback: cards use `theme::FIELD` over the dialog surface with `TEXT`/`TEXT_SOFT`/`TEXT_MUTED`/`STATUS_OK`; solid always-visible scroll bar, bottom fade and a "scroll for more" line while more is below; checked live with all six accents, window normal and maximized. Lab files (scripts, captures) are in the local handoff.
 
 ### Handoff · 2026-12-02, ways to open RustEmuDroid Remote: tray entry, its own shortcut button, one window per data folder (released as v1.4.1)
 
