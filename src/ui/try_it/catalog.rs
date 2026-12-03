@@ -115,7 +115,7 @@ pub(super) struct Item {
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Picture {
-    /// A PNG in the app's own folder of the repository.
+    /// A PNG of the app on the repository, see [`allowed_picture_url`].
     pub url: String,
     pub size: u64,
     pub sha256: String,
@@ -266,9 +266,24 @@ pub(super) fn allowed_url(url: &str) -> bool {
     })
 }
 
+/// The folders where the repository publishes the launcher icon it reads
+/// from each APK, one per screen density, named `<package>.<versionCode>.png`.
+const ICON_FOLDERS: [&str; 6] = [
+    "icons-120",
+    "icons-160",
+    "icons-240",
+    "icons-320",
+    "icons-480",
+    "icons-640",
+];
+
 /// The only addresses a picture may use: HTTPS on [`HOST`] as for the
-/// APKs, a PNG in the folder the repository keeps for `package`, under one
-/// language folder (`/repo/<package>/<language>/<name>.png`).
+/// APKs, and a PNG of `package` only, in one of two places:
+/// - the app's own published pictures, under one language folder
+///   (`/repo/<package>/<language>/<name>.png`);
+/// - the icon the repository took from one of the app's APKs, for an app
+///   that publishes no picture of its own
+///   (`/repo/icons-<density>/<package>.<versionCode>.png`).
 pub(super) fn allowed_picture_url(url: &str, package: &str) -> bool {
     let Ok(parsed) = reqwest::Url::parse(url) else {
         return false;
@@ -283,10 +298,20 @@ pub(super) fn allowed_picture_url(url: &str, package: &str) -> bool {
     {
         return false;
     }
-    let Some(rest) = parsed
-        .path()
-        .strip_prefix("/repo/")
-        .and_then(|rest| rest.strip_prefix(package))
+    let Some(path) = parsed.path().strip_prefix("/repo/") else {
+        return false;
+    };
+    if let Some((folder, name)) = path.split_once('/')
+        && ICON_FOLDERS.contains(&folder)
+    {
+        return name
+            .strip_prefix(package)
+            .and_then(|rest| rest.strip_prefix('.'))
+            .and_then(|rest| rest.strip_suffix(".png"))
+            .is_some_and(|code| !code.is_empty() && code.bytes().all(|b| b.is_ascii_digit()));
+    }
+    let Some(rest) = path
+        .strip_prefix(package)
         .and_then(|rest| rest.strip_prefix('/'))
     else {
         return false;
