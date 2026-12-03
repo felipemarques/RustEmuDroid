@@ -3,3 +3,4 @@
 # installs a new version by itself only when its SHA256SUMS.sig verifies
 # against this key; until the key is here, the windows offer the release page.
 # How to make the key pair: docs/releases.md, "Signed checksums".
+e5b6159c418c57e7f8b84b626974faa92a4ccd67373801b2ea3f4f98ee8d3f6d
