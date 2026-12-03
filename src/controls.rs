@@ -632,6 +632,12 @@ impl Controls {
     }
 
     /// Whether a rotation was asked for since the last call.
+    /// The ADB client and the serial of this window's Android, for work
+    /// that runs in its own thread (Try RustEmuDroid).
+    pub(crate) fn adb_target(&self) -> (PathBuf, String) {
+        (self.guest.adb.clone(), self.guest.serial.clone())
+    }
+
     pub(crate) fn take_rotation(&mut self) -> bool {
         std::mem::take(&mut self.rotated)
     }

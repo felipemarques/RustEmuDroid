@@ -318,6 +318,7 @@ impl Launcher {
             }
             let captures = self.capture_dir().is_dir();
             let labels: Vec<&str> = [
+                Some(super::try_it::entry_label(locale)),
                 Some(locale.pick("Configurações", "Settings", "Ajustes")),
                 Some(locale.pick(
                     "Conectar a outro PC",
@@ -348,8 +349,9 @@ impl Launcher {
                 }
             });
             match clicked {
-                Some(0) => self.open_settings(),
-                Some(1) => self.open_remote_connect(),
+                Some(0) => self.open_try_it(),
+                Some(1) => self.open_settings(),
+                Some(2) => self.open_remote_connect(),
                 Some(_) => self.capture_action(Tool::CapturesFolder),
                 None => {}
             }

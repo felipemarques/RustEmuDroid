@@ -191,7 +191,7 @@ const DENIED: &[(usize, &str)] = &[
     ),
 ];
 
-fn denied_in(text: &str) -> Vec<String> {
+pub(in crate::ui) fn denied_in(text: &str) -> Vec<String> {
     use sha2::{Digest, Sha256};
     let mut found = Vec::new();
     for (start, _) in text.char_indices() {
@@ -211,7 +211,7 @@ fn denied_in(text: &str) -> Vec<String> {
     found
 }
 
-fn app(ctx: &egui::Context, dir: &std::path::Path) -> Launcher {
+pub(in crate::ui) fn app(ctx: &egui::Context, dir: &std::path::Path) -> Launcher {
     theme::install(ctx);
     let prefs = dir.join("launcher.json");
     let config = LaunchConfig::load(None, dir.into(), None, &prefs);
@@ -223,7 +223,7 @@ fn app(ctx: &egui::Context, dir: &std::path::Path) -> Launcher {
     Launcher::new(brand, config, prefs, false)
 }
 
-fn collect(shape: &egui::Shape, out: &mut Vec<String>) {
+pub(in crate::ui) fn collect(shape: &egui::Shape, out: &mut Vec<String>) {
     match shape {
         egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| collect(shape, out)),
         egui::Shape::Text(text) => out.push(text.galley.text().to_owned()),

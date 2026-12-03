@@ -15,7 +15,7 @@ The desktop window wears the same look from v1.2.0. The session screen, Settings
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.6.0, the files are `RustEmuDroid-v1.6.0-windows-x86_64.zip` and `RustEmuDroid-v1.6.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.7.0, the files are `RustEmuDroid-v1.7.0-windows-x86_64.zip` and `RustEmuDroid-v1.7.0-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -79,6 +79,24 @@ sdkmanager --install "emulator" "platform-tools" "system-images;android-37.0;goo
 For a Google APIs image, another supported package is `system-images;android-35;google_apis;x86_64`. `sdkmanager --list` shows the available packages. Existing SDK installations can be located through `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the default SDK location. [SDK Manager](https://developer.android.com/tools/sdkmanager) · [Emulator acceleration](https://developer.android.com/studio/run/emulator-acceleration)
 
 On Ubuntu 24.04 under WSL2, the v0.7.0 Linux release booted Android 17 Google Play with KVM. In WSLg, an arena action game presented 60 frames/s in a match using native OpenGL ES on the integrated host GPU through Direct3D 12. Guest Vulkan used a CPU renderer on this machine. [Setup, driver selection and game measurements](docs/linux-runtime.md)
+
+## Try it without an account
+
+No game, no APK and no store sign-in are needed to see what RustEmuDroid does. **Try it without an account** on the start screen, or the gift button on the right-hand bar under **Install APK**, opens a short list of free, open-source games and apps. One click on **Install and open** downloads the item, checks it, installs it and opens it; Android starts first if it is off. Each item shows its icon, what it tests, its size and its license:
+
+| Item | What it tests | Size |
+|---|---|---|
+| 3D block world | 3D in OpenGL ES, a keyboard and mouse layout with free look | 44 MB |
+| Space arena combat | an ARM-only app through the image's ARM translation, 2D and 3D | 47 MB |
+| Vulkan platformer | 3D in Vulkan and ARM translation together | 87 MB |
+| Vulkan space arcade | Vulkan on x86-64, an on-screen stick for a gamepad or keyboard layout | 74 MB |
+| Turn-based 2D dungeon | remote play from a phone, recording and screenshots | 31 MB |
+
+The files come from a public repository of open-source Android apps, straight to this computer, without an account; nothing about you is sent beyond the file request. RustEmuDroid holds the address, size and SHA-256 fingerprint of each file and installs only a file that matches them; any other file is discarded. The games belong to their authors, under free licenses. Below the list, the dialog suggests what to try next: the control scheme editor, a screenshot, a recording, remote play, a second instance and **Close all apps**.
+
+The icons come from the same repository, with the same checks, only once the dialog is open; they are kept in `try-it-pictures` next to `launcher.json`.
+
+**Checked** on 2026-12-03 on the Windows test PC (dedicated graphics card, Android 17 with Google Play at 1600 × 900, a new profile): each of the five items was installed and opened from the dialog, between 1½ and 2 minutes from the click to the game in front, mostly the download. In play, Android's frame counter showed 57 frames/s in the block world, 55 to 60 in the arena's 3D mode, 60 in the Vulkan platformer, the Vulkan arcade and the dungeon. Remote play with these items was not tried.
 
 ## Choose a profile
 
@@ -220,7 +238,7 @@ From v0.37.0, RustEmuDroid shares the Android running on your computer with othe
 
 You need a 64-bit phone with Android 8.0 or later on the same Wi-Fi as the computer.
 
-1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.6.0-debug-signed.apk` to download it.
+1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.7.0-debug-signed.apk` to download it.
 2. Open the downloaded file, from the browser's notification or its downloads list. The first time, Android asks to let the browser install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. If Android then warns about an unknown app, tap **More details** → **Install anyway**: the app is not from a store, and its source is this repository.
 3. Open **RustEmuDroid Remote**. You can turn the browser's permission off again afterwards.
 
@@ -327,6 +345,8 @@ Open a game and click the keyboard icon in the sidebar to open **Game controls**
 During gameplay, press **Ctrl+Shift+P** to switch to the next saved profile for the current game. After the last, the shortcut returns to the first. The name on screen confirms the selection.
 
 Choose **Controls editor** from the menu or press **Ctrl+Shift+A**. Drag a control from the palette onto the game, then select it to bind an input and adjust its properties. For movement, drop a **D-pad** over the game's virtual joystick. Assign **Up**, **Down**, **Left**, and **Right** individually in **Control settings**. Click the center of the D-pad to select it and drag the lower-right handle to match the game's joystick. The handle and panel adjust the same radius. Under **Controller stick**, choose **Left** or **Right** to steer with that stick alongside the direction keys. Choose **Off** to use only the assigned directions. Click **Save** to apply the scheme.
+
+**Try a game's own keys before mapping movement.** Keys that no control uses go to Android as they are, and some games read WASD themselves. A D-pad holds a finger on the game's screen while a direction key is down. On a screen where the game sends the hero to the spot you touch, such as some town or world maps, the hero walks toward the D-pad's place and keeps walking after you let go, because the game finishes the trip. Leave movement unmapped if the game already answers WASD, or keep a profile without the D-pad for those screens.
 
 For maps that pan when dragged, drop **Edge scroll** on a clear spot in the map and save. Move the pointer to an edge of the game display to pan toward it. Adjust the horizontal and vertical margins and speeds in **Control settings**. Move the pointer away from the edge to stop.
 

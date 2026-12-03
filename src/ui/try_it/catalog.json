@@ -1,0 +1,194 @@
+{
+  "version": 1,
+  "items": [
+    {
+      "id": "voxel",
+      "package": "net.minetest.minetest",
+      "version_code": 5180000,
+      "size": 43630259,
+      "sha256": "56789725333bed954dae3cc5e8d0ac281a821d962856ce2ade2fe5a12b9f8090",
+      "urls": [
+        "https://f-droid.org/repo/net.minetest.minetest_5180000.apk",
+        "https://f-droid.org/archive/net.minetest.minetest_5180000.apk"
+      ],
+      "license": "LGPL-2.1-or-later",
+      "icon": {
+        "url": "https://f-droid.org/repo/net.minetest.minetest/en-US/icon_3pxoIlzJ_qVQcZm_B8IMT9n_tzwE6mUa81ifVOdGbB0=.png",
+        "size": 11443,
+        "sha256": "de9c68225cc9fea5507199bf07c20c4fd9ffb73c04ea651af3589f54e7466c1d",
+        "license": "LGPL-2.1-or-later"
+      },
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "tags": [
+        "three-d",
+        "gles",
+        "keyboard-mouse"
+      ],
+      "title": {
+        "pt-br": "Mundo de blocos em 3D",
+        "en-us": "3D block world",
+        "es-es": "Mundo de bloques en 3D"
+      },
+      "about": {
+        "pt-br": "Explore e construa num mundo aberto em OpenGL ES. Bom para montar um esquema de teclado e mouse com visão livre. Na primeira vez, o próprio jogo baixa um modo de jogo, sem conta.",
+        "en-us": "Explore and build in an open world drawn with OpenGL ES. Good for a keyboard and mouse layout with free look. The first time, the game itself downloads a game mode, with no account.",
+        "es-es": "Explora y construye en un mundo abierto dibujado con OpenGL ES. Bueno para un esquema de teclado y ratón con vista libre. La primera vez, el propio juego descarga un modo de juego, sin cuenta."
+      }
+    },
+    {
+      "id": "arena-arm",
+      "package": "com.astrostrike.game",
+      "version_code": 2,
+      "size": 46961131,
+      "sha256": "f7b94939a7bfc228c16c1979016371d8dde058ed93d5320e42cb69bddba67b66",
+      "urls": [
+        "https://f-droid.org/repo/com.astrostrike.game_2.apk",
+        "https://f-droid.org/archive/com.astrostrike.game_2.apk"
+      ],
+      "license": "CC0-1.0",
+      "icon": {
+        "url": "https://f-droid.org/repo/com.astrostrike.game/en-US/icon_Hg3fSrMEoqpDi55_PGdEhwlft6mGYpk44MeguyjcaCs=.png",
+        "size": 89798,
+        "sha256": "1e0ddf4ab304a2aa438b9e7f3c674487095fb7a986629938e0c7a0bb28dc682b",
+        "license": "CC0-1.0"
+      },
+      "abis": [
+        "arm64-v8a"
+      ],
+      "tags": [
+        "three-d",
+        "two-d",
+        "gles",
+        "arm-translation",
+        "keyboard-mouse"
+      ],
+      "title": {
+        "pt-br": "Combate espacial em arena (só ARM)",
+        "en-us": "Space arena combat (ARM only)",
+        "es-es": "Combate espacial en arena (solo ARM)"
+      },
+      "about": {
+        "pt-br": "Este app só tem código ARM: roda pela tradução ARM da imagem. Modos 2D e 3D em OpenGL ES, com teclado e mouse.",
+        "en-us": "This app has ARM code only: it runs through the image's ARM translation. 2D and 3D modes in OpenGL ES, with keyboard and mouse.",
+        "es-es": "Esta aplicación solo tiene código ARM: se ejecuta con la traducción ARM de la imagen. Modos 2D y 3D en OpenGL ES, con teclado y ratón."
+      }
+    },
+    {
+      "id": "platformer-vulkan",
+      "package": "com.yepgoryo.EggReturnsHome",
+      "version_code": 1,
+      "size": 86888555,
+      "sha256": "74220e46faec9517e49d4472720577904ed80152d6d757d83bfd66a8ed4801b9",
+      "urls": [
+        "https://f-droid.org/repo/com.yepgoryo.EggReturnsHome_1.apk",
+        "https://f-droid.org/archive/com.yepgoryo.EggReturnsHome_1.apk"
+      ],
+      "license": "CC0-1.0",
+      "icon": {
+        "url": "https://f-droid.org/repo/com.yepgoryo.EggReturnsHome/en-US/icon_GtMsNDbENGcCeP9v2QLWqeG3XUsXEgfGvzcR6Yqyqtk=.png",
+        "size": 40022,
+        "sha256": "1ad32c3436c434670278ff6fd902d6a9e1b75d4b171207c6bf3711e98ab2aad9",
+        "license": "CC0-1.0"
+      },
+      "abis": [
+        "arm64-v8a"
+      ],
+      "tags": [
+        "three-d",
+        "vulkan",
+        "arm-translation"
+      ],
+      "title": {
+        "pt-br": "Plataforma em Vulkan (só ARM)",
+        "en-us": "Vulkan platformer (ARM only)",
+        "es-es": "Plataformas en Vulkan (solo ARM)"
+      },
+      "about": {
+        "pt-br": "Fases em 3D vistas de lado, desenhadas com Vulkan, e só código ARM: testa os dois juntos, pela tradução ARM da imagem. Fases curtas.",
+        "en-us": "3D levels seen from the side, drawn with Vulkan, and ARM code only: tests both together, through the image's ARM translation. Short levels.",
+        "es-es": "Niveles en 3D vistos de lado, dibujados con Vulkan, y solo código ARM: prueba ambos a la vez, con la traducción ARM de la imagen. Niveles cortos."
+      }
+    },
+    {
+      "id": "arcade-vulkan",
+      "package": "com.game.asteroids_revenge",
+      "version_code": 100242,
+      "size": 74313300,
+      "sha256": "ca4575b2953d71002b32f0efee4deb5da567be3d390329a1dae53280f107ee00",
+      "urls": [
+        "https://f-droid.org/repo/com.game.asteroids_revenge_100242.apk",
+        "https://f-droid.org/archive/com.game.asteroids_revenge_100242.apk"
+      ],
+      "license": "GPL-3.0-only",
+      "icon": {
+        "url": "https://f-droid.org/repo/com.game.asteroids_revenge/en-US/icon_WSTO3sD5p5YqIA_I-yfluQsBroCqaP6EOsZPIcFeQaY=.png",
+        "size": 163635,
+        "sha256": "5924cedec0f9a7962a200fc8fb27e5b90b01ae80aa68fe843ac64f21c15e41a6",
+        "license": "GPL-3.0-only"
+      },
+      "abis": [
+        "x86",
+        "x86_64"
+      ],
+      "tags": [
+        "two-d",
+        "vulkan",
+        "gamepad"
+      ],
+      "title": {
+        "pt-br": "Arcade espacial em Vulkan",
+        "en-us": "Vulkan space arcade",
+        "es-es": "Arcade espacial en Vulkan"
+      },
+      "about": {
+        "pt-br": "Partidas curtas desenhadas com Vulkan em x86-64, com um direcional na tela: bom para ligar o direcional a um controle ou ao teclado no editor de esquemas.",
+        "en-us": "Short rounds drawn with Vulkan on x86-64, with an on-screen stick: good for tying that stick to a gamepad or the keyboard in the control scheme editor.",
+        "es-es": "Partidas cortas dibujadas con Vulkan en x86-64, con una cruceta en pantalla: buena para asignarla a un mando o al teclado en el editor de esquemas."
+      }
+    },
+    {
+      "id": "dungeon",
+      "package": "com.shatteredpixel.shatteredpixeldungeon",
+      "version_code": 932,
+      "size": 30529891,
+      "sha256": "acfdc61aabd69ce02d75b21c5b07eb1519f6a001f1c65b13e876e6ce5ac2961d",
+      "urls": [
+        "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon_932.apk",
+        "https://f-droid.org/archive/com.shatteredpixel.shatteredpixeldungeon_932.apk"
+      ],
+      "license": "GPL-3.0-only",
+      "icon": {
+        "url": "https://f-droid.org/repo/com.shatteredpixel.shatteredpixeldungeon/en-US/icon_sGrA1aakL86yLytAeV0fds7P_nAq5FZvoABR78V9p0Y=.png",
+        "size": 12508,
+        "sha256": "b06ac0d5a6a42fceb22f2b40795d1f76cecffe702ae4566fa00051efc57da746",
+        "license": "GPL-3.0-only"
+      },
+      "abis": [
+        "arm64-v8a",
+        "armeabi-v7a",
+        "x86",
+        "x86_64"
+      ],
+      "tags": [
+        "two-d",
+        "remote-play",
+        "keyboard-mouse"
+      ],
+      "title": {
+        "pt-br": "Masmorra em 2D, por turnos",
+        "en-us": "Turn-based 2D dungeon",
+        "es-es": "Mazmorra 2D por turnos"
+      },
+      "about": {
+        "pt-br": "Por turnos e leve: ótimo para jogar remoto pelo celular e para gravar vídeos e capturas.",
+        "en-us": "Turn-based and light: great for remote play from a phone and for recording videos and screenshots.",
+        "es-es": "Por turnos y ligero: ideal para jugar en remoto desde el móvil y para grabar vídeos y capturas."
+      }
+    }
+  ]
+}

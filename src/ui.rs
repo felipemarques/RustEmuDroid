@@ -19,6 +19,7 @@ mod session_panel;
 mod settings;
 pub(crate) mod theme;
 mod thirty_two_bit;
+mod try_it;
 mod updates;
 pub(crate) use remote_panel::countdown as remote_countdown;
 use settings::LaunchConfig;
@@ -295,6 +296,8 @@ struct Launcher {
     instance_settings: Option<instance_options::InstanceSettings>,
     /// New versions of RustEmuDroid (not in windows made by tests).
     updates: Option<updates::Updates>,
+    /// Try RustEmuDroid: free games installed with one click.
+    try_it: try_it::TryIt,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -385,6 +388,7 @@ impl Launcher {
             presence: Default::default(),
             instance_settings: None,
             updates: None,
+            try_it: Default::default(),
         }
     }
 
@@ -928,6 +932,10 @@ impl eframe::App for Launcher {
         if self.help_open {
             self.show_help(ctx);
         }
+        self.poll_try_it(ctx);
+        if self.try_it.open {
+            self.show_try_it(ctx);
+        }
         self.show_runtime_setup(ctx);
         self.show_prefs_problem(ctx);
         self.update_frame(ctx);
@@ -1026,6 +1034,7 @@ impl Launcher {
             || reveal
             || self.settings.is_some()
             || self.help_open
+            || self.try_it.open
             || self.external_dialog_open()
             || replay_menu_was_open
             || self.display.as_ref().is_some_and(|d| d.controls_open());
@@ -1047,6 +1056,7 @@ impl Launcher {
                 && !stopping
                 && self.settings.is_none()
                 && !self.help_open
+                && !self.try_it.open
                 && !self.external_dialog_open();
             let capture_interactive = tools_interactive
                 && self
@@ -1093,6 +1103,10 @@ impl Launcher {
                                     locale,
                                 );
                             }
+                            // Under the APK button: games to install without an APK.
+                            if crate::toolbar::Tool::TryIt.button(ui, locale) {
+                                self.open_try_it();
+                            }
                             if self.home_ready
                                 && let Some(display) = &mut self.display
                             {
@@ -1112,6 +1126,7 @@ impl Launcher {
             }
             let interactive = self.settings.is_none()
                 && !self.help_open
+                && !self.try_it.open
                 && !self.external_dialog_open()
                 && !replay_menu_was_open
                 && !egui::Popup::is_id_open(ctx, replay_popup_id())

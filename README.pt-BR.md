@@ -15,7 +15,7 @@ A janela do computador ganha o mesmo visual na v1.2.0. A tela da sessão, as Con
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.6.0, os arquivos são `RustEmuDroid-v1.6.0-windows-x86_64.zip` e `RustEmuDroid-v1.6.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.7.0, os arquivos são `RustEmuDroid-v1.7.0-windows-x86_64.zip` e `RustEmuDroid-v1.7.0-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -79,6 +79,24 @@ sdkmanager --install "emulator" "platform-tools" "system-images;android-37.0;goo
 Outra imagem compatível é `system-images;android-35;google_apis;x86_64`. Consulte os pacotes com `sdkmanager --list`. Para localizar uma instalação do SDK, o cliente também aceita `ANDROID_HOME`, `ANDROID_SDK_ROOT` e a pasta padrão do sistema. [SDK Manager](https://developer.android.com/tools/sdkmanager) · [Aceleração do Android Emulator](https://developer.android.com/studio/run/emulator-acceleration)
 
 No Ubuntu 24.04 com WSL2, a versão v0.7.0 para Linux iniciou o Android 17 com Google Play usando KVM. No WSLg, um jogo de ação em arena apresentou 60 quadros/s em uma partida com OpenGL ES nativo na GPU integrada do computador via Direct3D 12. O Vulkan do Android usou a CPU nesse computador. [Configuração, seleção do driver e medições, em inglês](docs/linux-runtime.md)
+
+## Experimentar sem conta
+
+Para ver o que o RustEmuDroid faz, não é preciso ter um jogo, um APK nem entrar na loja. **Experimentar sem conta**, na tela inicial, ou o botão de presente na barra da direita, abaixo de **Instalar APK**, abre uma lista curta de jogos e apps livres, de código aberto. Um clique em **Instalar e abrir** baixa o item, confere, instala e abre; se o Android estiver desligado, ele liga antes. Cada item mostra o ícone, o que testa, o tamanho e a licença:
+
+| Item | O que testa | Tamanho |
+|---|---|---|
+| Mundo de blocos em 3D | 3D em OpenGL ES, esquema de teclado e mouse com visão livre | 44 MB |
+| Combate espacial em arena | app só com código ARM, pela tradução ARM da imagem, em 2D e 3D | 47 MB |
+| Plataforma em Vulkan | 3D em Vulkan e tradução ARM juntos | 87 MB |
+| Arcade espacial em Vulkan | Vulkan em x86-64, direcional na tela para um esquema de controle ou teclado | 74 MB |
+| Masmorra em 2D, por turnos | jogar à distância pelo celular, gravação e capturas | 31 MB |
+
+Os arquivos vêm de um repositório público de apps Android de código aberto, direto para este computador, sem conta; nada sobre você é enviado além do pedido do arquivo. O RustEmuDroid guarda o endereço, o tamanho e a impressão digital SHA-256 de cada arquivo e só instala um arquivo que bata com eles; qualquer outro é descartado. Os jogos são dos seus autores, com licenças livres. Abaixo da lista, a janela sugere o que testar em seguida: o editor de esquemas de controle, uma captura de tela, uma gravação, jogar à distância, uma segunda instância e **Fechar todos os aplicativos**.
+
+Os ícones vêm do mesmo repositório, com as mesmas conferências, só depois que a janela abre; ficam em `try-it-pictures`, ao lado do `launcher.json`.
+
+**Conferido** em 03/12/2026 no PC de testes com Windows (placa de vídeo dedicada, Android 17 com Google Play em 1600 × 900, perfil novo): cada um dos cinco itens foi instalado e aberto pela janela, entre 1½ e 2 minutos do clique até o jogo na frente, quase tudo download. Jogando, o contador de quadros do Android mostrou 57 quadros/s no mundo de blocos, 55 a 60 no modo 3D da arena e 60 na plataforma em Vulkan, no arcade em Vulkan e na masmorra. Jogar à distância com esses itens não foi testado.
 
 ## Escolher um perfil
 
@@ -220,7 +238,7 @@ A partir da v0.37.0, o RustEmuDroid compartilha o Android que roda no seu PC com
 
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
-1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.6.0-debug-signed.apk` para baixar.
+1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.7.0-debug-signed.apk` para baixar.
 2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 
@@ -327,6 +345,8 @@ Abra o jogo e clique no ícone de teclado da barra lateral para abrir **Controle
 Durante a partida, pressione **Ctrl+Shift+P** para ativar o próximo perfil salvo do jogo. Depois do último, o atalho volta ao primeiro. O nome aparece na tela para confirmar a troca.
 
 Selecione **Editor de controles** no menu ou pressione **Ctrl+Shift+A**. Arraste um controle da paleta para a tela do jogo e selecione-o para associar uma entrada e ajustar suas propriedades. Para movimento, solte um **Direcional** sobre o joystick virtual do jogo. Em **Configuração do controle**, associe **Cima**, **Baixo**, **Esquerda** e **Direita** individualmente. Clique no centro do direcional para selecioná-lo e arraste a alça no canto inferior direito para ajustar o raio ao tamanho do joystick. A alça e o painel ajustam o mesmo raio. Em **Analógico**, escolha **Esquerdo** ou **Direito** para usá-lo junto com as teclas de direção. Escolha **Desativado** para usar apenas as direções atribuídas. Clique em **Salvar** para aplicar o esquema.
+
+**Teste as teclas do próprio jogo antes de mapear o movimento.** As teclas que nenhum controle usa vão para o Android como são, e alguns jogos leem WASD sozinhos. Um direcional mantém um dedo na tela do jogo enquanto uma tecla de direção está apertada. Numa tela em que o jogo leva o herói até o ponto tocado, como alguns mapas de vila ou do mundo, o herói anda até o lugar do direcional e continua andando depois que você solta, porque o jogo termina o trajeto. Deixe o movimento sem mapa se o jogo já responde a WASD, ou mantenha um perfil sem o direcional para essas telas.
 
 Para mapas que se movem ao arrastar, solte **Rolagem de borda** em uma área livre do mapa e salve. Mova o ponteiro até uma borda da tela do jogo para mover a câmera naquela direção. Em **Configuração do controle**, ajuste as margens e velocidades de cada eixo. Afaste o ponteiro da borda para parar.
 
