@@ -15,7 +15,7 @@ A janela do computador ganha o mesmo visual na v1.2.0. A tela da sessão, as Con
 ## Executar uma versão compilada
 
 1. Abra a [versão mais recente no GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) e localize **Assets**.
-2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.8.1, os arquivos são `RustEmuDroid-v1.8.1-windows-x86_64.zip` e `RustEmuDroid-v1.8.1-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
+2. No Windows, extraia `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` em uma pasta com permissão de escrita. No Linux, extraia `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` com `tar -xzf` para preservar a permissão de execução. O nome do arquivo traz a versão no lugar de `X.Y.Z`. Na versão atual, a v1.8.2, os arquivos são `RustEmuDroid-v1.8.2-windows-x86_64.zip` e `RustEmuDroid-v1.8.2-linux-x86_64.tar.gz`. A versão também traz o app do celular para [jogar à distância](#jogar-à-distância), `RustEmuDroid-Remote-…apk`.
 3. No Windows, abra `rustemudroid.exe`. No Linux, execute `./rustemudroid` na pasta extraída. Em um PC sem runtime, selecione **Instalar runtime ou imagem Android**.
 
 | Ação | Windows PowerShell | Terminal Linux |
@@ -97,7 +97,7 @@ Os arquivos vêm de um repositório público de apps Android de código aberto, 
 
 Os ícones vêm do mesmo repositório, com as mesmas conferências, só depois que a janela abre; ficam em `try-it-pictures`, ao lado do `launcher.json`.
 
-**Conferido** em 03/12/2026 no PC de testes com Windows (placa de vídeo dedicada, Android 17 com Google Play em 1600 × 900, perfil novo): cada um dos cinco itens foi instalado e aberto pela janela, entre 1½ e 2 minutos do clique até o jogo na frente, quase tudo download. Jogando, o contador de quadros do Android mostrou 57 quadros/s no mundo de blocos, 55 a 60 no modo 3D da arena e 60 na plataforma em Vulkan, no arcade em Vulkan e na masmorra. Jogar à distância com esses itens não foi testado.
+**Conferido** em 03/12/2026 no PC de testes com Windows (placa de vídeo dedicada, Android 17 com Google Play em 1600 × 900, perfil novo): cada um dos cinco itens foi instalado e aberto pela janela, entre 1½ e 2 minutos do clique até o jogo na frente, quase tudo download. Jogando, o contador de quadros do Android mostrou 57 quadros/s no mundo de blocos, 55 a 60 no modo 3D da arena e 60 na plataforma em Vulkan, no arcade em Vulkan e na masmorra. A corrida de kart, incluída mais tarde no mesmo dia, ficou na frente 106 s depois do clique e rodou a 60 quadros/s dirigindo. Jogar à distância com esses itens não foi testado.
 
 ## Escolher um perfil
 
@@ -239,7 +239,7 @@ A partir da v0.37.0, o RustEmuDroid compartilha o Android que roda no seu PC com
 
 Você precisa de um celular de 64 bits com Android 8.0 ou mais novo, no mesmo Wi-Fi do PC.
 
-1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.8.1-debug-signed.apk` para baixar.
+1. No celular, abra a [versão mais recente](https://github.com/felipemarques/RustEmuDroid/releases/latest) no navegador. Em **Assets**, toque em `RustEmuDroid-Remote-v1.8.2-debug-signed.apk` para baixar.
 2. Abra o arquivo baixado, pela notificação do navegador ou pela lista de downloads. Na primeira vez, o Android pede para deixar o navegador instalar apps desconhecidos: toque em **Configurações**, ligue **Permitir desta fonte**, volte e toque em **Instalar**. Se o Android avisar sobre um app desconhecido, toque em **Mais detalhes** → **Instalar mesmo assim**: o app não vem de uma loja, e o código dele está neste repositório.
 3. Abra o **RustEmuDroid Remote**. Depois você pode desligar de novo a permissão do navegador.
 

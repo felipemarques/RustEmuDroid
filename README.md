@@ -15,7 +15,7 @@ The desktop window wears the same look from v1.2.0. The session screen, Settings
 ## Run a prebuilt version
 
 1. Open the [latest GitHub Release](https://github.com/felipemarques/RustEmuDroid/releases/latest) and find **Assets**.
-2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.8.1, the files are `RustEmuDroid-v1.8.1-windows-x86_64.zip` and `RustEmuDroid-v1.8.1-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
+2. On Windows, extract `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` into a writable directory. On Linux, extract `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` with `tar -xzf` to keep the execute permission. The filename includes the release version in place of `X.Y.Z`. For the current release, v1.8.2, the files are `RustEmuDroid-v1.8.2-windows-x86_64.zip` and `RustEmuDroid-v1.8.2-linux-x86_64.tar.gz`. The release also carries the phone app for [remote play](#remote-play), `RustEmuDroid-Remote-…apk`.
 3. On Windows, open `rustemudroid.exe`. On Linux, run `./rustemudroid` in the extracted directory. On a PC without a runtime, choose **Install Android runtime or image**.
 
 | Task | Windows PowerShell | Linux shell |
@@ -97,7 +97,7 @@ The files come from a public repository of open-source Android apps, straight to
 
 The icons come from the same repository, with the same checks, only once the dialog is open; they are kept in `try-it-pictures` next to `launcher.json`.
 
-**Checked** on 2026-12-03 on the Windows test PC (dedicated graphics card, Android 17 with Google Play at 1600 × 900, a new profile): each of the five items was installed and opened from the dialog, between 1½ and 2 minutes from the click to the game in front, mostly the download. In play, Android's frame counter showed 57 frames/s in the block world, 55 to 60 in the arena's 3D mode, 60 in the Vulkan platformer, the Vulkan arcade and the dungeon. Remote play with these items was not tried.
+**Checked** on 2026-12-03 on the Windows test PC (dedicated graphics card, Android 17 with Google Play at 1600 × 900, a new profile): each of the five items was installed and opened from the dialog, between 1½ and 2 minutes from the click to the game in front, mostly the download. In play, Android's frame counter showed 57 frames/s in the block world, 55 to 60 in the arena's 3D mode, 60 in the Vulkan platformer, the Vulkan arcade and the dungeon. The kart racing game, added later the same day, was in front 106 s after the click and ran at 60 frames/s while driving. Remote play with these items was not tried.
 
 ## Choose a profile
 
@@ -239,7 +239,7 @@ From v0.37.0, RustEmuDroid shares the Android running on your computer with othe
 
 You need a 64-bit phone with Android 8.0 or later on the same Wi-Fi as the computer.
 
-1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.8.1-debug-signed.apk` to download it.
+1. On the phone, open the [latest release](https://github.com/felipemarques/RustEmuDroid/releases/latest) in the browser. Under **Assets**, tap `RustEmuDroid-Remote-v1.8.2-debug-signed.apk` to download it.
 2. Open the downloaded file, from the browser's notification or its downloads list. The first time, Android asks to let the browser install unknown apps: tap **Settings**, turn on **Allow from this source**, go back and tap **Install**. If Android then warns about an unknown app, tap **More details** → **Install anyway**: the app is not from a store, and its source is this repository.
 3. Open **RustEmuDroid Remote**. You can turn the browser's permission off again afterwards.
 
