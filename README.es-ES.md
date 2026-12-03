@@ -17,7 +17,7 @@ Los juegos de la captura se instalaron en el perfil de prueba. Un perfil nuevo c
 ## Ejecutar una versión compilada
 
 1. Abre la [última versión en GitHub](https://github.com/felipemarques/RustEmuDroid/releases/latest) y busca **Assets**.
-2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v1.6.0, los archivos son `RustEmuDroid-v1.6.0-windows-x86_64.zip` y `RustEmuDroid-v1.6.0-linux-x86_64.tar.gz`. La versión también incluye la aplicación del móvil para el [juego remoto](#juego-remoto), `RustEmuDroid-Remote-…apk`.
+2. En Windows, extrae `RustEmuDroid-vX.Y.Z-windows-x86_64.zip` en un directorio con permisos de escritura. En Linux, extrae `RustEmuDroid-vX.Y.Z-linux-x86_64.tar.gz` con `tar -xzf` para conservar el permiso de ejecución. El nombre del archivo incluye la versión en lugar de `X.Y.Z`. En la versión actual, la v1.7.0, los archivos son `RustEmuDroid-v1.7.0-windows-x86_64.zip` y `RustEmuDroid-v1.7.0-linux-x86_64.tar.gz`. La versión también incluye la aplicación del móvil para el [juego remoto](#juego-remoto), `RustEmuDroid-Remote-…apk`.
 3. En Windows, abre `rustemudroid.exe`. En Linux, ejecuta `./rustemudroid` desde la carpeta extraída. En un equipo sin entorno Android, selecciona **Instalar entorno o imagen de Android**.
 
 | Tarea | Windows PowerShell | Linux |
@@ -223,7 +223,7 @@ Desde la v0.37.0, RustEmuDroid comparte el Android que se ejecuta en tu equipo c
 
 Necesitas un móvil de 64 bits con Android 8.0 o posterior, en la misma wifi que el equipo.
 
-1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v1.6.0-debug-signed.apk` para descargarlo.
+1. En el móvil, abre la [última versión](https://github.com/felipemarques/RustEmuDroid/releases/latest) en el navegador. En **Assets**, toca `RustEmuDroid-Remote-v1.7.0-debug-signed.apk` para descargarlo.
 2. Abre el archivo descargado, desde la notificación del navegador o su lista de descargas. La primera vez, Android pide dejar que el navegador instale aplicaciones desconocidas: toca **Ajustes**, activa **Permitir de esta fuente**, vuelve y toca **Instalar**. Si Android avisa de una aplicación desconocida, toca **Más detalles** → **Instalar de todos modos**: la aplicación no viene de una tienda, y su código está en este repositorio.
 3. Abre **RustEmuDroid Remote**. Después puedes volver a desactivar el permiso del navegador.
 

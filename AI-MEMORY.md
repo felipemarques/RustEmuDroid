@@ -4,7 +4,7 @@
 
 Last updated 2026-12-03. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
-### Handoff · 2026-12-03, Try it without an account: free games installed with one click (branch `feature/try-it`, not released)
+### Handoff · 2026-12-03, Try it without an account: free games installed with one click (branch `feature/try-it`, released as v1.7.0)
 
 | Work item | State | Where to continue |
 | --- | --- | --- |
