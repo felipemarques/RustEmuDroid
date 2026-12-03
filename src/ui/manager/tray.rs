@@ -9,7 +9,13 @@
 //!
 //! - `manager-tray.lock`: held by the icon's process.
 //! - `manager.lock`: held by the manager's window (see `manager::run`).
-//! - `manager-request`: asks the open window to come to the front or to close.
+//! - `manager-request`: asks the open window to come to the front, to close
+//!   or to show the update.
+//!
+//! The icon also looks for new versions (when the person said yes, see
+//! `crate::update`): a newer one puts a sign on it, says so in its tooltip and
+//! menu, and in a notification once per version. After a new version was
+//! installed the icon starts again from it.
 
 #[cfg(target_os = "linux")]
 mod linux;
@@ -44,6 +50,8 @@ pub(super) const REFRESH: Duration = Duration::from_secs(2);
 pub(crate) enum Request {
     Show,
     Quit,
+    /// Come to the front with the update open.
+    Update,
 }
 
 impl Request {
@@ -51,6 +59,7 @@ impl Request {
         match self {
             Self::Show => "show",
             Self::Quit => "quit",
+            Self::Update => "update",
         }
     }
 }
@@ -72,6 +81,7 @@ pub(crate) fn take(base: &Path, since: SystemTime) -> Option<Request> {
     match text.trim() {
         "show" => Some(Request::Show),
         "quit" => Some(Request::Quit),
+        "update" => Some(Request::Update),
         _ => None,
     }
 }
@@ -137,7 +147,7 @@ fn host_likely() -> bool {
 /// A process of this program, apart from the terminal or window that
 /// started it.
 fn detached(base: &Path, sdk: Option<&Path>, locale: Option<Locale>) -> Result<Command> {
-    let mut command = Command::new(std::env::current_exe()?);
+    let mut command = Command::new(crate::update::program()?);
     command.arg("--state-dir").arg(base);
     if let Some(sdk) = sdk {
         command.arg("--sdk").arg(sdk);
@@ -199,6 +209,8 @@ pub(crate) struct Line {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Action {
     Open,
+    /// Opens the manager's window with the update.
+    Update,
     /// Brings the remote window forward, or opens it.
     Remote,
     /// Starts the instance, or brings its window forward when it is open.
@@ -248,9 +260,17 @@ pub(crate) fn open_count(lines: &[Line]) -> usize {
         .count()
 }
 
-/// The menu of the icon.
-pub(crate) fn menu(l: Locale, lines: &[Line]) -> Vec<Item> {
-    let mut items = vec![
+/// The menu of the icon; `update` is a newer version that is out.
+pub(crate) fn menu(l: Locale, lines: &[Line], update: Option<&str>) -> Vec<Item> {
+    let mut items = Vec::new();
+    if let Some(version) = update {
+        items.push(entry(
+            crate::update::text::update_to(l, version),
+            Action::Update,
+        ));
+        items.push(Item::Separator);
+    }
+    items.extend([
         Item::Action {
             label: l
                 .pick("Abrir o gerenciador", "Open the manager", "Abrir el gestor")
@@ -267,7 +287,7 @@ pub(crate) fn menu(l: Locale, lines: &[Line]) -> Vec<Item> {
             Action::Remote,
         ),
         Item::Separator,
-    ];
+    ]);
     if lines.is_empty() {
         items.push(note(l.pick(
             "Nenhuma instância",
@@ -344,15 +364,19 @@ pub(crate) fn menu(l: Locale, lines: &[Line]) -> Vec<Item> {
 }
 
 /// The tooltip of the icon.
-pub(crate) fn tooltip(l: Locale, lines: &[Line]) -> String {
-    match open_count(lines) {
+pub(crate) fn tooltip(l: Locale, lines: &[Line], update: Option<&str>) -> String {
+    let mut tip = match open_count(lines) {
         0 => super::TITLE.to_owned(),
         open => format!(
             "{} · {open} {}",
             super::TITLE,
             l.pick("em execução", "running", "en ejecución")
         ),
+    };
+    if let Some(version) = update {
+        tip = format!("{tip}\n{}", crate::update::text::is_out(l, version));
     }
+    tip
 }
 
 /// Whether the icon's process goes on after an action.
@@ -365,15 +389,23 @@ pub(crate) enum Flow {
 /// What the icon knows of the data folder.
 pub(crate) struct Model {
     pub base: PathBuf,
-    sdk: Option<PathBuf>,
+    pub sdk: Option<PathBuf>,
     /// The language asked for on the command line, else the one of Settings.
-    asked: Option<Locale>,
+    pub asked: Option<Locale>,
     pub locale: Locale,
     pub lines: Vec<Line>,
     pub enabled: bool,
     last_open: Option<Instant>,
     /// The remote window this icon started, while it runs.
     remote: Option<Child>,
+    /// A newer version that is out: the sign on the icon, its tooltip and
+    /// its menu.
+    pub update: Option<String>,
+    /// A version to announce in a notification (once each).
+    pub announce: Option<String>,
+    /// A newer version was installed: the icon starts again from it.
+    pub replaced: bool,
+    checker: crate::update::Checker,
 }
 
 impl Model {
@@ -387,6 +419,10 @@ impl Model {
             enabled: true,
             last_open: None,
             remote: None,
+            update: None,
+            announce: None,
+            replaced: false,
+            checker: Default::default(),
         };
         model.refresh();
         model
@@ -419,19 +455,54 @@ impl Model {
                 }
             })
             .collect();
+        self.refresh_update();
+    }
+
+    /// Asks for the latest version when due, and reads what the windows of
+    /// the data folder know.
+    fn refresh_update(&mut self) {
+        self.checker.tick(&self.base, false);
+        let saved = crate::update::Saved::read(&self.base);
+        self.replaced = saved.restart_pending();
+        self.update = saved.available().map(str::to_owned);
+        if saved.check == Some(true)
+            && !self.replaced
+            && let Some(version) = &self.update
+            && saved.notified.as_deref() != Some(version.as_str())
+        {
+            let version = version.clone();
+            crate::update::change(&self.base, |saved| saved.notified = Some(version.clone()));
+            self.announce = Some(version);
+        }
+    }
+
+    /// The notification to show, once: its title and text.
+    pub(crate) fn take_announcement(&mut self) -> Option<(String, String)> {
+        let version = self.announce.take()?;
+        let l = self.locale;
+        Some((
+            crate::update::text::is_out(l, &version),
+            l.pick(
+                "Clique para ver e atualizar.",
+                "Click to see it and update.",
+                "Haz clic para verla y actualizar.",
+            )
+            .to_owned(),
+        ))
     }
 
     pub(crate) fn menu(&self) -> Vec<Item> {
-        menu(self.locale, &self.lines)
+        menu(self.locale, &self.lines, self.update.as_deref())
     }
 
     pub(crate) fn tooltip(&self) -> String {
-        tooltip(self.locale, &self.lines)
+        tooltip(self.locale, &self.lines, self.update.as_deref())
     }
 
     pub(crate) fn perform(&mut self, action: &Action) -> Flow {
         match action {
-            Action::Open => self.open_manager(),
+            Action::Open => self.open_manager(false),
+            Action::Update => self.open_manager(true),
             Action::Remote => self.open_remote(),
             Action::Instance(id) => self.instance(id),
             Action::StopAll => self.stop_all(),
@@ -448,8 +519,9 @@ impl Model {
         Flow::Continue
     }
 
-    /// Brings the manager's window to the front, or opens it.
-    fn open_manager(&mut self) {
+    /// Brings the manager's window to the front, or opens it (with the
+    /// update when `update`).
+    fn open_manager(&mut self, update: bool) {
         // A double click is two clicks: one window is enough.
         if self
             .last_open
@@ -460,12 +532,20 @@ impl Model {
         self.last_open = Some(Instant::now());
         allow_foreground();
         if window_open(&self.base) {
-            let _ = send(&self.base, Request::Show);
+            let request = if update {
+                Request::Update
+            } else {
+                Request::Show
+            };
+            let _ = send(&self.base, request);
             return;
         }
         let started =
             detached(&self.base, self.sdk.as_deref(), Some(self.locale)).and_then(|mut command| {
                 command.arg("manager");
+                if update {
+                    command.arg("--update");
+                }
                 Ok(command.spawn()?)
             });
         match started {
@@ -545,6 +625,9 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
     if !model.enabled {
         return Ok(());
     }
+    let sdk = model.sdk.clone();
+    let asked = model.asked;
+    let base = model.base.clone();
     #[cfg(windows)]
     windows::run(model)?;
     #[cfg(target_os = "linux")]
@@ -552,7 +635,51 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
     #[cfg(not(any(windows, target_os = "linux")))]
     drop(model);
     drop(lock);
+    // A newer version was put in place: its icon takes this one's place.
+    if crate::update::Saved::read(&base).restart_pending() {
+        let started = detached(&base, sdk.as_deref(), asked).and_then(|mut command| {
+            command.args(["manager", "--tray"]);
+            Ok(command.spawn()?)
+        });
+        match started {
+            Ok(child) => let_go(child),
+            Err(error) => eprintln!("RustEmuDroid: {error}"),
+        }
+    }
     Ok(())
+}
+
+/// The icon with a sign of a new version: a green dot with an arrow up in
+/// its lower right corner.
+pub(crate) fn badged(mut rgba: Vec<u8>, size: u32) -> Vec<u8> {
+    let s = size as f32;
+    let radius = s * 0.25;
+    let (cx, cy) = (s - radius - 0.5, s - radius - 0.5);
+    for y in 0..size {
+        for x in 0..size {
+            let (px, py) = (x as f32 + 0.5, y as f32 + 0.5);
+            let distance = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+            // A dark ring around the dot, so it shows on any background.
+            let color = if distance <= radius {
+                // The arrow: a triangle over a stem, in white.
+                let (dx, dy) = ((px - cx) / radius, (py - cy) / radius);
+                let head = dy >= -0.62 && dy <= 0.05 && dx.abs() <= (dy + 0.62) * 0.95;
+                let stem = dy > 0.05 && dy <= 0.6 && dx.abs() <= 0.2;
+                if head || stem {
+                    [255, 255, 255, 255]
+                } else {
+                    [46, 170, 92, 255]
+                }
+            } else if distance <= radius + s / 20. + 0.6 {
+                [16, 24, 20, 255]
+            } else {
+                continue;
+            };
+            let i = ((y * size + x) * 4) as usize;
+            rgba[i..i + 4].copy_from_slice(&color);
+        }
+    }
+    rgba
 }
 
 /// The icon as pixels: the app's icon, scaled down to `size`.
@@ -687,6 +814,8 @@ mod tests {
         assert_eq!(take(base, started), None);
         send(base, Request::Quit).unwrap();
         assert_eq!(take(base, started), Some(Request::Quit));
+        send(base, Request::Update).unwrap();
+        assert_eq!(take(base, started), Some(Request::Update));
         // Left before this window started: not obeyed, and gone.
         send(base, Request::Show).unwrap();
         assert_eq!(
@@ -701,7 +830,7 @@ mod tests {
     #[test]
     fn the_menu_starts_or_shows_each_instance_and_asks_before_quitting() {
         for l in Locale::ALL {
-            let idle = menu(l, &[line("a", State::Stopped)]);
+            let idle = menu(l, &[line("a", State::Stopped)], None);
             assert_eq!(
                 actions(&idle),
                 [
@@ -723,6 +852,7 @@ mod tests {
                     line("b", State::Starting),
                     line("c", State::Stopped),
                 ],
+                None,
             );
             assert_eq!(
                 actions(&busy),
@@ -749,7 +879,7 @@ mod tests {
             )));
             assert!(matches!(&busy[0], Item::Action { default: true, .. }));
         }
-        let none = menu(Locale::EnUs, &[]);
+        let none = menu(Locale::EnUs, &[], None);
         assert_eq!(
             actions(&none),
             [Action::Open, Action::Remote, Action::Quit { stop: false }]
@@ -757,14 +887,16 @@ mod tests {
         let many: Vec<Line> = (0..LISTED + 3)
             .map(|n| line(&format!("i{n}"), State::Stopped))
             .collect();
-        let long = menu(Locale::EnUs, &many);
+        let long = menu(Locale::EnUs, &many, None);
         assert_eq!(actions(&long).len(), 2 + LISTED + 1);
         assert!(long.iter().any(|item| matches!(
             item,
             Item::Action { action: None, label, .. } if label.contains("3 more")
         )));
-        assert_eq!(tooltip(Locale::EnUs, &many), super::super::TITLE);
-        assert!(tooltip(Locale::PtBr, &[line("a", State::Running)]).ends_with("1 em execução"));
+        assert_eq!(tooltip(Locale::EnUs, &many, None), super::super::TITLE);
+        assert!(
+            tooltip(Locale::PtBr, &[line("a", State::Running)], None).ends_with("1 em execução")
+        );
     }
 
     #[test]
@@ -772,7 +904,7 @@ mod tests {
         let labels: Vec<_> = Locale::ALL
             .into_iter()
             .map(|l| {
-                let items = menu(l, &[line("a", State::Running)]);
+                let items = menu(l, &[line("a", State::Running)], None);
                 let Item::Action {
                     label,
                     action: Some(Action::Remote),
@@ -794,6 +926,80 @@ mod tests {
                 "Abrir RustEmuDroid Remote",
             ]
         );
+    }
+
+    #[test]
+    fn a_new_version_is_first_in_the_menu_and_in_the_tooltip() {
+        for l in Locale::ALL {
+            let items = menu(l, &[line("a", State::Stopped)], Some("9.1.0"));
+            let Item::Action {
+                label,
+                action: Some(Action::Update),
+                ..
+            } = &items[0]
+            else {
+                panic!("{l:?}: {:?}", items[0]);
+            };
+            assert!(label.contains("RustEmuDroid 9.1.0"), "{label}");
+            assert!(matches!(items[1], Item::Separator));
+            assert_eq!(
+                actions(&items)[1..],
+                [
+                    Action::Open,
+                    Action::Remote,
+                    Action::Instance("a".into()),
+                    Action::Quit { stop: false }
+                ]
+            );
+            assert!(tooltip(l, &[], Some("9.1.0")).contains("RustEmuDroid 9.1.0"));
+        }
+        assert_eq!(
+            menu(Locale::EnUs, &[], Some("9.1.0"))[0],
+            entry("Update to RustEmuDroid 9.1.0…", Action::Update)
+        );
+        assert_eq!(
+            tooltip(Locale::EnUs, &[], Some("9.1.0")),
+            "RustEmuDroid Multi\nRustEmuDroid 9.1.0 is out"
+        );
+        let plain = icon_rgba(32).unwrap();
+        let sign = badged(plain.clone(), 32);
+        assert_eq!(sign.len(), plain.len());
+        // The top left stays; the lower right corner is green.
+        assert_eq!(sign[..64], plain[..64]);
+        let corner = ((26 * 32 + 26) * 4) as usize;
+        assert_eq!(sign[corner..corner + 4], [46, 170, 92, 255]);
+    }
+
+    #[test]
+    fn the_icon_announces_a_new_version_once_and_restarts_after_an_update() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().to_path_buf();
+        crate::update::change(&base, |saved| {
+            saved.latest = Some("999.0.0".into());
+            // Asked a moment ago: no question from the test.
+            saved.checked = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+            saved.check = Some(false);
+        });
+        let mut model = Model::new(base.clone(), None, Some(Locale::EnUs));
+        // Without "Look for new versions" there is no notification.
+        assert_eq!(model.update.as_deref(), Some("999.0.0"));
+        assert_eq!(model.take_announcement(), None);
+        crate::update::change(&base, |saved| saved.check = Some(true));
+        model.refresh();
+        let (title, _) = model.take_announcement().unwrap();
+        assert_eq!(title, "RustEmuDroid 999.0.0 is out");
+        model.refresh();
+        assert_eq!(model.take_announcement(), None);
+        // Another start of the icon does not announce it again.
+        let mut again = Model::new(base.clone(), None, Some(Locale::EnUs));
+        assert_eq!(again.take_announcement(), None);
+        assert!(!again.replaced);
+        crate::update::change(&base, |saved| saved.installed = Some("999.0.0".into()));
+        again.refresh();
+        assert!(again.replaced);
     }
 
     #[test]

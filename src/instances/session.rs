@@ -273,7 +273,7 @@ pub(crate) struct Launch {
 
 impl Launch {
     pub(crate) fn command(&self, id: &str) -> Result<Command> {
-        let exe = std::env::current_exe()?;
+        let exe = crate::update::program()?;
         let mut command = Command::new(exe);
         command.arg("--state-dir").arg(&self.base);
         if let Some(sdk) = &self.sdk {

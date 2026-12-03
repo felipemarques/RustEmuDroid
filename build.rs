@@ -6,6 +6,7 @@ use std::{
 
 fn main() {
     println!("cargo:rerun-if-changed=assets/rustemudroid.ico");
+    embed_release_notes();
     #[cfg(windows)]
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         winresource::WindowsResource::new()
@@ -22,6 +23,19 @@ fn main() {
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         build_vulkan_guard();
     }
+}
+
+/// The notes of this version (`docs/releases/vX.Y.Z.md`), shown once in
+/// **What's new** after an update; empty when the version has none yet.
+fn embed_release_notes() {
+    let version = env::var("CARGO_PKG_VERSION").expect("cargo sets the version");
+    let notes = PathBuf::from("docs/releases").join(format!("v{version}.md"));
+    println!("cargo:rerun-if-changed=docs/releases");
+    println!("cargo:rerun-if-changed={}", notes.display());
+    println!("cargo:rerun-if-changed=build-aux/release-key.pub");
+    let text = fs::read_to_string(&notes).unwrap_or_default();
+    let out = PathBuf::from(env::var_os("OUT_DIR").expect("cargo sets OUT_DIR"));
+    fs::write(out.join("whats-new.md"), text).expect("write the release notes");
 }
 
 /// Windows: the library the client gives to the engine in place of the Vulkan

@@ -27,6 +27,23 @@ For a development build, sign in to GitHub, open a successful [Desktop builds ru
 
 The archive contains only the executable, `rustemudroid.exe` on Windows or `rustemudroid` on Linux. The executable includes the RustEmuDroid Home APK. The Linux executable also carries the small library that protects the video memory with some graphics cards (v0.24.1). The runtime and Android image are supplied separately. The experimental Vulkan cache and performance engines for Windows are built separately and are not part of the download. A source build also requires Rust and Cargo.
 
+## Updates
+
+The first time RustEmuDroid opens, it asks whether to look for new versions. If you say yes, it asks GitHub for the number of the latest release when it starts and every 12 hours, and nothing else (see [Update privacy](#update-privacy)). **Settings → System → Updates** turns this on or off, and **Check now** asks at once. When a newer version is out:
+
+- the manager's icon in the tray gets a green sign with an arrow, its tooltip says "RustEmuDroid X.Y.Z is out" and its menu starts with **Update to RustEmuDroid X.Y.Z…**. A notification says so once per version: the icon's own notification on Windows, a desktop notification on Linux when `notify-send` is installed;
+- the Android window shows a **New version X.Y.Z** button in its title bar, and RustEmuDroid Multi a line under its title bar, until **Later**.
+
+**Update now** downloads the archive for your system from the release, with its `SHA256SUMS` and their signature `SHA256SUMS.sig`. RustEmuDroid checks that the signature is the one of the release key built into it (Ed25519; the public half is [build-aux/release-key.pub](build-aux/release-key.pub)), that the signed checksums list the archive of the version it installs, newer than the running one, and that the archive matches its line. Only then does it put the new executable in place of the running one; the old one stays beside it as `rustemudroid.previous.exe` on Windows or `rustemudroid.previous` on Linux. The data folder (`.rustemudroid/`), the runtime and the Android images are not touched. When Androids are open it asks first: **Update when they close**, or **Stop all and update**. **Restart now** opens the new version, which shows once what is new in it. Anything that does not match is refused and RustEmuDroid stays as it was, with **Download** to open the release page. A release without a signature, or a build without the release key, offers only **Download**; that is the case until the release key is set up ([Signed checksums](docs/releases.md#signed-checksums)).
+
+A RustEmuDroid built from a Git checkout, as [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) builds it, is not replaced by a release. Its **Update now** runs `git pull --ff-only` and the same `cargo build --locked --release --features ui` into the same target folder, only when the checkout has no uncommitted changes, and then offers **Restart now**.
+
+From a terminal, `rustemudroid update` says whether a newer version is out, and `rustemudroid update --install` installs it with the same checks.
+
+### Update privacy
+
+The check is one request for `https://github.com/felipemarques/RustEmuDroid/releases/latest`, made only while **Look for new versions** is on or when you ask (**Check now**, `rustemudroid update`). RustEmuDroid reads the version from the address GitHub redirects to; it names itself `RustEmuDroid/<version>` and sends no identifier, setting or usage data. GitHub sees the request as it sees any visit, with your IP address. Installing downloads the release's files from GitHub. What the windows know about updates stays in `updates.json` in the data folder.
+
 ## Prepare the Android runtime
 
 | Requirement | Windows x86-64 | Linux x86-64 |

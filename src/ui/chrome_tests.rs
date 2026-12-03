@@ -1147,3 +1147,87 @@ fn a_sound_notice_is_on_screen_while_android_starts_and_runs() {
     }
     assert!(app.sound_notice.is_none());
 }
+
+#[test]
+fn a_new_version_is_asked_about_once_then_shown_in_the_title_bar_until_later() {
+    for (width, locale) in [
+        (610., Locale::EnUs),
+        (1080., Locale::PtBr),
+        (1080., Locale::EsEs),
+    ] {
+        let ctx = egui::Context::default();
+        let brand = ctx.load_texture(
+            "brand",
+            egui::ColorImage::filled([2, 2], INK),
+            Default::default(),
+        );
+        let dir = tempfile::tempdir().unwrap();
+        let prefs = dir.path().join("launcher.json");
+        let mut config = LaunchConfig::load(None, dir.path().into(), None, &prefs);
+        config.locale = locale;
+        // A version is out; the last question was a moment ago.
+        crate::update::change(dir.path(), |saved| {
+            saved.latest = Some("999.0.0".into());
+            saved.checked = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_secs();
+        });
+        let mut app = Launcher::new(brand, config, prefs, false);
+        app.updates = Some(updates::Updates::new(dir.path().into()));
+        let mut frame = eframe::Frame::_new_kittest();
+        let mut tick = |app: &mut Launcher, events| {
+            ctx.run(
+                RawInput {
+                    events,
+                    screen_rect: Some(Rect::from_min_size(Pos2::ZERO, vec2(width, 510.))),
+                    ..Default::default()
+                },
+                |ctx| app.update(ctx, &mut frame),
+            )
+        };
+        let click = |app: &mut Launcher,
+                     tick: &mut dyn FnMut(&mut Launcher, Vec<Event>) -> FullOutput,
+                     at: Pos2| {
+            tick(app, vec![Event::PointerMoved(at), button(at, true)]);
+            tick(app, vec![button(at, false)]);
+        };
+        tick(&mut app, vec![]);
+        // The first open asks once.
+        let out = tick(&mut app, vec![]);
+        let title = locale.pick(
+            "Procurar versões novas?",
+            "Look for new versions?",
+            "¿Buscar versiones nuevas?",
+        );
+        assert_eq!(labels(&out, title).len(), 1);
+        let no = labels(&out, locale.pick("Não", "No", "No"))[0].center();
+        click(&mut app, &mut tick, no);
+        let out = tick(&mut app, vec![]);
+        assert!(labels(&out, title).is_empty());
+        assert_eq!(crate::update::Saved::read(dir.path()).check, Some(false));
+        // The button in the title bar, clear of the name and the window buttons.
+        let pill = format!(
+            "{} 999.0.0",
+            locale.pick("Nova versão", "New version", "Nueva versión")
+        );
+        let shown = labels(&out, &pill);
+        assert_eq!(shown.len(), 1, "{width} {locale:?}");
+        let name = labels(&out, "RustEmuDroid")[0];
+        assert!(shown[0].bottom() <= 40. && shown[0].left() > name.right());
+        assert!(shown[0].right() < width - 100.);
+        click(&mut app, &mut tick, shown[0].center());
+        let out = tick(&mut app, vec![]);
+        let heading = crate::update::text::is_out(locale, "999.0.0");
+        assert_eq!(labels(&out, &heading).len(), 1);
+        let later = labels(&out, locale.pick("Depois", "Later", "Más tarde"))[0].center();
+        click(&mut app, &mut tick, later);
+        let out = tick(&mut app, vec![]);
+        assert!(labels(&out, &heading).is_empty());
+        assert!(labels(&out, &pill).is_empty());
+        assert_eq!(
+            crate::update::Saved::read(dir.path()).later.as_deref(),
+            Some("999.0.0")
+        );
+    }
+}

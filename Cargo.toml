@@ -34,6 +34,9 @@ zip = { version = "9.8", default-features = false, features = ["deflate-flate2-z
 roxmltree = "0.20"
 sha1 = "0.10"
 sha2 = "0.10"
+# Updates: the release key's Ed25519 signature, and the Linux archive.
+ring = "0.17"
+flate2 = { version = "1", default-features = false, features = ["zlib-rs"] }
 ash = { version = "0.38", optional = true, default-features = false, features = ["loaded", "std"] }
 gilrs = { version = "0.11", optional = true, default-features = false, features = ["xinput"] }
 remote-core = { path = "crates/remote-core", optional = true }

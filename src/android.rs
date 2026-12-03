@@ -89,7 +89,7 @@ impl Sdk {
         let configured = explicit
             .or_else(|| env::var_os("ANDROID_HOME").map(PathBuf::from))
             .or_else(|| env::var_os("ANDROID_SDK_ROOT").map(PathBuf::from));
-        let portable = env::current_exe()
+        let portable = crate::update::program()
             .ok()
             .and_then(|exe| exe.parent().map(|parent| parent.join("runtime")));
         let managed = crate::runtime_install::default_destination().ok();

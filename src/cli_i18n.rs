@@ -96,6 +96,19 @@ fn cli_command(l: Locale) -> Command {
                 ("licenses_from", l.pick("Use a pasta de licenças do SDK com os aceites correspondentes.", "Use the SDK licenses directory containing matching prior acceptances.", "Usa la carpeta de licencias del SDK con las aceptaciones correspondientes.")),
             ])
         })
+        .mut_subcommand("update", |cmd| {
+            arguments(cmd.about(l.pick(
+                "Procura uma versão nova do RustEmuDroid no GitHub; com --install, instala-a (só versões assinadas).",
+                "Look for a new version of RustEmuDroid on GitHub; with --install, install it (signed releases only).",
+                "Busca una versión nueva de RustEmuDroid en GitHub; con --install, la instala (solo versiones firmadas).",
+            )), [
+                ("install", l.pick(
+                    "Baixa, confere a assinatura e põe a versão nova no lugar desta.",
+                    "Download it, check its signature and put it in place of this version.",
+                    "La descarga, comprueba su firma y la pone en lugar de esta versión.",
+                )),
+            ])
+        })
         .mut_subcommand("doctor", |cmd| {
             cmd.about(l.pick(
                 "Localiza as ferramentas e verifica o hipervisor.",
@@ -553,7 +566,8 @@ fn instance_commands_parse_and_have_help_in_every_language() {
             Ok(Cli {
                 command: crate::Action::Manager {
                     tray: true,
-                    shortcut: false
+                    shortcut: false,
+                    update: false,
                 },
                 ..
             })

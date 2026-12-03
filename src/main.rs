@@ -24,6 +24,7 @@ mod surface_fps;
 mod toolbar;
 #[cfg(feature = "ui")]
 mod ui;
+mod update;
 
 use std::{
     error::Error,
@@ -80,6 +81,9 @@ enum Action {
         /// Só o ícone na bandeja do sistema (iniciado pelo próprio RustEmuDroid).
         #[arg(long, hide = true, conflicts_with = "shortcut")]
         tray: bool,
+        /// Abre a janela já na atualização (o menu do ícone pede isso).
+        #[arg(long, hide = true, conflicts_with_all = ["shortcut", "tray"])]
+        update: bool,
     },
     #[cfg(feature = "ui")]
     #[command(hide = true)]
@@ -93,6 +97,13 @@ enum Action {
         /// Cria atalhos da janela RustEmuDroid Remote para esta pasta de dados e sai.
         #[arg(long)]
         shortcut: bool,
+    },
+
+    /// Procura uma versão nova do RustEmuDroid no GitHub; com --install, instala-a (só versões assinadas).
+    Update {
+        /// Baixa, confere a assinatura e põe a versão nova no lugar desta.
+        #[arg(long)]
+        install: bool,
     },
 
     /// Localiza as ferramentas e verifica o hipervisor.
@@ -366,8 +377,16 @@ fn run(cli: Cli) -> Result<()> {
         ui::manager::tray::ensure(&state, cli.sdk.as_deref(), cli.lang);
         return ui::run(cli.sdk, state, startup, *gpu, cli.lang);
     }
+    if let Action::Update { install } = &cli.command {
+        return update::command(&state, *install, language);
+    }
     #[cfg(feature = "ui")]
-    if let Action::Manager { shortcut, tray } = &cli.command {
+    if let Action::Manager {
+        shortcut,
+        tray,
+        update,
+    } = &cli.command
+    {
         if *tray {
             return ui::manager::tray::run(cli.sdk, state, cli.lang);
         }
@@ -377,7 +396,7 @@ fn run(cli: Cli) -> Result<()> {
             }
             return Ok(());
         }
-        return ui::manager::run(cli.sdk, state, cli.lang);
+        return ui::manager::run(cli.sdk, state, cli.lang, *update);
     }
     #[cfg(feature = "ui")]
     if let Action::Remote { action, shortcut } = &cli.command {
@@ -415,6 +434,7 @@ fn run(cli: Cli) -> Result<()> {
         Action::RuntimeSetup(_)
         | Action::AudioOutputs
         | Action::Profiles { .. }
+        | Action::Update { .. }
         | Action::Instances { .. } => unreachable!(),
         #[cfg(feature = "ui")]
         Action::Ui { .. }
@@ -524,11 +544,16 @@ fn failure_code(error: &(dyn Error + 'static)) -> u8 {
 }
 
 fn main() -> ExitCode {
+    // Where this program was started from, before an update can move it.
+    let _ = update::program();
     let cli = match cli_i18n::parse() {
         Ok(cli) => cli,
         Err(status) => return status,
     };
-    match run(cli) {
+    let result = run(cli);
+    // A window closed for "Restart now": the new version takes its place.
+    update::restart_if_asked();
+    match result {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             eprintln!("RustEmuDroid: {error}");

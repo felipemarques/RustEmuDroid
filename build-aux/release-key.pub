@@ -1,0 +1,5 @@
+# The public half of the key that signs the checksums of the releases
+# (Ed25519, 64 hex digits on one line below these comments). RustEmuDroid
+# installs a new version by itself only when its SHA256SUMS.sig verifies
+# against this key; until the key is here, the windows offer the release page.
+# How to make the key pair: docs/releases.md, "Signed checksums".

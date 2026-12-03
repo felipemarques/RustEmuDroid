@@ -29,6 +29,23 @@ Para descargar una compilación de desarrollo, inicia sesión en GitHub, abre un
 
 El paquete contiene solo el ejecutable, `rustemudroid.exe` en Windows o `rustemudroid` en Linux. El ejecutable incluye el APK de la pantalla de inicio de RustEmuDroid. El ejecutable para Linux incluye además la pequeña biblioteca que protege la memoria de vídeo con algunas tarjetas gráficas (v0.24.1). El motor y la imagen Android se suministran por separado. Los motores experimentales para Windows, el de caché Vulkan y el de rendimiento, se compilan aparte y no forman parte de la descarga. Para compilar el proyecto también hacen falta Rust y Cargo.
 
+## Actualizaciones
+
+La primera vez que se abre, RustEmuDroid pregunta si debe buscar versiones nuevas. Si dices que sí, pide a GitHub el número de la versión más reciente al abrir y cada 12 horas, y nada más (consulta [Privacidad de las actualizaciones](#privacidad-de-las-actualizaciones)). **Configuración → Sistema → Actualizaciones** lo activa o desactiva, y **Buscar ahora** pregunta en el momento. Cuando sale una versión nueva:
+
+- el icono del gestor en la bandeja muestra una señal verde con una flecha, su descripción dice "RustEmuDroid X.Y.Z ya está disponible" y su menú empieza por **Actualizar a RustEmuDroid X.Y.Z…**. Una notificación lo avisa una vez por versión: la notificación del propio icono en Windows, una notificación del escritorio en Linux cuando `notify-send` está instalado;
+- la ventana de Android muestra el botón **Nueva versión X.Y.Z** en su barra de título, y RustEmuDroid Multi una línea bajo su barra de título, hasta **Más tarde**.
+
+**Actualizar ahora** descarga de la versión el paquete de tu sistema, con su `SHA256SUMS` y su firma, `SHA256SUMS.sig`. RustEmuDroid comprueba que la firma es la de la clave de versiones que lleva incorporada (Ed25519; la mitad pública es [build-aux/release-key.pub](build-aux/release-key.pub)), que las sumas firmadas incluyen el paquete de la versión que instala, más nueva que la que se está ejecutando, y que el paquete coincide con su línea. Solo entonces pone el ejecutable nuevo en lugar del que se está ejecutando; el antiguo se queda al lado como `rustemudroid.previous.exe` en Windows o `rustemudroid.previous` en Linux. La carpeta de datos (`.rustemudroid/`), el entorno y las imágenes de Android no se tocan. Con Android abiertos pregunta antes: **Actualizar cuando se cierren** o **Detener todos y actualizar**. **Reiniciar ahora** abre la versión nueva, que muestra una vez sus novedades. Todo lo que no coincide se rechaza y RustEmuDroid se queda como estaba, con **Descargar** para abrir la página de la versión. Una versión sin firma, o una compilación sin la clave de versiones, ofrece solo **Descargar**; así es hasta que se configure la clave de versiones ([Sumas firmadas](docs/releases.md#signed-checksums)).
+
+Un RustEmuDroid compilado desde una copia de Git, como la que compila [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd), no se sustituye por una versión publicada. Su **Actualizar ahora** ejecuta `git pull --ff-only` y el mismo `cargo build --locked --release --features ui` en la misma carpeta de salida, solo cuando la copia no tiene cambios sin commit, y después ofrece **Reiniciar ahora**.
+
+En un terminal, `rustemudroid update` dice si hay una versión más nueva, y `rustemudroid update --install` la instala con las mismas comprobaciones.
+
+### Privacidad de las actualizaciones
+
+La consulta es una petición a `https://github.com/felipemarques/RustEmuDroid/releases/latest`, hecha solo con **Buscar versiones nuevas** activado o cuando lo pides (**Buscar ahora**, `rustemudroid update`). RustEmuDroid lee la versión de la dirección a la que GitHub redirige; se identifica como `RustEmuDroid/<versión>` y no envía identificadores, ajustes ni datos de uso. GitHub ve la petición como cualquier visita, con tu dirección IP. Instalar descarga de GitHub los archivos de la versión. Lo que las ventanas saben de las actualizaciones se guarda en `updates.json`, en la carpeta de datos.
+
 ## Preparar el entorno Android
 
 | Requisito | Windows x86-64 | Linux x86-64 |

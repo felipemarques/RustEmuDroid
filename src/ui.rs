@@ -19,6 +19,7 @@ mod session_panel;
 mod settings;
 pub(crate) mod theme;
 mod thirty_two_bit;
+mod updates;
 pub(crate) use remote_panel::countdown as remote_countdown;
 use settings::LaunchConfig;
 pub(crate) use settings::RemoteConfig;
@@ -211,6 +212,7 @@ pub fn run(
             };
             let mut launcher = launcher;
             launcher.presence = instance_window::Presence::new(Some(state.clone()), chosen);
+            launcher.updates = Some(updates::Updates::new(state.clone()));
             Ok(Box::new(launcher))
         }),
     )?;
@@ -291,6 +293,8 @@ struct Launcher {
     presence: instance_window::Presence,
     /// Settings: the options of the profile's instance, while it is open.
     instance_settings: Option<instance_options::InstanceSettings>,
+    /// New versions of RustEmuDroid (not in windows made by tests).
+    updates: Option<updates::Updates>,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -380,6 +384,7 @@ impl Launcher {
             remote: Default::default(),
             presence: Default::default(),
             instance_settings: None,
+            updates: None,
         }
     }
 
@@ -925,6 +930,7 @@ impl eframe::App for Launcher {
         }
         self.show_runtime_setup(ctx);
         self.show_prefs_problem(ctx);
+        self.update_frame(ctx);
         // Once everything over the panel is drawn, before it shows: remote
         // play never sends a picture with the client's own windows on it.
         self.publish_panel_view(ctx, frame);
@@ -1171,6 +1177,36 @@ impl Launcher {
 
     fn external_dialog_open(&self) -> bool {
         self.installer.is_some()
+    }
+
+    /// New versions: the question asked once, What's new, the update's
+    /// dialog, and what the update asks of the window.
+    fn update_frame(&mut self, ctx: &egui::Context) {
+        let free = self.settings.is_none()
+            && !self.help_open
+            && !self.external_dialog_open()
+            && self.prefs_problem.is_none()
+            && self.game_offer.is_none()
+            && self.thirty_two_bit.is_none();
+        let own = std::path::absolute(self.config.state.trim()).ok();
+        let Some(updates) = &mut self.updates else {
+            return;
+        };
+        updates.own = own;
+        updates.dialogs(ctx, self.config.locale, free);
+        for event in updates.poll(ctx) {
+            match event {
+                updates::Event::StopOwnAndroid => {
+                    self.play = false;
+                    self.restart = false;
+                    self.request_stop();
+                }
+                updates::Event::Restart(program) => {
+                    crate::update::restart_on_exit(program);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
     }
 
     fn push_output(&mut self, line: String) {

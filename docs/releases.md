@@ -14,6 +14,25 @@ Pushes that keep the Cargo version, pull requests, and manual workflow runs prod
 
 Write version-specific notes in `docs/releases/vX.Y.Z.md`. Link to manuals and test results relative to that file. On publication, the workflow converts those links to GitHub URLs pinned to the tested commit, including any section anchors.
 
+## Signed checksums
+
+Each release also carries `SHA256SUMS`, the SHA-256 of both archives and the phone app. When the repository secret `RELEASE_SIGNING_KEY` exists, the **Sign the checksums** step of the release job signs that file with it (Ed25519, `openssl pkeyutl -sign -rawin`) and publishes `SHA256SUMS.sig`. The step first checks that the secret's public half is the one in [build-aux/release-key.pub](../build-aux/release-key.pub) and stops the release when it is not, because programs built from that commit could not check the signature. Without the secret the release has `SHA256SUMS` only, with a warning in the job; RustEmuDroid then offers the release page (**Download**) instead of installing it by itself ([Updates](../README.md#updates)).
+
+To set up the key once, on a computer you trust, in Git Bash on Windows (it includes OpenSSL) or a Linux shell:
+
+```sh
+openssl genpkey -algorithm ed25519 -out release-signing-key.pem
+openssl pkey -in release-signing-key.pem -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n'; echo
+```
+
+1. Put the 64 hex digits the second command prints on a line of their own at the end of `build-aux/release-key.pub`, below its comments, and commit it. Every build from then on carries the public half.
+2. Add the private half as a repository secret, either with `gh secret set RELEASE_SIGNING_KEY --repo felipemarques/RustEmuDroid < release-signing-key.pem`, or in **Settings → Secrets and variables → Actions → New repository secret** with the name `RELEASE_SIGNING_KEY` and the whole content of `release-signing-key.pem`, including its `BEGIN` and `END` lines.
+3. Keep a copy of `release-signing-key.pem` somewhere private and offline, and delete the working copy. Never commit it. A lost key means a new pair: the versions built with the old public half then offer only **Download** for the releases signed with the new one.
+
+A RustEmuDroid installs by itself only the releases signed with the key built into it, so the version that first carries the key is the one whose successors install with one click.
+
+`RUSTEMUDROID_UPDATE_URL` points the client at another server with the same paths as GitHub (`/releases/latest`, `/releases/download/vX.Y.Z/<file>`), for tests; plain HTTP is accepted only on this computer (`127.0.0.1`, `localhost`). With such a local server, `RUSTEMUDROID_UPDATE_TEST_KEY` (64 hex digits) replaces the built-in key, `RUSTEMUDROID_UPDATE_TEST_ACCEPT=1` makes the windows answer yes, install a newer version and restart without clicks, and `RUSTEMUDROID_UPDATE_TEST_SHOTS=<folder>` saves a picture of the window's own drawing when each update dialog first shows. None of them has an effect with GitHub.
+
 ## Manual tag fallback
 
 If the automatic release was skipped, use the version from the intended release commit to create and push a matching annotated tag. This triggers the same build matrix and publishes both verified archives.

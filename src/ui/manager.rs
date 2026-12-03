@@ -38,7 +38,12 @@ pub(crate) const TITLE: &str = "RustEmuDroid Multi";
 /// Held while a manager is open on the data folder.
 const LOCK: &str = "manager.lock";
 
-pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -> Result<()> {
+pub(crate) fn run(
+    sdk: Option<PathBuf>,
+    base: PathBuf,
+    locale: Option<Locale>,
+    open_update: bool,
+) -> Result<()> {
     let since = SystemTime::now();
     // One manager per data folder: a second one brings the first to the front.
     std::fs::create_dir_all(&base)?;
@@ -50,7 +55,12 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
         .open(base.join(LOCK))?;
     if held.try_lock().is_err() {
         tray::allow_foreground();
-        let _ = tray::send(&base, tray::Request::Show);
+        let request = if open_update {
+            tray::Request::Update
+        } else {
+            tray::Request::Show
+        };
+        let _ = tray::send(&base, request);
         // A window of an older version does not read the request.
         #[cfg(windows)]
         if let Some(window) = instances::windows_desktop::find_titled(TITLE) {
@@ -98,6 +108,9 @@ pub(crate) fn run(sdk: Option<PathBuf>, base: PathBuf, locale: Option<Locale>) -
             style::install(&creation.egui_ctx);
             let mut manager = Manager::new(texture, base, sdk, launch, locale);
             manager.since = since;
+            if open_update {
+                manager.updates.open();
+            }
             Ok(Box::new(manager))
         }),
     )?;
@@ -183,6 +196,8 @@ pub(super) struct Manager {
     next_request: Instant,
     /// Closing the window leaves the manager in the tray.
     pub in_tray: bool,
+    /// New versions of RustEmuDroid.
+    pub updates: super::updates::Updates,
 }
 
 impl Manager {
@@ -198,6 +213,7 @@ impl Manager {
             eprintln!("RustEmuDroid: {error}");
             Registry::default()
         });
+        let updates_base = base.clone();
         let mut manager = Self {
             brand,
             sdk: sdk.or_else(|| instances::launcher_sdk(&base)),
@@ -224,6 +240,7 @@ impl Manager {
             since: SystemTime::now(),
             next_request: Instant::now(),
             in_tray: false,
+            updates: super::updates::Updates::new(updates_base),
         };
         manager.refresh();
         manager
@@ -568,6 +585,16 @@ impl Manager {
                 }
             }
             Some(tray::Request::Quit) => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            Some(tray::Request::Update) => {
+                self.updates.open();
+                ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Minimized(false));
+                ctx.send_viewport_cmd(egui::ViewportCommand::Focus);
+                #[cfg(windows)]
+                if let Some(window) = instances::windows_desktop::main_window(std::process::id()) {
+                    instances::windows_desktop::bring_to_front(window);
+                }
+            }
             None => {}
         }
     }
@@ -650,11 +677,27 @@ impl eframe::App for Manager {
             ctx.content_rect(),
         );
         self.title_bar(ctx);
+        self.updates.line(ctx, self.locale);
         self.footer(ctx);
         self.rail(ctx);
         self.main_view(ctx);
         self.show_dialog(ctx);
         self.show_toast(ctx);
+        self.updates.dialogs(
+            ctx,
+            self.locale,
+            self.dialog.is_none() && self.job.is_none(),
+        );
+        for event in self.updates.poll(ctx) {
+            match event {
+                // The manager has no Android of its own.
+                super::updates::Event::StopOwnAndroid => {}
+                super::updates::Event::Restart(program) => {
+                    crate::update::restart_on_exit(program);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
         ctx.request_repaint_after(Duration::from_millis(500));
     }
 }

@@ -109,6 +109,8 @@ fn capture_localized_manager() {
                 locale: Some(locale),
             };
             let mut manager = Manager::new(texture, base, None, launch, locale);
+            // The question about new versions is not part of the pictures.
+            manager.updates.set_checking(false);
             // Shows the selection as it looks in use.
             if let Some(first) = manager.rows.first() {
                 manager.selected.insert(first.instance.id.clone());

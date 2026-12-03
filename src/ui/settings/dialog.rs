@@ -31,6 +31,10 @@ struct Requests {
     page: Option<Category>,
     /// Open the instance manager.
     manager: bool,
+    /// "Look for new versions" turned on or off.
+    update_check: Option<bool>,
+    /// "Check now".
+    update_now: bool,
 }
 
 /// What the pages read besides the draft.
@@ -54,6 +58,8 @@ struct Page<'a> {
     idle: bool,
     /// The window was opened for this instance (`ui --instance`).
     instance_window: Option<&'a str>,
+    /// "Look for new versions", and what "Check now" found.
+    updates: Option<(bool, Option<String>)>,
 }
 
 impl Launcher {
@@ -133,6 +139,10 @@ impl Launcher {
                 && self.controls.as_ref().is_some_and(|c| !c.busy()),
             idle: self.task.is_none(),
             instance_window: self.presence.chosen.as_ref().map(|c| c.name.as_str()),
+            updates: self
+                .updates
+                .as_ref()
+                .map(|updates| (updates.checking(), updates.report(locale))),
         };
         let screen = ctx.content_rect();
         let size = vec2(
@@ -383,6 +393,14 @@ impl Launcher {
         {
             self.status = error.to_string();
             self.failed = true;
+        }
+        if let Some(updates) = &mut self.updates {
+            if let Some(on) = requests.update_check {
+                updates.set_checking(on);
+            }
+            if requests.update_now {
+                updates.check_now();
+            }
         }
         // Over Settings, which stays open with its changes.
         if let Some(tab) = requests.help {
@@ -1115,6 +1133,50 @@ fn system(ui: &mut egui::Ui, draft: &mut LaunchConfig, page: &Page<'_>, requests
             );
         }
     });
+    if let Some((checking, report)) = &page.updates {
+        theme::setting_row(
+            ui,
+            l.pick("Atualizações", "Updates", "Actualizaciones"),
+            |ui| {
+                let mut on = *checking;
+                if theme::toggle_row(
+                    ui,
+                    &mut on,
+                    l.pick(
+                        "Procurar versões novas",
+                        "Look for new versions",
+                        "Buscar versiones nuevas",
+                    ),
+                    Some(crate::update::text::privacy(l)),
+                )
+                .changed()
+                {
+                    requests.update_check = Some(on);
+                }
+                ui.add_space(4.);
+                ui.horizontal_wrapped(|ui| {
+                    if ui
+                        .add(theme::button(l.pick(
+                            "Procurar agora",
+                            "Check now",
+                            "Buscar ahora",
+                        )))
+                        .clicked()
+                    {
+                        requests.update_now = true;
+                    }
+                    theme::label(
+                        ui,
+                        report.as_deref().unwrap_or(&format!(
+                            "{} {}",
+                            l.pick("Versão", "Version", "Versión"),
+                            crate::update::CURRENT
+                        )),
+                    );
+                });
+            },
+        );
+    }
     theme::setting_row(
         ui,
         l.pick("Diagnóstico", "Diagnostics", "Diagnóstico"),

@@ -333,7 +333,7 @@ pub(super) fn open_manager(base: &Path, sdk: &str, l: Locale) -> crate::Result<(
         instances::windows_desktop::bring_to_front(window);
         return Ok(());
     }
-    let mut command = std::process::Command::new(std::env::current_exe()?);
+    let mut command = std::process::Command::new(crate::update::program()?);
     command.arg("--state-dir").arg(base);
     if !sdk.trim().is_empty() {
         command.arg("--sdk").arg(sdk.trim());

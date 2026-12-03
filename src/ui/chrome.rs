@@ -176,6 +176,12 @@ impl Launcher {
                             self.failed = true;
                         }
                         ui.add_space(4.);
+                        if let Some(updates) = &mut self.updates
+                            && updates.wants_attention()
+                        {
+                            updates.pill(ui, locale);
+                            ui.add_space(4.);
+                        }
                         if let Some(message) =
                             self.controls.as_ref().and_then(|c| c.message.as_ref())
                         {

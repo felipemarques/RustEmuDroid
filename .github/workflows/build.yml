@@ -554,6 +554,44 @@ jobs:
             exit 1
           fi
 
+      # The checksums of the release's files, signed with the release key (the
+      # repository secret RELEASE_SIGNING_KEY, an Ed25519 private key in PEM).
+      # RustEmuDroid checks the signature against the public half built into
+      # it (build-aux/release-key.pub) before it installs a new version by
+      # itself (src/update/install.rs). Without the secret the release carries
+      # SHA256SUMS only, and the program offers the release page instead. A
+      # secret whose public half is not the one in build-aux/release-key.pub
+      # stops the release: programs built from this commit could not check it.
+      - name: Sign the checksums
+        shell: bash
+        env:
+          RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
+          TAG: ${{ needs.release-plan.outputs.tag }}
+          APK: ${{ needs.release-plan.outputs.apk }}
+        run: |
+          (cd dist && sha256sum "RustEmuDroid-$TAG-windows-x86_64.zip" "RustEmuDroid-$TAG-linux-x86_64.tar.gz" "$APK") > dist/SHA256SUMS
+          cat dist/SHA256SUMS
+          rm -f dist/SHA256SUMS.sig
+          if [[ -z "$RELEASE_SIGNING_KEY" ]]; then
+            echo "::warning::no RELEASE_SIGNING_KEY: the checksums are not signed, and RustEmuDroid will not install this release by itself"
+            exit 0
+          fi
+          umask 077
+          key="$RUNNER_TEMP/release-signing-key.pem"
+          printf '%s\n' "$RELEASE_SIGNING_KEY" > "$key"
+          actual="$(openssl pkey -in "$key" -pubout -outform DER | tail -c 32 | od -An -v -tx1 | tr -d ' \n')"
+          expected="$(grep -v '^[[:space:]]*#' build-aux/release-key.pub | tr -d '[:space:]' | tr 'A-F' 'a-f')"
+          if [[ "$actual" != "$expected" ]]; then
+            rm -f "$key"
+            echo "::error::RELEASE_SIGNING_KEY is not the key of build-aux/release-key.pub"
+            exit 1
+          fi
+          openssl pkeyutl -sign -rawin -inkey "$key" -in dist/SHA256SUMS -out dist/SHA256SUMS.sig
+          rm -f "$key"
+          # The signature checks out with the public half alone.
+          printf '302a300506032b6570032100%s' "$expected" | xxd -r -p > "$RUNNER_TEMP/release-key.der"
+          openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey "$RUNNER_TEMP/release-key.der" -in dist/SHA256SUMS -sigfile dist/SHA256SUMS.sig
+
       - name: Publish the verified archives and the phone app
         shell: bash
         env:
@@ -566,6 +604,12 @@ jobs:
           windows="dist/RustEmuDroid-$TAG-windows-x86_64.zip"
           linux="dist/RustEmuDroid-$TAG-linux-x86_64.tar.gz"
           apk="dist/$APK"
+          checksums=(dist/SHA256SUMS)
+          signed=false
+          if [[ -s dist/SHA256SUMS.sig ]]; then
+            checksums+=(dist/SHA256SUMS.sig)
+            signed=true
+          fi
 
           release_json() {
             gh release view "$TAG" --json isDraft,assets
@@ -581,13 +625,17 @@ jobs:
           fi
           draft=$(jq -r '.isDraft' <<< "$release")
           if [[ "$draft" == true ]]; then
-            gh release upload "$TAG" "$windows" "$linux" "$apk" "$apk.sha256" --clobber
+            gh release upload "$TAG" "$windows" "$linux" "$apk" "$apk.sha256" "${checksums[@]}" --clobber
             release=$(release_json)
           fi
-          jq -e --arg windows "${windows##*/}" --arg linux "${linux##*/}" --arg apk "${apk##*/}" '
+          # The checksums are required of a release this run uploads to; one
+          # published before them has none.
+          jq -e --arg windows "${windows##*/}" --arg linux "${linux##*/}" --arg apk "${apk##*/}"             --argjson uploaded "$draft" --argjson signed "$signed" '
             [.assets[] | select(.state == "uploaded" and .size > 0) | .name]
             | index($windows) != null and index($linux) != null
               and index($apk) != null and index($apk + ".sha256") != null
+              and (($uploaded | not) or index("SHA256SUMS") != null)
+              and (($uploaded and $signed | not) or index("SHA256SUMS.sig") != null)
           ' <<< "$release"
           if [[ "$draft" == true ]]; then
             gh release edit "$TAG" --draft=false

@@ -1,24 +1,28 @@
 //! Windows: the icon in the notification area (`Shell_NotifyIconW`), with
 //! a hidden window of its own that receives the clicks and shows the menu.
+//! A new version puts a sign on the icon and shows the icon's notification
+//! once; a click on it opens the update.
 
 use std::cell::RefCell;
 
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
+        Graphics::Gdi::{CreateBitmap, DeleteObject},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
             Shell::{
-                NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
-                Shell_NotifyIconW,
+                NIF_ICON, NIF_INFO, NIF_MESSAGE, NIF_TIP, NIIF_INFO, NIM_ADD, NIM_DELETE,
+                NIM_MODIFY, NIN_BALLOONUSERCLICK, NOTIFYICONDATAW, Shell_NotifyIconW,
             },
             WindowsAndMessaging::{
-                ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
-                DefWindowProcW, DestroyMenu, DestroyWindow, DispatchMessageW, FindWindowW,
-                GetCursorPos, GetMessageW, GetSystemMetrics, HICON, HMENU, IDI_APPLICATION,
-                IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_GRAYED, MF_POPUP,
-                MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
+                ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreateIconIndirect,
+                CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
+                DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW,
+                GetSystemMetrics, HICON, HMENU, ICONINFO, IDI_APPLICATION, IMAGE_ICON,
+                LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_GRAYED, MF_POPUP, MF_SEPARATOR,
+                MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
                 RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow,
                 SetMenuDefaultItem, SetTimer, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
                 TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP, WM_NULL,
@@ -29,7 +33,7 @@ use windows_sys::{
     w,
 };
 
-use super::{Action, Flow, Item, Model, REFRESH};
+use super::{Action, Flow, Item, Model, REFRESH, badged, icon_rgba};
 use crate::Result;
 
 /// The message the icon sends to the hidden window.
@@ -41,6 +45,8 @@ struct Tray {
     model: Model,
     window: HWND,
     icon: HICON,
+    /// The icon with the sign of a new version, made when first needed.
+    badge: Option<HICON>,
     /// Sent to every window when Explorer starts again: the icon is added anew.
     taskbar_created: u32,
     tip: String,
@@ -71,6 +77,17 @@ fn menu_text(label: &str) -> Vec<u16> {
 }
 
 fn notify(tray: &Tray, message: u32) -> bool {
+    notify_with(tray, message, None)
+}
+
+/// Copies `text` into a fixed field, cut to fit with its ending zero.
+fn fill(field: &mut [u16], text: &str) {
+    let text: Vec<u16> = text.encode_utf16().take(field.len() - 1).collect();
+    field[..text.len()].copy_from_slice(&text);
+}
+
+/// Adds or changes the icon; `balloon` is a notification to show with it.
+fn notify_with(tray: &Tray, message: u32, balloon: Option<(&str, &str)>) -> bool {
     // SAFETY: zeroed is valid for this plain C struct; the fields are set below.
     let mut data: NOTIFYICONDATAW = unsafe { std::mem::zeroed() };
     data.cbSize = size_of::<NOTIFYICONDATAW>() as u32;
@@ -78,11 +95,48 @@ fn notify(tray: &Tray, message: u32) -> bool {
     data.uID = ICON_ID;
     data.uFlags = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     data.uCallbackMessage = CALLBACK;
-    data.hIcon = tray.icon;
-    let tip: Vec<u16> = tray.tip.encode_utf16().take(data.szTip.len() - 1).collect();
-    data.szTip[..tip.len()].copy_from_slice(&tip);
+    data.hIcon = match (&tray.model.update, tray.badge) {
+        (Some(_), Some(badge)) => badge,
+        _ => tray.icon,
+    };
+    fill(&mut data.szTip, &tray.tip);
+    if let Some((title, text)) = balloon {
+        data.uFlags |= NIF_INFO;
+        data.dwInfoFlags = NIIF_INFO;
+        fill(&mut data.szInfoTitle, title);
+        fill(&mut data.szInfo, text);
+    }
     // SAFETY: the struct is complete and outlives the call.
     unsafe { Shell_NotifyIconW(message, &data) != 0 }
+}
+
+/// The app's icon with the sign of a new version, at the size of the
+/// notification area.
+fn badge_icon() -> Option<HICON> {
+    // SAFETY: plain queries and GDI objects made, used and deleted here.
+    unsafe {
+        let size = GetSystemMetrics(SM_CXSMICON).max(16) as u32;
+        let rgba = badged(icon_rgba(size)?, size);
+        // Windows wants blue, green, red, alpha.
+        let bgra: Vec<u8> = rgba
+            .chunks_exact(4)
+            .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]])
+            .collect();
+        let color = CreateBitmap(size as i32, size as i32, 1, 32, bgra.as_ptr().cast());
+        let mask_bits = vec![0u8; (size.div_ceil(16) * 2 * size) as usize];
+        let mask = CreateBitmap(size as i32, size as i32, 1, 1, mask_bits.as_ptr().cast());
+        let info = ICONINFO {
+            fIcon: 1,
+            xHotspot: 0,
+            yHotspot: 0,
+            hbmMask: mask,
+            hbmColor: color,
+        };
+        let icon = CreateIconIndirect(&info);
+        DeleteObject(color);
+        DeleteObject(mask);
+        (!icon.is_null()).then_some(icon)
+    }
 }
 
 /// The small icon embedded in the executable (resource 1), at the size the
@@ -143,6 +197,7 @@ pub(super) fn run(model: Model) -> Result<()> {
         }
         let tray = Tray {
             tip: model.tooltip(),
+            badge: model.update.as_ref().and_then(|_| badge_icon()),
             model,
             window,
             icon: load_icon(),
@@ -249,22 +304,31 @@ fn perform(action: Action) {
     }
 }
 
-/// Reads the instances again: the tooltip follows, and the icon goes when
-/// the setting is turned off.
+/// Reads the instances again: the tooltip and the sign follow, a new
+/// version is announced once, and the icon goes when the setting is turned
+/// off or a newer version was installed (which starts its own).
 fn refresh() {
     let gone = TRAY.with(|cell| {
         let Ok(mut tray) = cell.try_borrow_mut() else {
             return None;
         };
         let tray = tray.as_mut()?;
+        let had_update = tray.model.update.is_some();
         tray.model.refresh();
-        if !tray.model.enabled {
+        if !tray.model.enabled || tray.model.replaced {
             return Some(tray.window);
         }
+        if tray.model.update.is_some() && tray.badge.is_none() {
+            tray.badge = badge_icon();
+        }
         let tip = tray.model.tooltip();
-        if tip != tray.tip {
+        let announcement = tray.model.take_announcement();
+        if tip != tray.tip || had_update != tray.model.update.is_some() || announcement.is_some() {
             tray.tip = tip;
-            notify(tray, NIM_MODIFY);
+            let balloon = announcement
+                .as_ref()
+                .map(|(title, text)| (title.as_str(), text.as_str()));
+            notify_with(tray, NIM_MODIFY, balloon);
         }
         None
     });
@@ -285,6 +349,8 @@ unsafe extern "system" fn procedure(
             match lparam as u32 {
                 // A double click is two of these; the model opens one window.
                 WM_LBUTTONUP => perform(Action::Open),
+                // The notification of a new version.
+                NIN_BALLOONUSERCLICK => perform(Action::Update),
                 WM_RBUTTONUP | WM_CONTEXTMENU => {
                     // The menu runs its own message loop: no borrow is held
                     // while it is shown.
@@ -312,6 +378,10 @@ unsafe extern "system" fn procedure(
                     && let Some(tray) = tray.as_ref()
                 {
                     notify(tray, NIM_DELETE);
+                    if let Some(badge) = tray.badge {
+                        // SAFETY: an icon this thread made and no longer shows.
+                        unsafe { DestroyIcon(badge) };
+                    }
                 }
             });
             // SAFETY: ends this thread's message loop.

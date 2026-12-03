@@ -1,7 +1,8 @@
 //! Linux: the icon in the tray through the StatusNotifierItem protocol on
 //! the session's D-Bus, which most desktops show (some only with a tray
 //! extension). Nothing has to be installed: without a tray the process ends
-//! at once.
+//! at once. A new version puts a sign on the icon, and a desktop notification
+//! says so once when `notify-send` is there.
 
 use std::{
     path::Path,
@@ -14,7 +15,7 @@ use ksni::{
     menu::{StandardItem, SubMenu},
 };
 
-use super::{Action, Flow, Item, Model, REFRESH};
+use super::{Action, Flow, Item, Model, REFRESH, badged};
 use crate::Result;
 
 /// A session bus to talk to, and a desktop to show the icon on.
@@ -35,6 +36,7 @@ fn menu_text(label: &str) -> String {
 struct Tray {
     model: Model,
     icons: Vec<Icon>,
+    badges: Vec<Icon>,
     done: Sender<()>,
 }
 
@@ -82,7 +84,11 @@ impl ksni::Tray for Tray {
     }
 
     fn icon_pixmap(&self) -> Vec<Icon> {
-        self.icons.clone()
+        if self.model.update.is_some() {
+            self.badges.clone()
+        } else {
+            self.icons.clone()
+        }
     }
 
     fn tool_tip(&self) -> ToolTip {
@@ -107,12 +113,14 @@ impl ksni::Tray for Tray {
     }
 }
 
-/// The app's icon as the protocol wants it: ARGB, most significant first.
-fn icons() -> Vec<Icon> {
+/// The app's icon as the protocol wants it: ARGB, most significant first;
+/// with the sign of a new version when `badge`.
+fn icons(badge: bool) -> Vec<Icon> {
     [22, 32, 48, 64]
         .into_iter()
         .filter_map(|size| {
             let rgba = super::icon_rgba(size)?;
+            let rgba = if badge { badged(rgba, size) } else { rgba };
             let data = rgba
                 .chunks_exact(4)
                 .flat_map(|pixel| [pixel[3], pixel[0], pixel[1], pixel[2]])
@@ -130,7 +138,8 @@ pub(super) fn run(model: Model) -> Result<()> {
     let (done, finished) = mpsc::channel();
     let tray = Tray {
         model,
-        icons: icons(),
+        icons: icons(false),
+        badges: icons(true),
         done,
     };
     // No tray (no watcher or no host): end quietly, nothing was shown.
@@ -141,11 +150,20 @@ pub(super) fn run(model: Model) -> Result<()> {
         match finished.recv_timeout(REFRESH) {
             Ok(()) | Err(RecvTimeoutError::Disconnected) => break,
             Err(RecvTimeoutError::Timeout) => {
-                let enabled = handle.update(|tray| {
+                let state = handle.update(|tray| {
                     tray.model.refresh();
-                    tray.model.enabled
+                    (
+                        tray.model.enabled && !tray.model.replaced,
+                        tray.model.take_announcement(),
+                    )
                 });
-                if enabled != Some(true) {
+                let Some((stays, announcement)) = state else {
+                    break;
+                };
+                if let Some((title, text)) = announcement {
+                    announce(&title, &text);
+                }
+                if !stays {
                     break;
                 }
             }
@@ -155,12 +173,33 @@ pub(super) fn run(model: Model) -> Result<()> {
     Ok(())
 }
 
+/// A desktop notification, when the desktop has the usual command for it.
+fn announce(title: &str, text: &str) {
+    let started = std::process::Command::new("notify-send")
+        .args([
+            "--app-name=RustEmuDroid",
+            "--icon=software-update-available",
+        ])
+        .arg(title)
+        .arg(text)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn();
+    if let Ok(mut child) = started {
+        std::thread::spawn(move || {
+            let _ = child.wait();
+        });
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
     fn names_keep_their_underscores_in_the_menu() {
         assert_eq!(super::menu_text("my_phone"), "my__phone");
-        let icons = super::icons();
+        let icons = super::icons(false);
+        assert_eq!(super::icons(true).len(), 4);
         assert_eq!(icons.len(), 4);
         assert!(
             icons

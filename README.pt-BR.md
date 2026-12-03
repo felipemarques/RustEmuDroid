@@ -27,6 +27,23 @@ Para baixar uma compilação de desenvolvimento, entre no GitHub, abra uma [exec
 
 O pacote contém apenas o executável, `rustemudroid.exe` no Windows ou `rustemudroid` no Linux. O executável inclui o APK da Home do RustEmuDroid. O executável para Linux também traz a pequena biblioteca que protege a memória de vídeo com algumas placas de vídeo (v0.24.1). O motor e a imagem Android são fornecidos separadamente. Os motores experimentais para Windows, o de cache Vulkan e o de desempenho, são compilados à parte e não fazem parte do download. Compilar o projeto também exige Rust e Cargo.
 
+## Atualizações
+
+Na primeira vez que abre, o RustEmuDroid pergunta se deve procurar versões novas. Se você disser sim, ele pede ao GitHub o número da versão mais recente ao abrir e a cada 12 horas, e nada mais (veja [Privacidade das atualizações](#privacidade-das-atualizações)). **Configurações → Sistema → Atualizações** liga ou desliga isso, e **Procurar agora** pergunta na hora. Quando sai uma versão nova:
+
+- o ícone do gerenciador na bandeja ganha um sinal verde com uma seta, a dica dele diz "RustEmuDroid X.Y.Z foi lançado" e o menu começa com **Atualizar para o RustEmuDroid X.Y.Z…**. Uma notificação avisa uma vez por versão: a notificação do próprio ícone no Windows, uma notificação da área de trabalho no Linux quando o `notify-send` está instalado;
+- a janela do Android mostra o botão **Nova versão X.Y.Z** na barra de título, e o RustEmuDroid Multi uma linha abaixo da barra de título, até **Depois**.
+
+**Atualizar agora** baixa da versão o pacote do seu sistema, com o `SHA256SUMS` e a assinatura dele, `SHA256SUMS.sig`. O RustEmuDroid confere se a assinatura é a da chave de versões embutida nele (Ed25519; a metade pública é [build-aux/release-key.pub](build-aux/release-key.pub)), se as somas assinadas listam o pacote da versão que ele instala, mais nova que a que está rodando, e se o pacote bate com a linha dele. Só então põe o executável novo no lugar do que está rodando; o antigo fica ao lado como `rustemudroid.previous.exe` no Windows ou `rustemudroid.previous` no Linux. A pasta de dados (`.rustemudroid/`), o runtime e as imagens Android não são tocados. Com Androids abertos ele pergunta antes: **Atualizar quando fecharem** ou **Parar todos e atualizar**. **Reiniciar agora** abre a versão nova, que mostra uma vez o que há de novo nela. Qualquer coisa que não confira é recusada e o RustEmuDroid fica como estava, com **Baixar** para abrir a página da versão. Uma versão sem assinatura, ou uma compilação sem a chave de versões, oferece só **Baixar**; é assim até a chave de versões ser configurada ([Somas assinadas](docs/releases.md#signed-checksums)).
+
+Um RustEmuDroid compilado de uma cópia Git, como o [Abrir RustEmuDroid.cmd](Abrir%20RustEmuDroid.cmd) compila, não é substituído por uma versão publicada. O **Atualizar agora** dele roda `git pull --ff-only` e o mesmo `cargo build --locked --release --features ui` na mesma pasta de saída, só quando a cópia não tem mudanças sem commit, e depois oferece **Reiniciar agora**.
+
+No terminal, `rustemudroid update` diz se há uma versão mais nova, e `rustemudroid update --install` a instala com as mesmas conferências.
+
+### Privacidade das atualizações
+
+A consulta é um pedido a `https://github.com/felipemarques/RustEmuDroid/releases/latest`, feito só com **Procurar versões novas** ligado ou quando você pede (**Procurar agora**, `rustemudroid update`). O RustEmuDroid lê a versão do endereço para onde o GitHub redireciona; ele se identifica como `RustEmuDroid/<versão>` e não envia identificador, configuração nem dados de uso. O GitHub vê o pedido como vê qualquer visita, com o seu endereço IP. Instalar baixa os arquivos da versão do GitHub. O que as janelas sabem das atualizações fica em `updates.json`, na pasta de dados.
+
 ## Preparar o ambiente Android
 
 | Requisito | Windows x86-64 | Linux x86-64 |

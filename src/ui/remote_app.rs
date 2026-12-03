@@ -180,7 +180,7 @@ pub(super) fn show(
     if starting {
         return Ok(None);
     }
-    let mut command = std::process::Command::new(std::env::current_exe()?);
+    let mut command = std::process::Command::new(crate::update::program()?);
     command
         .arg("--state-dir")
         .arg(base)

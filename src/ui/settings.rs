@@ -1207,7 +1207,7 @@ impl AdapterList {
         if self.pending.is_some() || !self.names.is_empty() {
             return;
         }
-        let exe = std::env::current_exe();
+        let exe = crate::update::program();
         #[cfg(test)]
         let exe = std::env::var_os("RUSTEMUDROID_TEST_EXE").map_or(exe, |path| Ok(path.into()));
         let child = exe.and_then(|path| {
