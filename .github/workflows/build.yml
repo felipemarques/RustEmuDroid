@@ -25,6 +25,10 @@ jobs:
             archive: linux-x86_64.tar.gz
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
+    env:
+      # A compiler warning in RustEmuDroid's own crates fails the build, on
+      # both systems (dependencies keep their own lints capped by cargo).
+      RUSTFLAGS: -D warnings
     outputs:
       version: ${{ steps.package.outputs.version }}
     steps:
@@ -73,6 +77,8 @@ jobs:
 
       - name: Check the isolated Windows DWM viewer
         if: runner.os == 'Windows'
+        env:
+          RUSTFLAGS: ''
         run: |
           cargo +stable fmt --manifest-path experiments/dwm-native-viewer/Cargo.toml -- --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

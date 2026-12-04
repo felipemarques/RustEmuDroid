@@ -84,6 +84,10 @@ pub(super) struct Pictures {
     /// The frames the panel receives, when the host runs in the panel.
     pub panel_frames: Option<Arc<PanelFrames>>,
     /// The box the engine fits its frames into (see `source::request_box`).
+    #[cfg_attr(
+        not(windows),
+        expect(dead_code, reason = "only the Windows window capture holds the box")
+    )]
     pub engine_box: watch::Sender<[u32; 2]>,
 }
 
@@ -139,6 +143,7 @@ impl Pacing {
 /// rate did not tell the three settings apart beyond the boot-to-boot
 /// spread. Measurements can set it in microseconds with
 /// `RUSTEMUDROID_REMOTE_CAPTURE_US`.
+#[cfg(windows)]
 fn capture_interval(controls: &Controls) -> Duration {
     if let Some(us) = std::env::var("RUSTEMUDROID_REMOTE_CAPTURE_US")
         .ok()
@@ -422,6 +427,7 @@ pub(super) fn run(
 
 /// The size a picture of `size` is sent at: its longest side at most `side`
 /// (0: no limit), both sides even and at least 16.
+#[cfg(any(windows, test))]
 pub(super) fn fit(size: [u32; 2], side: u32) -> [u32; 2] {
     let long = size[0].max(size[1]).max(1);
     let scale = if side > 0 && long > side {

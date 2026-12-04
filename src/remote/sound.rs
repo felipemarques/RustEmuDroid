@@ -127,11 +127,19 @@ pub(super) fn start(engine: EngineLink, session: mpsc::UnboundedSender<Command>)
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Unavailable {
     /// The sound server's playback library is not on this system.
+    #[cfg_attr(
+        all(windows, not(test)),
+        expect(dead_code, reason = "Windows always has its output")
+    )]
     NoLibrary,
     /// The sound server could not be reached or refused the stream: its
     /// own words.
     Server(String),
     /// The output stopped during the session.
+    #[cfg_attr(
+        all(not(target_os = "linux"), not(test)),
+        expect(dead_code, reason = "only the Linux output reports it")
+    )]
     Stopped(String),
     /// The sound could not be decoded.
     Decoder(String),

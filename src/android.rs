@@ -32,7 +32,7 @@ pub(crate) fn recover_power_overlay() {
 pub(crate) fn gpu_memory_linux_advice(locale: Locale) -> Option<String> {
     gpu_memory_linux::doctor_advice(locale)
 }
-#[cfg(feature = "ui")]
+#[cfg(all(feature = "ui", any(windows, test)))]
 pub use performance::PerformanceOptions;
 #[cfg(all(windows, feature = "ui"))]
 pub(crate) use performance::{

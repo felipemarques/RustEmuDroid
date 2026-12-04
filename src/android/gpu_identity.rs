@@ -33,6 +33,7 @@ struct Region {
     name: [u8; NAME_BYTES],
 }
 
+#[cfg(any(windows, test))]
 const REGION_BYTES: usize = std::mem::size_of::<Region>();
 
 /// What the layer reads: the identity in force, if any.

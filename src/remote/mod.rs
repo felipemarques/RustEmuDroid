@@ -24,7 +24,7 @@ use std::{
     path::PathBuf,
     sync::{Arc, Mutex},
     thread,
-    time::{Duration, Instant, SystemTime},
+    time::{Instant, SystemTime},
 };
 use tokio::sync::mpsc;
 
@@ -100,7 +100,8 @@ pub(crate) struct PanelView {
 /// own windows have been off the picture this long: a tooltip that comes
 /// and goes does not switch the stream back and forth, and a picture taken
 /// while one was still shown never leaves.
-pub(crate) const COVER_CLEAR: Duration = Duration::from_millis(500);
+#[cfg(any(windows, test))]
+pub(crate) const COVER_CLEAR: std::time::Duration = std::time::Duration::from_millis(500);
 
 impl PanelView {
     /// This view, shown at `now` after `previous`: notes when the client's
@@ -118,6 +119,7 @@ impl PanelView {
 
     /// Whether the window's picture shows Android only at `now`, with no
     /// window of the client's own over it.
+    #[cfg(any(windows, test))]
     pub(crate) fn android_only(&self, now: Instant) -> bool {
         !self.covered
             && self
@@ -332,7 +334,7 @@ mod tests {
     fn the_window_picture_comes_back_only_after_the_client_windows_stay_away() {
         let watch = PanelWatch::default();
         let start = Instant::now();
-        let at = |ms| start + Duration::from_millis(ms);
+        let at = |ms| start + std::time::Duration::from_millis(ms);
         publish_view(&watch, Some(view(false)), at(0));
         let shown = |ms| watch.lock().unwrap().unwrap().android_only(at(ms));
         assert!(shown(0), "never covered: the window at once");
