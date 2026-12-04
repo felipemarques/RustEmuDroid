@@ -36,6 +36,7 @@ use crate::{
         session::{self, Launch, State},
     },
     locale::Locale,
+    ui::look::Accent,
 };
 
 pub(crate) const LOCK: &str = "manager-tray.lock";
@@ -405,6 +406,8 @@ pub(crate) struct Model {
     pub announce: Option<String>,
     /// A newer version was installed: the icon starts again from it.
     pub replaced: bool,
+    /// The colour chosen in Settings: the mascot of the icon wears it.
+    pub accent: Accent,
     checker: crate::update::Checker,
 }
 
@@ -422,6 +425,7 @@ impl Model {
             update: None,
             announce: None,
             replaced: false,
+            accent: Accent::default(),
             checker: Default::default(),
         };
         model.refresh();
@@ -440,6 +444,7 @@ impl Model {
             .asked
             .or_else(|| super::saved_locale(&self.base))
             .unwrap_or_default();
+        self.accent = super::saved_look(&self.base).accent;
         let registry = Registry::saved(&self.base).unwrap_or_default();
         self.enabled = registry.manager.tray;
         self.lines = registry
@@ -682,54 +687,10 @@ pub(crate) fn badged(mut rgba: Vec<u8>, size: u32) -> Vec<u8> {
     rgba
 }
 
-/// The icon as pixels: the app's icon, scaled down to `size`.
-#[cfg_attr(windows, allow(dead_code))]
-pub(crate) fn icon_rgba(size: u32) -> Option<Vec<u8>> {
-    let icon =
-        eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/rustemudroid.png"))
-            .ok()?;
-    Some(scale(&icon.rgba, icon.width, icon.height, size))
-}
-
-/// Averages the pixels that fall into each of the new ones (alpha
-/// weighted), for a clean small icon from a large one.
-fn scale(rgba: &[u8], width: u32, height: u32, size: u32) -> Vec<u8> {
-    let mut out = Vec::with_capacity((size * size * 4) as usize);
-    for y in 0..size {
-        let (y0, y1) = (
-            y * height / size,
-            ((y + 1) * height / size).max(y * height / size + 1),
-        );
-        for x in 0..size {
-            let (x0, x1) = (
-                x * width / size,
-                ((x + 1) * width / size).max(x * width / size + 1),
-            );
-            let mut sum = [0u64; 4];
-            for sy in y0..y1.min(height) {
-                for sx in x0..x1.min(width) {
-                    let i = ((sy * width + sx) * 4) as usize;
-                    let alpha = rgba[i + 3] as u64;
-                    for c in 0..3 {
-                        sum[c] += rgba[i + c] as u64 * alpha;
-                    }
-                    sum[3] += alpha;
-                }
-            }
-            let count = ((y1.min(height) - y0) * (x1.min(width) - x0)).max(1) as u64;
-            if sum[3] == 0 {
-                out.extend([0, 0, 0, 0]);
-            } else {
-                out.extend([
-                    (sum[0] / sum[3]) as u8,
-                    (sum[1] / sum[3]) as u8,
-                    (sum[2] / sum[3]) as u8,
-                    (sum[3] / count) as u8,
-                ]);
-            }
-        }
-    }
-    out
+/// The icon as pixels: the app's icon in the chosen colour, scaled down to
+/// `size`.
+pub(crate) fn icon_rgba(size: u32, accent: Accent) -> Vec<u8> {
+    crate::ui::brand::icon_rgba(size, accent)
 }
 
 #[cfg(test)]
@@ -961,7 +922,7 @@ mod tests {
             tooltip(Locale::EnUs, &[], Some("9.1.0")),
             "RustEmuDroid Multi\nRustEmuDroid 9.1.0 is out"
         );
-        let plain = icon_rgba(32).unwrap();
+        let plain = icon_rgba(32, Accent::default());
         let sign = badged(plain.clone(), 32);
         assert_eq!(sign.len(), plain.len());
         // The top left stays; the lower right corner is green.
@@ -1004,11 +965,12 @@ mod tests {
 
     #[test]
     fn the_icon_is_the_apps_own_scaled_down() {
-        let pixels = icon_rgba(32).unwrap();
+        let pixels = icon_rgba(32, Accent::default());
         assert_eq!(pixels.len(), 32 * 32 * 4);
         // The icon's own pixels are almost opaque (253 and 254).
         assert!(pixels.chunks(4).any(|pixel| pixel[3] >= 250));
         // A transparent pixel stays transparent; an opaque one keeps its colour.
+        let scale = crate::ui::brand::scale;
         assert_eq!(scale(&[9, 9, 9, 0, 9, 9, 9, 0], 2, 1, 1), [0, 0, 0, 0]);
         assert_eq!(
             scale(&[200, 100, 50, 255, 0, 0, 0, 0], 2, 1, 1),

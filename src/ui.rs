@@ -1,3 +1,4 @@
+pub(crate) mod brand;
 mod capture_panel;
 mod chrome;
 mod device_model;
@@ -130,12 +131,11 @@ fn branded_window() -> Result<(eframe::NativeOptions, egui::ColorImage)> {
     Ok((options, brand))
 }
 
-fn install_window(
-    creation: &eframe::CreationContext<'_>,
-    brand: egui::ColorImage,
-) -> egui::TextureHandle {
+fn install_window(creation: &eframe::CreationContext<'_>, brand: egui::ColorImage) -> brand::Brand {
     #[cfg(windows)]
-    window_icon::install(creation);
+    let icon = window_icon::WindowIcon::new(creation);
+    #[cfg(not(windows))]
+    let icon = Some(brand::WindowIcon::new());
     theme::install(&creation.egui_ctx);
     let texture =
         creation
@@ -144,11 +144,11 @@ fn install_window(
     // Windows: the brand may be drawn over the engine's picture.
     #[cfg(windows)]
     crate::display::remember_texture(texture.id(), &brand);
-    texture
+    brand::Brand::with_icon(texture, icon)
 }
 
 #[cfg(windows)]
-mod window_icon;
+pub(crate) mod window_icon;
 
 pub enum Startup {
     Android,
@@ -230,7 +230,7 @@ fn default_standalone_image(sdk: &Sdk) -> Option<PathBuf> {
 }
 
 struct Launcher {
-    brand: egui::TextureHandle,
+    brand: brand::Brand,
     config: LaunchConfig,
     prefs_file: PathBuf,
     /// `launcher.json` exists but cannot be read: shown until the user decides.
@@ -332,13 +332,13 @@ struct SoundNotice {
 
 impl Launcher {
     fn new(
-        brand: egui::TextureHandle,
+        brand: impl Into<brand::Brand>,
         config: LaunchConfig,
         prefs_file: PathBuf,
         play: bool,
     ) -> Self {
         Self {
-            brand,
+            brand: brand.into(),
             config,
             prefs_file,
             prefs_problem: None,
@@ -861,7 +861,9 @@ impl eframe::App for Launcher {
     fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
         trace_input(ctx);
         // An open Settings dialog shows the look it would save.
-        theme::set_look(ctx, self.shown_look());
+        let look = self.shown_look();
+        theme::set_look(ctx, look);
+        self.brand.follow(ctx, look.accent);
         let close_requested = ctx.input(|input| input.viewport().close_requested());
         if close_requested && !self.closing {
             self.closing = true;

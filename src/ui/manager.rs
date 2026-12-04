@@ -119,7 +119,7 @@ pub(crate) fn run(
 }
 
 /// The look saved in the data folder's `launcher.json`, else the default.
-fn saved_look(base: &Path) -> crate::ui::look::Look {
+pub(super) fn saved_look(base: &Path) -> crate::ui::look::Look {
     std::fs::read(base.join(crate::launcher_prefs::FILE))
         .ok()
         .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
@@ -165,7 +165,7 @@ pub(super) struct Job {
 }
 
 pub(super) struct Manager {
-    pub brand: egui::TextureHandle,
+    pub brand: super::brand::Brand,
     pub base: PathBuf,
     pub sdk: Option<PathBuf>,
     pub launch: Launch,
@@ -202,7 +202,7 @@ pub(super) struct Manager {
 
 impl Manager {
     fn new(
-        brand: egui::TextureHandle,
+        brand: impl Into<super::brand::Brand>,
         base: PathBuf,
         sdk: Option<PathBuf>,
         launch: Launch,
@@ -215,7 +215,7 @@ impl Manager {
         });
         let updates_base = base.clone();
         let mut manager = Self {
-            brand,
+            brand: brand.into(),
             sdk: sdk.or_else(|| instances::launcher_sdk(&base)),
             base,
             launch,
@@ -670,6 +670,7 @@ impl eframe::App for Manager {
         self.children
             .retain_mut(|child| matches!(child.try_wait(), Ok(None)));
         super::theme::set_look(ctx, self.look);
+        self.brand.follow(ctx, self.look.accent);
         super::chrome::handle_resize(ctx);
         // The lit page, under the bars and the rail too.
         super::theme::backdrop(

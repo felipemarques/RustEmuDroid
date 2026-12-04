@@ -27,6 +27,10 @@ with tempfile.TemporaryDirectory() as tmp:
     drawable = res / "drawable-nodpi"
     drawable.mkdir()
     shutil.copyfile(home.parents[1] / "assets/rustemudroid.png", drawable / "brand.png")
+    # The mascot in the other accents, written and checked by the desktop
+    # client's tests (`src/ui/brand.rs`).
+    for picture in sorted((home / "mascot").glob("brand_*.png")):
+        shutil.copyfile(picture, drawable / picture.name)
     # The desktop client's fonts and their licences (SIL Open Font License 1.1).
     fonts = work / "assets" / "fonts"
     fonts.mkdir(parents=True)

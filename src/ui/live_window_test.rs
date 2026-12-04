@@ -690,3 +690,149 @@ fn capture_localized_settings_pages() {
     )
     .unwrap();
 }
+
+/// Writes straight RGBA pixels as a PNG.
+pub(super) fn save_png(path: &Path, width: u32, height: u32, rgba: &[u8]) {
+    let file = std::io::BufWriter::new(std::fs::File::create(path).unwrap());
+    let mut encoder = png::Encoder::new(file, width, height);
+    encoder.set_color(png::ColorType::Rgba);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_image_data(rgba).unwrap();
+    writer.finish().unwrap();
+}
+
+#[test]
+#[ignore = "opens the window and captures the mascot, the window and its icons in every accent"]
+fn capture_mascot_in_every_accent() {
+    use look::Accent;
+    struct Shots {
+        app: Launcher,
+        dir: PathBuf,
+        window: isize,
+        accent: usize,
+        about: bool,
+        pending: bool,
+        next: Instant,
+        deadline: Instant,
+    }
+    impl Shots {
+        fn show(&mut self) {
+            let accent = Accent::ALL[self.accent];
+            self.app.config.look.accent = accent;
+            if self.about {
+                self.app.open_help(help::HelpTab::About);
+            } else {
+                self.app.help_open = false;
+            }
+            self.pending = false;
+            self.next = Instant::now() + Duration::from_millis(900);
+        }
+    }
+    impl App for Shots {
+        fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+            for event in &raw.events {
+                if let egui::Event::Screenshot { image, .. } = event {
+                    let accent = Accent::ALL[self.accent];
+                    let tag = accent.tag();
+                    let rgba: Vec<u8> = image
+                        .pixels
+                        .iter()
+                        .flat_map(|pixel| [pixel.r(), pixel.g(), pixel.b(), 255])
+                        .collect();
+                    let [width, height] = image.size.map(|side| side as u32);
+                    let scene = if self.about { "about" } else { "start" };
+                    save_png(
+                        &self.dir.join(format!("{tag}-{scene}.png")),
+                        width,
+                        height,
+                        &rgba,
+                    );
+                    if !self.about {
+                        // The icons the window shows now, read back from it.
+                        let icons = window_icon::shown(self.window);
+                        for (name, icon) in ["small", "large"].into_iter().zip(icons) {
+                            let (width, height, rgba) = window_icon::pixels(icon).unwrap();
+                            save_png(
+                                &self.dir.join(format!("{tag}-window-icon-{name}.png")),
+                                width,
+                                height,
+                                &rgba,
+                            );
+                            let wanted = brand::icon_rgba(width, accent);
+                            if accent != Accent::default() {
+                                assert!(
+                                    rgba.iter().zip(&wanted).all(|(a, b)| a.abs_diff(*b) <= 1),
+                                    "{tag} {name}"
+                                );
+                            }
+                        }
+                        let art = brand::art(accent);
+                        save_png(
+                            &self.dir.join(format!("{tag}-art.png")),
+                            art.width as u32,
+                            art.height as u32,
+                            &art.rgba,
+                        );
+                        self.about = true;
+                    } else {
+                        self.about = false;
+                        self.accent += 1;
+                    }
+                    if self.accent < Accent::ALL.len() {
+                        self.show();
+                    }
+                }
+            }
+        }
+        fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+            assert!(Instant::now() < self.deadline, "timed out");
+            if self.accent == Accent::ALL.len() {
+                ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                return;
+            }
+            self.app.update(ctx, frame);
+            if !self.pending && Instant::now() >= self.next {
+                self.pending = true;
+                ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(Default::default()));
+            }
+            ctx.request_repaint_after(Duration::from_millis(30));
+        }
+    }
+    let state = PathBuf::from(
+        std::env::var_os("RUSTEMUDROID_TEST_STATE").expect("select a launcher profile"),
+    );
+    let dir = PathBuf::from(
+        std::env::var_os("RUSTEMUDROID_TEST_CAPTURES").expect("choose a capture directory"),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let prefs = state.join("launcher.json");
+    let mut config = LaunchConfig::load(None, state, None, &prefs);
+    config.locale = Locale::EnUs;
+    config.animate_mascot = false;
+    let (mut options, brand) = branded_window().unwrap();
+    options.event_loop_builder = Some(Box::new(|builder| {
+        builder.with_any_thread(true);
+    }));
+    eframe::run_native(
+        "RustEmuDroid",
+        options,
+        Box::new(move |cc| {
+            let window = window_icon::handle(cc).unwrap();
+            let app = Launcher::new(install_window(cc, brand), config, prefs, false);
+            let mut shots = Shots {
+                app,
+                dir,
+                window,
+                accent: 0,
+                about: false,
+                pending: false,
+                next: Instant::now(),
+                deadline: Instant::now() + Duration::from_secs(60),
+            };
+            shots.show();
+            Ok(Box::new(shots))
+        }),
+    )
+    .unwrap();
+}

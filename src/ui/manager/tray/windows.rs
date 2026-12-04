@@ -8,7 +8,6 @@ use std::cell::RefCell;
 use windows_sys::{
     Win32::{
         Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM},
-        Graphics::Gdi::{CreateBitmap, DeleteObject},
         System::LibraryLoader::GetModuleHandleW,
         UI::{
             HiDpi::{DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext},
@@ -17,16 +16,15 @@ use windows_sys::{
                 NIM_MODIFY, NIN_BALLOONUSERCLICK, NOTIFYICONDATAW, Shell_NotifyIconW,
             },
             WindowsAndMessaging::{
-                ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreateIconIndirect,
-                CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyIcon, DestroyMenu,
-                DestroyWindow, DispatchMessageW, FindWindowW, GetCursorPos, GetMessageW,
-                GetSystemMetrics, HICON, HMENU, ICONINFO, IDI_APPLICATION, IMAGE_ICON,
-                LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_GRAYED, MF_POPUP, MF_SEPARATOR,
-                MF_STRING, MSG, PostMessageW, PostQuitMessage, RegisterClassW,
-                RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON, SetForegroundWindow,
-                SetMenuDefaultItem, SetTimer, TPM_RETURNCMD, TPM_RIGHTBUTTON, TrackPopupMenu,
-                TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP, WM_NULL,
-                WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
+                ASFW_ANY, AllowSetForegroundWindow, AppendMenuW, CreatePopupMenu, CreateWindowExW,
+                DefWindowProcW, DestroyIcon, DestroyMenu, DestroyWindow, DispatchMessageW,
+                FindWindowW, GetCursorPos, GetMessageW, GetSystemMetrics, HICON, HMENU,
+                IDI_APPLICATION, IMAGE_ICON, LR_DEFAULTCOLOR, LoadIconW, LoadImageW, MF_GRAYED,
+                MF_POPUP, MF_SEPARATOR, MF_STRING, MSG, PostMessageW, PostQuitMessage,
+                RegisterClassW, RegisterWindowMessageW, SM_CXSMICON, SM_CYSMICON,
+                SetForegroundWindow, SetMenuDefaultItem, SetTimer, TPM_RETURNCMD, TPM_RIGHTBUTTON,
+                TrackPopupMenu, TranslateMessage, WM_APP, WM_CONTEXTMENU, WM_DESTROY, WM_LBUTTONUP,
+                WM_NULL, WM_RBUTTONUP, WM_TIMER, WNDCLASSW, WS_OVERLAPPED,
             },
         },
     },
@@ -34,7 +32,7 @@ use windows_sys::{
 };
 
 use super::{Action, Flow, Item, Model, REFRESH, badged, icon_rgba};
-use crate::Result;
+use crate::{Result, ui::look::Accent};
 
 /// The message the icon sends to the hidden window.
 const CALLBACK: u32 = WM_APP + 1;
@@ -44,7 +42,12 @@ const TIMER: usize = 1;
 struct Tray {
     model: Model,
     window: HWND,
+    /// The embedded icon, in the original colours.
     icon: HICON,
+    /// The colour the icon wears, and the icon made for it when it is not
+    /// the original one.
+    accent: Accent,
+    recolored: Option<HICON>,
     /// The icon with the sign of a new version, made when first needed.
     badge: Option<HICON>,
     /// Sent to every window when Explorer starts again: the icon is added anew.
@@ -97,7 +100,7 @@ fn notify_with(tray: &Tray, message: u32, balloon: Option<(&str, &str)>) -> bool
     data.uCallbackMessage = CALLBACK;
     data.hIcon = match (&tray.model.update, tray.badge) {
         (Some(_), Some(badge)) => badge,
-        _ => tray.icon,
+        _ => tray.recolored.unwrap_or(tray.icon),
     };
     fill(&mut data.szTip, &tray.tip);
     if let Some((title, text)) = balloon {
@@ -110,33 +113,27 @@ fn notify_with(tray: &Tray, message: u32, balloon: Option<(&str, &str)>) -> bool
     unsafe { Shell_NotifyIconW(message, &data) != 0 }
 }
 
+fn small_size() -> u32 {
+    // SAFETY: a plain query.
+    unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16) as u32
+}
+
 /// The app's icon with the sign of a new version, at the size of the
 /// notification area.
-fn badge_icon() -> Option<HICON> {
-    // SAFETY: plain queries and GDI objects made, used and deleted here.
-    unsafe {
-        let size = GetSystemMetrics(SM_CXSMICON).max(16) as u32;
-        let rgba = badged(icon_rgba(size)?, size);
-        // Windows wants blue, green, red, alpha.
-        let bgra: Vec<u8> = rgba
-            .chunks_exact(4)
-            .flat_map(|pixel| [pixel[2], pixel[1], pixel[0], pixel[3]])
-            .collect();
-        let color = CreateBitmap(size as i32, size as i32, 1, 32, bgra.as_ptr().cast());
-        let mask_bits = vec![0u8; (size.div_ceil(16) * 2 * size) as usize];
-        let mask = CreateBitmap(size as i32, size as i32, 1, 1, mask_bits.as_ptr().cast());
-        let info = ICONINFO {
-            fIcon: 1,
-            xHotspot: 0,
-            yHotspot: 0,
-            hbmMask: mask,
-            hbmColor: color,
-        };
-        let icon = CreateIconIndirect(&info);
-        DeleteObject(color);
-        DeleteObject(mask);
-        (!icon.is_null()).then_some(icon)
+fn badge_icon(accent: Accent) -> Option<HICON> {
+    let size = small_size();
+    crate::ui::window_icon::from_rgba(&badged(icon_rgba(size, accent), size), size)
+}
+
+/// The icon in `accent`: the embedded one for the original colours. The
+/// embedded icon is loaded once and kept; one made here is destroyed when
+/// it is replaced.
+fn accent_icon(accent: Accent) -> Option<HICON> {
+    if accent == Accent::default() {
+        return None;
     }
+    let size = small_size();
+    crate::ui::window_icon::from_rgba(&icon_rgba(size, accent), size)
 }
 
 /// The small icon embedded in the executable (resource 1), at the size the
@@ -195,12 +192,15 @@ pub(super) fn run(model: Model) -> Result<()> {
         if window.is_null() {
             return Err(std::io::Error::last_os_error().into());
         }
+        let accent = model.accent;
         let tray = Tray {
             tip: model.tooltip(),
-            badge: model.update.as_ref().and_then(|_| badge_icon()),
+            badge: model.update.as_ref().and_then(|_| badge_icon(accent)),
             model,
             window,
             icon: load_icon(),
+            recolored: accent_icon(accent),
+            accent,
             taskbar_created: RegisterWindowMessageW(w!("TaskbarCreated")),
         };
         if !notify(&tray, NIM_ADD) {
@@ -318,17 +318,33 @@ fn refresh() {
         if !tray.model.enabled || tray.model.replaced {
             return Some(tray.window);
         }
+        // A new colour chosen in Settings: the icon wears it. The old icons
+        // are destroyed once the new one shows.
+        let mut old = None;
+        if tray.accent != tray.model.accent {
+            old = Some([tray.recolored.take(), tray.badge.take()]);
+            tray.accent = tray.model.accent;
+            tray.recolored = accent_icon(tray.accent);
+        }
         if tray.model.update.is_some() && tray.badge.is_none() {
-            tray.badge = badge_icon();
+            tray.badge = badge_icon(tray.accent);
         }
         let tip = tray.model.tooltip();
         let announcement = tray.model.take_announcement();
-        if tip != tray.tip || had_update != tray.model.update.is_some() || announcement.is_some() {
+        if old.is_some()
+            || tip != tray.tip
+            || had_update != tray.model.update.is_some()
+            || announcement.is_some()
+        {
             tray.tip = tip;
             let balloon = announcement
                 .as_ref()
                 .map(|(title, text)| (title.as_str(), text.as_str()));
             notify_with(tray, NIM_MODIFY, balloon);
+        }
+        for icon in old.into_iter().flatten().flatten() {
+            // SAFETY: an icon this thread made and no longer shows.
+            unsafe { DestroyIcon(icon) };
         }
         None
     });
@@ -378,9 +394,9 @@ unsafe extern "system" fn procedure(
                     && let Some(tray) = tray.as_ref()
                 {
                     notify(tray, NIM_DELETE);
-                    if let Some(badge) = tray.badge {
+                    for icon in [tray.recolored, tray.badge].into_iter().flatten() {
                         // SAFETY: an icon this thread made and no longer shows.
-                        unsafe { DestroyIcon(badge) };
+                        unsafe { DestroyIcon(icon) };
                     }
                 }
             });
@@ -407,6 +423,51 @@ unsafe extern "system" fn procedure(
 
 #[cfg(test)]
 mod tests {
+    use super::*;
+
+    /// The icon handed to the notification area wears the accent; the
+    /// original colours use the embedded icon. With
+    /// `RUSTEMUDROID_TEST_CAPTURES` the icons are saved there as PNG.
+    #[test]
+    fn the_tray_icon_wears_the_accent() {
+        use crate::ui::window_icon::pixels;
+        let captures = std::env::var_os("RUSTEMUDROID_TEST_CAPTURES").map(std::path::PathBuf::from);
+        let size = small_size();
+        for accent in Accent::ALL {
+            let icon = accent_icon(accent);
+            let badge = badge_icon(accent).unwrap();
+            if accent == Accent::default() {
+                assert!(icon.is_none());
+            }
+            let shown = icon.unwrap_or_else(load_icon);
+            let (width, height, rgba) = pixels(shown).unwrap();
+            if icon.is_some() {
+                assert_eq!((width, height), (size, size));
+                let wanted = icon_rgba(size, accent);
+                assert!(rgba.iter().zip(&wanted).all(|(a, b)| a.abs_diff(*b) <= 1));
+            }
+            let (_, _, badged_rgba) = pixels(badge).unwrap();
+            assert_eq!(badged_rgba, badged(icon_rgba(size, accent), size));
+            if let Some(dir) = &captures {
+                let tag = accent.tag();
+                for (name, rgba) in [("tray-icon", &rgba), ("tray-icon-update", &badged_rgba)] {
+                    let side = if name == "tray-icon" { width } else { size };
+                    crate::ui::live_window_test::save_png(
+                        &dir.join(format!("{tag}-{name}.png")),
+                        side,
+                        rgba.len() as u32 / 4 / side,
+                        rgba,
+                    );
+                }
+            }
+            // SAFETY: icons made here and shown nowhere.
+            unsafe {
+                DestroyIcon(badge);
+                DestroyIcon(shown);
+            }
+        }
+    }
+
     #[test]
     fn names_keep_their_ampersands_in_the_menu() {
         let text = super::menu_text("Tom & Jerry");

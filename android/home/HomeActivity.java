@@ -256,7 +256,7 @@ public final class HomeActivity extends Activity {
     content.setOrientation(LinearLayout.VERTICAL);
     scroller.addView(content, -1, -2);
     body.addView(scroller, -1, -1);
-    empty = new EmptyLibraryView(this, Look.MUTED);
+    empty = new EmptyLibraryView(this, Look.MUTED, look.brand());
     body.addView(empty, new FrameLayout.LayoutParams(-1, -1));
     setContentView(stage);
     showTab(tab, false);
@@ -269,7 +269,7 @@ public final class HomeActivity extends Activity {
     rail.setPadding(0, px(sizes.compact ? 12 : 18), 0, px(12));
     rail.setBackground(new RailBackground(px(1)));
     ImageView mascot = new ImageView(this);
-    mascot.setImageResource(R.drawable.brand);
+    mascot.setImageResource(look.brand());
     mascot.setScaleType(ImageView.ScaleType.FIT_CENTER);
     mascot.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     int brand = px(sizes.compact ? 30 : 36);

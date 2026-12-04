@@ -35,7 +35,7 @@ final class EmptyLibraryView extends LinearLayout {
     }
   };
 
-  EmptyLibraryView(Context context, int textColor) {
+  EmptyLibraryView(Context context, int textColor, int brand) {
     super(context);
     setOrientation(VERTICAL);
     setGravity(Gravity.CENTER);
@@ -43,7 +43,7 @@ final class EmptyLibraryView extends LinearLayout {
     setClipChildren(false);
 
     crab = new ImageView(context);
-    crab.setImageResource(R.drawable.brand);
+    crab.setImageResource(brand);
     crab.setScaleType(ImageView.ScaleType.FIT_CENTER);
     crab.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     addView(crab, dp(ICON_LIMIT), dp(ICON_LIMIT));

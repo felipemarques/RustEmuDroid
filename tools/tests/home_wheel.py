@@ -179,7 +179,7 @@ def main():
                 return adb_run("-s", serial, *args)
             home = "org.rustemudroid.home"
             # Keep in step with HOME_APK_VERSION in src/controls.rs (CI checks out only tools/tests here).
-            wait_for("installed Home", lambda: "versionCode=6 " in guest("shell", "dumpsys", "package", home), 150)
+            wait_for("installed Home", lambda: "versionCode=7 " in guest("shell", "dumpsys", "package", home), 150)
             guest("shell", "input", "keyevent", "KEYCODE_WAKEUP")
             guest("shell", "wm", "dismiss-keyguard")
             for apk in fixtures:
