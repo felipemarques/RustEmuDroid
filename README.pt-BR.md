@@ -95,9 +95,11 @@ Para ver o que o RustEmuDroid faz, não é preciso ter um jogo, um APK nem entra
 
 Os arquivos vêm de um repositório público de apps Android de código aberto, direto para este computador, sem conta; nada sobre você é enviado além do pedido do arquivo. O RustEmuDroid guarda o endereço, o tamanho e a impressão digital SHA-256 de cada arquivo e só instala um arquivo que bata com eles; qualquer outro é descartado. Os jogos são dos seus autores, com licenças livres. Abaixo da lista, a janela sugere o que testar em seguida: o editor de esquemas de controle, uma captura de tela, uma gravação, jogar à distância, uma segunda instância e **Fechar todos os aplicativos**.
 
+![A janela Experimentar o RustEmuDroid sobre a tela inicial do Android, com jogos livres, o que cada um testa, o tamanho e a licença](docs/screenshots/pt-br/try-it.png)
+
 Os ícones vêm do mesmo repositório, com as mesmas conferências, só depois que a janela abre; ficam em `try-it-pictures`, ao lado do `launcher.json`.
 
-**Conferido** em 03/12/2026 no PC de testes com Windows (placa de vídeo dedicada, Android 17 com Google Play em 1600 × 900, perfil novo): cada um dos cinco itens foi instalado e aberto pela janela, entre 1½ e 2 minutos do clique até o jogo na frente, quase tudo download. Jogando, o contador de quadros do Android mostrou 57 quadros/s no mundo de blocos, 55 a 60 no modo 3D da arena e 60 na plataforma em Vulkan, no arcade em Vulkan e na masmorra. A corrida de kart, incluída mais tarde no mesmo dia, ficou na frente 106 s depois do clique e rodou a 60 quadros/s dirigindo. Jogar à distância com esses itens não foi testado.
+**Conferido** em 03/12/2026 no PC de testes com Windows (placa de vídeo dedicada, Android 17 com Google Play em 1600 × 900, perfil novo): cada um dos seis itens foi instalado e aberto pela janela, entre 1½ e 2 minutos do clique até o jogo na frente, quase tudo download. Jogando, o contador de quadros do Android mostrou 57 quadros/s no mundo de blocos, 60 na corrida de kart (menu e pista), 55 a 60 no modo 3D da arena e 60 na plataforma em Vulkan, no arcade em Vulkan e na masmorra. Jogar à distância com esses itens não foi testado.
 
 ## Escolher um perfil
 

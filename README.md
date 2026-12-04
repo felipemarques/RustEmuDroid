@@ -95,9 +95,11 @@ No game, no APK and no store sign-in are needed to see what RustEmuDroid does. *
 
 The files come from a public repository of open-source Android apps, straight to this computer, without an account; nothing about you is sent beyond the file request. RustEmuDroid holds the address, size and SHA-256 fingerprint of each file and installs only a file that matches them; any other file is discarded. The games belong to their authors, under free licenses. Below the list, the dialog suggests what to try next: the control scheme editor, a screenshot, a recording, remote play, a second instance and **Close all apps**.
 
+![The Try RustEmuDroid dialog over Android Home, with free games, what each one tests, its size and its license](docs/screenshots/en-us/try-it.png)
+
 The icons come from the same repository, with the same checks, only once the dialog is open; they are kept in `try-it-pictures` next to `launcher.json`.
 
-**Checked** on 2026-12-03 on the Windows test PC (dedicated graphics card, Android 17 with Google Play at 1600 × 900, a new profile): each of the five items was installed and opened from the dialog, between 1½ and 2 minutes from the click to the game in front, mostly the download. In play, Android's frame counter showed 57 frames/s in the block world, 55 to 60 in the arena's 3D mode, 60 in the Vulkan platformer, the Vulkan arcade and the dungeon. The kart racing game, added later the same day, was in front 106 s after the click and ran at 60 frames/s while driving. Remote play with these items was not tried.
+**Checked** on 2026-12-03 on the Windows test PC (dedicated graphics card, Android 17 with Google Play at 1600 × 900, a new profile): each of the six items was installed and opened from the dialog, between 1½ and 2 minutes from the click to the game in front, mostly the download. In play, Android's frame counter showed 57 frames/s in the block world, 60 in the kart race (menu and track), 55 to 60 in the arena's 3D mode, 60 in the Vulkan platformer, the Vulkan arcade and the dungeon. Remote play with these items was not tried.
 
 ## Choose a profile
 
