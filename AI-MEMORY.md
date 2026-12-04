@@ -4,7 +4,7 @@
 
 Last updated 2026-12-04. A fresh clone contains the test summaries and benchmark data linked below. On the original Windows test PC, open `.rustemudroid/LOCAL-HANDOFF.md` for the matching traces, build recipes, boot logs and private disk locations.
 
-### Handoff · 2026-12-04, more device models with a "good for" line, and the user's own models (branch `feature/device-models`)
+### Handoff · 2026-12-04, more device models with a "good for" line, and the user's own models (branch `feature/device-models`, released as v1.10.0)
 
 | Work item | State | Where to continue |
 | --- | --- | --- |
