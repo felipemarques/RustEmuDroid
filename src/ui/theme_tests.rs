@@ -366,3 +366,60 @@ fn the_lit_page_is_drawn_only_where_no_android_picture_shows() {
     window.tick();
     assert!(!lit(&window.tick()));
 }
+
+/// The textures drawn (images and meshes), the font atlas left out.
+fn textures(out: &FullOutput) -> std::collections::HashSet<egui::TextureId> {
+    fn walk(shape: &Shape, found: &mut std::collections::HashSet<egui::TextureId>) {
+        match shape {
+            Shape::Vec(shapes) => shapes.iter().for_each(|shape| walk(shape, found)),
+            shape => {
+                found.insert(shape.texture_id());
+            }
+        }
+    }
+    let mut found = Default::default();
+    for clipped in &out.shapes {
+        walk(&clipped.shape, &mut found);
+    }
+    found.remove(&egui::TextureId::default());
+    found
+}
+
+#[test]
+fn the_mascot_wears_the_accent_from_the_next_frame() {
+    let orange = Look::default();
+    let cyan = Look {
+        accent: Accent::Cyan,
+        corners: Corners::Angular,
+    };
+    let violet = Look {
+        accent: Accent::Violet,
+        corners: Corners::Angular,
+    };
+    let mut window = Window::new(orange);
+    let original = window.app.brand.id();
+    window.tick();
+    let out = window.tick();
+    assert!(textures(&out).contains(&original));
+
+    window.app.adopt_home_look(orange, cyan);
+    let out = window.tick();
+    let in_cyan = window.app.brand.id();
+    assert_ne!(in_cyan, original);
+    assert!(textures(&out).contains(&in_cyan));
+    assert!(!textures(&out).contains(&original));
+
+    // Settings previews its colour on the mascot too; Cancel goes back,
+    // with the texture already made.
+    window.app.open_settings();
+    window.app.settings.as_mut().unwrap().look = violet;
+    window.tick();
+    let in_violet = window.app.brand.id();
+    assert!(![original, in_cyan].contains(&in_violet));
+    assert!(textures(&window.tick()).contains(&in_violet));
+    window.app.settings = None;
+    let out = window.tick();
+    assert_eq!(window.app.brand.id(), in_cyan);
+    assert!(textures(&out).contains(&in_cyan));
+    assert!(!textures(&out).contains(&in_violet));
+}

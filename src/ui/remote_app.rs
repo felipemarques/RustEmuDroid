@@ -38,6 +38,8 @@ const VERSION: &str = concat!("v", env!("CARGO_PKG_VERSION"));
 /// How long the reason for a session without sound shows in full; after
 /// that a short note stays, with the reason on hover.
 const SOUND_NOTICE: Duration = Duration::from_secs(15);
+/// How often the window reads the look chosen in another window again.
+const LOOK_CHECK: Duration = Duration::from_secs(2);
 /// Held by the remote window of a data folder while it is open, so the tray
 /// and "Connect to another computer" bring that one forward.
 const LOCK: &str = "remote-window.lock";
@@ -147,6 +149,7 @@ pub(crate) fn run(base: PathBuf, link: Option<String>, locale: Option<Locale>) -
                 view: None,
                 pending_link: link,
                 sound_seen: None,
+                next_look: Instant::now() + LOOK_CHECK,
             }))
         }),
     )?;
@@ -215,7 +218,7 @@ enum Shortcut {
 }
 
 struct RemoteApp {
-    brand: egui::TextureHandle,
+    brand: super::brand::Brand,
     /// The data folder.
     base: PathBuf,
     shortcut: Shortcut,
@@ -229,6 +232,8 @@ struct RemoteApp {
     pending_link: Option<String>,
     /// When the reason for a session without sound first showed.
     sound_seen: Option<Instant>,
+    /// When to read the colour chosen in Settings again.
+    next_look: Instant,
 }
 
 impl RemoteApp {
@@ -423,7 +428,14 @@ impl RemoteApp {
 
 impl eframe::App for RemoteApp {
     fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // A colour chosen in another window of the data folder shows here too.
+        if Instant::now() >= self.next_look {
+            self.look = super::manager::saved_look(&self.base);
+            self.next_look = Instant::now() + LOOK_CHECK;
+        }
+        ctx.request_repaint_after(LOOK_CHECK);
         theme::set_look(ctx, self.look);
+        self.brand.follow(ctx, self.look.accent);
         if let Some(link) = self.pending_link.take() {
             match remote_connect::check_link(&link, SystemTime::now(), self.locale) {
                 Ok(link) => self.connect_to(Target::Pair(link), ctx),

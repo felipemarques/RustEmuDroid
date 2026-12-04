@@ -16,7 +16,7 @@ use ksni::{
 };
 
 use super::{Action, Flow, Item, Model, REFRESH, badged};
-use crate::Result;
+use crate::{Result, ui::look::Accent};
 
 /// A session bus to talk to, and a desktop to show the icon on.
 pub(super) fn host_likely() -> bool {
@@ -35,6 +35,8 @@ fn menu_text(label: &str) -> String {
 
 struct Tray {
     model: Model,
+    /// The colour the icons wear.
+    accent: Accent,
     icons: Vec<Icon>,
     badges: Vec<Icon>,
     done: Sender<()>,
@@ -115,31 +117,33 @@ impl ksni::Tray for Tray {
 
 /// The app's icon as the protocol wants it: ARGB, most significant first;
 /// with the sign of a new version when `badge`.
-fn icons(badge: bool) -> Vec<Icon> {
+fn icons(badge: bool, accent: Accent) -> Vec<Icon> {
     [22, 32, 48, 64]
         .into_iter()
-        .filter_map(|size| {
-            let rgba = super::icon_rgba(size)?;
+        .map(|size| {
+            let rgba = super::icon_rgba(size, accent);
             let rgba = if badge { badged(rgba, size) } else { rgba };
             let data = rgba
                 .chunks_exact(4)
                 .flat_map(|pixel| [pixel[3], pixel[0], pixel[1], pixel[2]])
                 .collect();
-            Some(Icon {
+            Icon {
                 width: size as i32,
                 height: size as i32,
                 data,
-            })
+            }
         })
         .collect()
 }
 
 pub(super) fn run(model: Model) -> Result<()> {
     let (done, finished) = mpsc::channel();
+    let accent = model.accent;
     let tray = Tray {
         model,
-        icons: icons(false),
-        badges: icons(true),
+        accent,
+        icons: icons(false, accent),
+        badges: icons(true, accent),
         done,
     };
     // No tray (no watcher or no host): end quietly, nothing was shown.
@@ -152,6 +156,12 @@ pub(super) fn run(model: Model) -> Result<()> {
             Err(RecvTimeoutError::Timeout) => {
                 let state = handle.update(|tray| {
                     tray.model.refresh();
+                    // A new colour chosen in Settings: the icon wears it.
+                    if tray.accent != tray.model.accent {
+                        tray.accent = tray.model.accent;
+                        tray.icons = icons(false, tray.accent);
+                        tray.badges = icons(true, tray.accent);
+                    }
                     (
                         tray.model.enabled && !tray.model.replaced,
                         tray.model.take_announcement(),
@@ -195,16 +205,46 @@ fn announce(title: &str, text: &str) {
 
 #[cfg(test)]
 mod tests {
+    use crate::ui::look::Accent;
+
     #[test]
     fn names_keep_their_underscores_in_the_menu() {
         assert_eq!(super::menu_text("my_phone"), "my__phone");
-        let icons = super::icons(false);
-        assert_eq!(super::icons(true).len(), 4);
+        let icons = super::icons(false, Accent::default());
+        assert_eq!(super::icons(true, Accent::default()).len(), 4);
         assert_eq!(icons.len(), 4);
         assert!(
             icons
                 .iter()
                 .all(|icon| icon.data.len() as i32 == icon.width * icon.height * 4)
+        );
+    }
+
+    #[test]
+    fn the_icons_wear_the_accent() {
+        for accent in Accent::ALL {
+            for badge in [false, true] {
+                let icons = super::icons(badge, accent);
+                for icon in &icons {
+                    let size = icon.width as u32;
+                    let rgba = super::super::icon_rgba(size, accent);
+                    let rgba = if badge {
+                        super::badged(rgba, size)
+                    } else {
+                        rgba
+                    };
+                    // ARGB, most significant first.
+                    let argb: Vec<u8> = rgba
+                        .chunks_exact(4)
+                        .flat_map(|pixel| [pixel[3], pixel[0], pixel[1], pixel[2]])
+                        .collect();
+                    assert_eq!(icon.data, argb);
+                }
+            }
+        }
+        assert_ne!(
+            super::icons(false, Accent::Cyan)[0].data,
+            super::icons(false, Accent::default())[0].data
         );
     }
 }

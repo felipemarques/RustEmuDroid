@@ -53,6 +53,21 @@ final class Look {
     return -1;
   }
 
+  /**
+   * The mascot in the accent: its shell recoloured by the desktop client's
+   * own code (`src/ui/brand.rs`), which also checks these pictures.
+   */
+  int brand() {
+    switch (accentName) {
+      case "magenta": return R.drawable.brand_magenta;
+      case "cyan": return R.drawable.brand_cyan;
+      case "violet": return R.drawable.brand_violet;
+      case "amber": return R.drawable.brand_amber;
+      case "green": return R.drawable.brand_green;
+      default: return R.drawable.brand;
+    }
+  }
+
   /** The accent as text on a dark panel, lightened until it reads at 4.5:1. */
   int accentText() {
     int color = accent;
