@@ -2,8 +2,8 @@ use super::*;
 use crate::capture::Shot;
 
 const PACKAGE: &str = "org.supertuxkart.stk";
-const SCENES: [&str; 7] = [
-    "games", "controls", "editor", "profiles", "replay", "idle", "shutdown",
+const SCENES: [&str; 8] = [
+    "games", "try-it", "controls", "editor", "profiles", "replay", "idle", "shutdown",
 ];
 
 struct MappingPreview {
@@ -36,8 +36,11 @@ impl MappingPreview {
         self.app.closing = scene == "shutdown";
         self.app.playing = matches!(
             scene,
-            "games" | "controls" | "editor" | "profiles" | "replay"
+            "games" | "try-it" | "controls" | "editor" | "profiles" | "replay"
         );
+        // The free games dialog over Home; its icons come from the
+        // repository the first time and from the fixture's cache after.
+        self.app.try_it.open = scene == "try-it";
         self.app.home_ready = self.app.playing;
         self.app.stage = if self.app.playing {
             BootStage::Booted
@@ -46,7 +49,8 @@ impl MappingPreview {
         };
         self.app.controls = None;
         self.app.display = if self.app.playing {
-            let filename = if scene == "games" {
+            let home = matches!(scene, "games" | "try-it");
+            let filename = if home {
                 "home-frame.png"
             } else {
                 "game-frame.png"
@@ -55,7 +59,7 @@ impl MappingPreview {
             let state = self.fixture.path();
             let mut display =
                 Display::for_mapping_capture(read_frame(&frame), state.join("touch-maps.json"));
-            let package = if scene == "games" {
+            let package = if home {
                 "org.rustemudroid.home"
             } else {
                 PACKAGE
@@ -63,7 +67,7 @@ impl MappingPreview {
             self.app.controls = Some(Controls::for_screenshot(package, state));
             display.set_package(Some(package));
             match scene {
-                "games" | "replay" => {}
+                "games" | "try-it" | "replay" => {}
                 "controls" => {
                     display.toggle_controls_menu(140.);
                 }
@@ -92,7 +96,8 @@ impl MappingPreview {
             });
         }
         self.pending = false;
-        self.next = Instant::now() + Duration::from_millis(550);
+        let wait = if scene == "try-it" { 5000 } else { 550 };
+        self.next = Instant::now() + Duration::from_millis(wait);
     }
 }
 
@@ -219,7 +224,7 @@ fn capture_localized_session_frames() {
                 step: 0,
                 pending: false,
                 next: now,
-                deadline: now + Duration::from_secs(25),
+                deadline: now + Duration::from_secs(50),
                 shutdown: None,
             };
             preview.prepare();

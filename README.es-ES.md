@@ -97,9 +97,11 @@ Para ver lo que hace RustEmuDroid no hace falta un juego, un APK ni iniciar sesi
 
 Los archivos vienen de un repositorio público de apps Android de código abierto, directamente a este ordenador, sin cuenta; no se envía nada sobre ti aparte de la petición del archivo. RustEmuDroid guarda la dirección, el tamaño y la huella SHA-256 de cada archivo y solo instala un archivo que coincida con ellos; cualquier otro se descarta. Los juegos son de sus autores, con licencias libres. Debajo de la lista, el diálogo sugiere qué probar después: el editor de esquemas de controles, una captura, una grabación, el juego remoto, una segunda instancia y **Cerrar todas las aplicaciones**.
 
+![La ventana Probar RustEmuDroid sobre la pantalla de inicio de Android, con juegos libres, qué prueba cada uno, su tamaño y su licencia](docs/screenshots/es-es/try-it.png)
+
 Los iconos vienen del mismo repositorio, con las mismas comprobaciones, solo cuando el diálogo se abre; se guardan en `try-it-pictures`, junto a `launcher.json`.
 
-**Comprobado** el 03/12/2026 en el PC de pruebas con Windows (tarjeta gráfica dedicada, Android 17 con Google Play a 1600 × 900, perfil nuevo): cada uno de los cinco elementos se instaló y se abrió desde el diálogo, entre 1½ y 2 minutos desde el clic hasta el juego en primer plano, casi todo descarga. Jugando, el contador de fotogramas de Android mostró 57 fotogramas/s en el mundo de bloques, de 55 a 60 en el modo 3D de la arena y 60 en las plataformas en Vulkan, el arcade en Vulkan y la mazmorra. El juego remoto con estos elementos no se probó.
+**Comprobado** el 03/12/2026 en el PC de pruebas con Windows (tarjeta gráfica dedicada, Android 17 con Google Play a 1600 × 900, perfil nuevo): cada uno de los seis elementos se instaló y se abrió desde el diálogo, entre 1½ y 2 minutos desde el clic hasta el juego en primer plano, casi todo descarga. Jugando, el contador de fotogramas de Android mostró 57 fotogramas/s en el mundo de bloques, 60 en las carreras de karts (menú y circuito), de 55 a 60 en el modo 3D de la arena y 60 en las plataformas en Vulkan, el arcade en Vulkan y la mazmorra. El juego remoto con estos elementos no se probó.
 
 ## Elegir un perfil
 
