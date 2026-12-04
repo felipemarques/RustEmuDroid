@@ -1852,11 +1852,9 @@ pub fn boot(
         .stdout(Stdio::from(log.try_clone()?))
         .stderr(Stdio::from(log));
     // The image's vendor partition with corrected graphics drivers, from the profile's folders.
-    let model = game
-        .device
-        .as_deref()
-        .or(device.as_deref())
-        .and_then(game_profiles::devices::find);
+    let wanted_model = game.device.as_deref().or(device.as_deref());
+    let model = wanted_model.and_then(game_profiles::devices::find);
+    let model_notes = game_profiles::devices::boot_notes(wanted_model, sdk.locale);
     let guest_drivers::Outcome {
         note: guest_drivers_note,
         model_note,
@@ -1866,7 +1864,7 @@ pub fn boot(
         &mut command,
         sdk_image,
         guest_drivers,
-        model,
+        model.as_ref(),
         &system_dir,
         &profile.root,
         &profile.avd_home.join(format!("{AVD}.avd")),
@@ -2099,6 +2097,9 @@ pub fn boot(
         notify(BootEvent::Message(note));
     }
     if let Some(note) = model_note {
+        notify(BootEvent::Message(note));
+    }
+    for note in model_notes {
         notify(BootEvent::Message(note));
     }
     let start = Instant::now();

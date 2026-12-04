@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/felipemarques/RustEmuDroid/blob/main/src/game_profiles/devices.schema.json",
+  "title": "RustEmuDroid device models",
+  "description": "The built-in presets (src/game_profiles/devices.json) and a user's devices.json next to launcher.json. See docs/game-profiles.md#device-models.",
+  "type": "object",
+  "required": ["devices"],
+  "additionalProperties": false,
+  "properties": {
+    "version": {
+      "description": "Format version. A file with a newer version is read for the keys this client knows.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "families": {
+      "description": "Built-in file only: chip makers (ro.soc.manufacturer) and the words of their graphics card names, for the coherence warning.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["soc_manufacturer", "gpu"],
+        "additionalProperties": false,
+        "properties": {
+          "soc_manufacturer": { "type": "array", "items": { "$ref": "#/$defs/value" } },
+          "gpu": { "type": "array", "items": { "$ref": "#/$defs/value" } }
+        }
+      }
+    },
+    "devices": {
+      "description": "The models. A user's file: up to 32 are read, and an id of a built-in model is refused.",
+      "type": "array",
+      "items": { "$ref": "#/$defs/model" }
+    }
+  },
+  "$defs": {
+    "model": {
+      "type": "object",
+      "required": ["id", "label", "properties"],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "What Settings saves, `boot --device-model` and a profile's `device` take.",
+          "type": "string",
+          "pattern": "^[a-z0-9-]{1,32}$"
+        },
+        "label": {
+          "description": "The name shown in Settings: one text for every language, or one per language.",
+          "$ref": "#/$defs/text"
+        },
+        "good_for": {
+          "description": "One line on the kind of game the model helps.",
+          "$ref": "#/$defs/text"
+        },
+        "comment": {
+          "description": "For people; the client does not show it.",
+          "type": "string"
+        },
+        "properties": {
+          "description": "The values Android reports. The five ro.product names are required; board and chip are optional.",
+          "type": "object",
+          "required": [
+            "ro.product.brand",
+            "ro.product.manufacturer",
+            "ro.product.model",
+            "ro.product.device",
+            "ro.product.name"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "ro.product.brand": { "$ref": "#/$defs/value" },
+            "ro.product.manufacturer": { "$ref": "#/$defs/value" },
+            "ro.product.model": { "$ref": "#/$defs/value" },
+            "ro.product.device": { "$ref": "#/$defs/code_name" },
+            "ro.product.name": { "$ref": "#/$defs/code_name" },
+            "ro.product.board": { "$ref": "#/$defs/code_name" },
+            "ro.soc.manufacturer": { "$ref": "#/$defs/value" },
+            "ro.soc.model": { "$ref": "#/$defs/value" }
+          }
+        },
+        "gpu_identity": {
+          "description": "The graphics card name Vulkan reports while the model is in use (Windows). Only the name.",
+          "type": "object",
+          "required": ["name"],
+          "additionalProperties": false,
+          "properties": {
+            "name": { "type": "string", "minLength": 1, "maxLength": 255, "pattern": "^[ -~]*[!-~][ -~]*$" }
+          }
+        }
+      }
+    },
+    "value": {
+      "description": "Unaccented letters, digits, `_ - . ( ) +` and inner spaces, up to 91 characters: written into a property file, one per line.",
+      "type": "string",
+      "maxLength": 91,
+      "pattern": "^[A-Za-z0-9_.()+-]([A-Za-z0-9_.()+ -]*[A-Za-z0-9_.()+-])?$"
+    },
+    "code_name": {
+      "description": "A value without spaces.",
+      "type": "string",
+      "maxLength": 91,
+      "pattern": "^[A-Za-z0-9_.()+-]+$"
+    },
+    "text": {
+      "oneOf": [
+        { "$ref": "#/$defs/line" },
+        {
+          "type": "object",
+          "required": ["pt-BR", "en-US", "es-ES"],
+          "additionalProperties": false,
+          "properties": {
+            "pt-BR": { "$ref": "#/$defs/line" },
+            "en-US": { "$ref": "#/$defs/line" },
+            "es-ES": { "$ref": "#/$defs/line" }
+          }
+        }
+      ]
+    },
+    "line": {
+      "description": "One line of visible text, up to 160 characters.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 160,
+      "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f]*[^\\s\\u0000-\\u001f\\u007f-\\u009f][^\\u0000-\\u001f\\u007f-\\u009f]*$"
+    }
+  }
+}

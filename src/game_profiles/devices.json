@@ -1,5 +1,11 @@
 {
   "version": 1,
+  "families": [
+    { "soc_manufacturer": ["QTI", "Qualcomm"], "gpu": ["Adreno"] },
+    { "soc_manufacturer": ["Mediatek", "MTK"], "gpu": ["Mali", "Immortalis", "PowerVR"] },
+    { "soc_manufacturer": ["Samsung"], "gpu": ["Mali", "Xclipse"] },
+    { "soc_manufacturer": ["Google"], "gpu": ["Mali", "PowerVR"] }
+  ],
   "devices": [
     {
       "id": "phone-a",
@@ -7,6 +13,11 @@
         "pt-BR": "Celular topo de linha A · GPU móvel mais recente",
         "en-US": "High-end phone A · latest mobile GPU",
         "es-ES": "Móvil de gama alta A · GPU móvil más reciente"
+      },
+      "good_for": {
+        "pt-BR": "Jogos que só oferecem taxas de quadros altas ou os gráficos máximos a celulares que conhecem",
+        "en-US": "Games that offer high frame rates or top graphics only to phones they know",
+        "es-ES": "Juegos que solo ofrecen frecuencias de fotogramas altas o los gráficos máximos a móviles que conocen"
       },
       "comment": "2024 flagship, SM8650 platform, 120 Hz panel.",
       "properties": {
@@ -28,6 +39,11 @@
         "en-US": "Gaming phone B · latest mobile GPU",
         "es-ES": "Móvil gaming B · GPU móvil más reciente"
       },
+      "good_for": {
+        "pt-BR": "Jogos que guardam as opções de taxa de quadros mais altas para celulares gamer com tela rápida",
+        "en-US": "Games that keep their highest frame-rate options for gaming phones with a fast screen",
+        "es-ES": "Juegos que reservan sus opciones de fotogramas más altas a móviles gaming con pantalla rápida"
+      },
       "comment": "2024 gaming phone, SM8650 platform, 165 Hz panel.",
       "properties": {
         "ro.product.brand": "asus",
@@ -48,6 +64,11 @@
         "en-US": "High-end phone C · previous-generation mobile GPU",
         "es-ES": "Móvil de gama alta C · GPU móvil de la generación anterior"
       },
+      "good_for": {
+        "pt-BR": "Jogos cuja lista de celulares conhecidos é mais antiga e ainda não traz o chip mais recente",
+        "en-US": "Games whose list of known phones is older and does not have the latest chip yet",
+        "es-ES": "Juegos cuya lista de móviles conocidos es más antigua y aún no incluye el chip más reciente"
+      },
       "comment": "2023 flagship, SM8550 platform, 120 Hz panel.",
       "properties": {
         "ro.product.brand": "samsung",
@@ -60,6 +81,56 @@
         "ro.soc.model": "SM8550"
       },
       "gpu_identity": { "name": "Adreno (TM) 740" }
+    },
+    {
+      "id": "tablet-d",
+      "label": {
+        "pt-BR": "Tablet topo de linha D · GPU móvel da geração anterior",
+        "en-US": "High-end tablet D · previous-generation mobile GPU",
+        "es-ES": "Tableta de gama alta D · GPU móvil de la generación anterior"
+      },
+      "good_for": {
+        "pt-BR": "Tablet: jogos que dão a tablets conhecidos opções próprias de qualidade, resolução ou layout",
+        "en-US": "Tablet: games that give tablets they know their own quality, resolution or layout options",
+        "es-ES": "Tableta: juegos que dan a las tabletas que conocen sus propias opciones de calidad, resolución o diseño"
+      },
+      "comment": "2023 large tablet, Wi-Fi model, SM8550 platform, 120 Hz panel.",
+      "properties": {
+        "ro.product.brand": "samsung",
+        "ro.product.manufacturer": "samsung",
+        "ro.product.model": "SM-X910",
+        "ro.product.device": "gts9uwifi",
+        "ro.product.name": "gts9uwifixx",
+        "ro.product.board": "kalama",
+        "ro.soc.manufacturer": "QTI",
+        "ro.soc.model": "SM8550"
+      },
+      "gpu_identity": { "name": "Adreno (TM) 740" }
+    },
+    {
+      "id": "phone-e",
+      "label": {
+        "pt-BR": "Celular topo de linha E · outra família de chip e de GPU",
+        "en-US": "High-end phone E · another chip and GPU family",
+        "es-ES": "Móvil de gama alta E · otra familia de chip y de GPU"
+      },
+      "good_for": {
+        "pt-BR": "Jogos que só liberam as opções máximas para chips desta outra família, ou para comparar como um jogo trata outra GPU",
+        "en-US": "Games that unlock their top options only for chips of this other family, or to compare how a game treats another GPU",
+        "es-ES": "Juegos que solo activan sus opciones máximas para chips de esta otra familia, o para comparar cómo trata un juego otra GPU"
+      },
+      "comment": "2024 flagship, global model, MT6989 platform, 144 Hz panel.",
+      "properties": {
+        "ro.product.brand": "Xiaomi",
+        "ro.product.manufacturer": "Xiaomi",
+        "ro.product.model": "2407FPN8EG",
+        "ro.product.device": "rothko",
+        "ro.product.name": "rothko_global",
+        "ro.product.board": "rothko",
+        "ro.soc.manufacturer": "Mediatek",
+        "ro.soc.model": "MT6989"
+      },
+      "gpu_identity": { "name": "Mali-G720-Immortalis MC12" }
     }
   ]
 }

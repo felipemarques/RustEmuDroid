@@ -415,7 +415,6 @@ impl Launcher {
         let hardware = self.config.hardware.clone();
         let uma_vulkan = self.config.uma_vulkan();
         let guest_drivers = self.config.guest_drivers();
-        let device_model = self.config.device_model().map(str::to_owned);
         let gles32 = self.config.gles32();
         let vulkan_cache_runtime = if cfg!(windows) {
             self.config.vulkan_cache_runtime().map(PathBuf::from)
@@ -430,7 +429,10 @@ impl Launcher {
         let performance_power = cfg!(windows) && self.config.performance_power();
         let engine_panel = cfg!(windows) && self.config.panel == settings::PanelChoice::Automatic;
         let language = self.config.locale;
+        // Read the user's device models again first: the chosen one may be
+        // among them.
         self.game_catalog = self.load_game_catalog();
+        let device_model = self.config.device_model().map(str::to_owned);
         let game_profiles = self.game_catalog.clone();
         let (game_open, game_boot) = match self.pending_game.take() {
             Some((package, boot)) if !check => (Some(package), boot),
@@ -1237,12 +1239,17 @@ impl Launcher {
     }
 
     /// The table of game profiles as saved: the built-in one, the user's file
-    /// next to `launcher.json` and the games switched off in Settings.
+    /// next to `launcher.json` and the games switched off in Settings. The
+    /// user's device models next to it are read again first, since profiles
+    /// may name them.
     fn load_game_catalog(&self) -> crate::game_profiles::Catalog {
         let base = self
             .prefs_file
             .parent()
             .and_then(|dir| std::path::absolute(dir).ok());
+        if let Some(base) = &base {
+            crate::game_profiles::devices::load_user(base, self.config.locale);
+        }
         crate::game_profiles::Catalog::load(
             base.as_deref(),
             self.config.game_profiles_off.iter().cloned(),

@@ -1474,7 +1474,7 @@ mod tests {
         fs::create_dir_all(root.join("device")).unwrap();
         for (plan, payload) in [(Plan::Apply, TEST_PAYLOAD), (Plan::SwitchedOff, &[][..])] {
             // Switched off, a device model still starts from the profile's ramdisk.
-            let model = devices::find("phone-a").filter(|_| plan == Plan::SwitchedOff);
+            let model = devices::preset("phone-a").filter(|_| plan == Plan::SwitchedOff);
             let (command, _) = run_model(
                 plan,
                 dir.path(),
@@ -1590,7 +1590,7 @@ mod tests {
         fs::create_dir_all(root.join(FOLDER)).unwrap();
         fs::write(root.join(FOLDER).join(STATE_FILE), "image=a b\n").unwrap();
         fs::write(root.join("device").join(VENDOR_FILE), b"old copy").unwrap();
-        let device = devices::find("phone-a").unwrap();
+        let device = devices::preset("phone-a").unwrap();
         let mut notes = Vec::new();
         for locale in LOCALES {
             let (command, outcome) = run_model(
@@ -1685,7 +1685,7 @@ mod tests {
 
     #[test]
     fn a_device_model_adds_its_property_files_and_keeps_the_rest() {
-        let device = devices::find("phone-a").unwrap();
+        let device = devices::preset("phone-a").unwrap();
         let props = devices::ramdisk_build_prop(device, FINGERPRINT);
         let (ramdisk, _) = fixed_ramdisk(&fixture("ramdisk.img"), Some(&props)).unwrap();
         let entries = cpio_entries(&ramdisk).unwrap();
@@ -1746,7 +1746,7 @@ mod tests {
         let (dir, supported) = image();
         let root = dir.path().join("profile");
         fs::create_dir_all(root.join("device")).unwrap();
-        let device = devices::find("phone-a").unwrap();
+        let device = devices::preset("phone-a").unwrap();
         // With the drivers switched off, the model still gets its files.
         for plan in [Plan::Apply, Plan::SettingOff, Plan::SwitchedOff] {
             let (command, outcome) = run_model(
@@ -1797,7 +1797,7 @@ mod tests {
             )));
         }
         // Another model: the files are written again.
-        let other = devices::find("phone-c").unwrap();
+        let other = devices::preset("phone-c").unwrap();
         let (_, outcome) = run_model(
             Plan::Apply,
             dir.path(),
@@ -1868,7 +1868,7 @@ mod tests {
             assert!(args(&command).contains(&"-ramdisk".to_owned()));
         }
         // A device model, with the image's real vendor property file.
-        let device = devices::find("phone-a").unwrap();
+        let device = devices::preset("phone-a").unwrap();
         let mut command = Command::new("engine");
         let (folder, virtual_device) = (output.join(FOLDER), output.join("device"));
         let outcome = apply_with(

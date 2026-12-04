@@ -1,7 +1,8 @@
-//! The profile file's JSON Schema (`schema.json`) against the built-in table,
-//! the examples in the documentation and the client's own parser.
+//! The profile file's JSON Schema (`schema.json`) and the device models'
+//! (`devices.schema.json`) against the built-in files, the examples in the
+//! documentation and the client's own parsers.
 //!
-//! The validator covers the schema keywords `schema.json` uses. Patterns are
+//! The validator covers the schema keywords the two schemas use. Patterns are
 //! checked by the predicates in [`PATTERNS`]; a pattern without one fails the
 //! tests, so the schema and the checks cannot drift apart.
 
@@ -12,6 +13,8 @@ use serde_json::Value;
 use super::*;
 
 const SCHEMA: &str = include_str!("schema.json");
+const DEVICES_SCHEMA: &str = include_str!("devices.schema.json");
+const DEVICES: &str = include_str!("devices.json");
 const DOCS: [(&str, &str); 3] = [
     (
         "docs/game-profiles.md",
@@ -30,7 +33,7 @@ const DOCS: [(&str, &str); 3] = [
 type Check = fn(&str) -> bool;
 
 /// Every `pattern` of the schema and the check that stands for it.
-const PATTERNS: [(&str, Check); 7] = [
+const PATTERNS: [(&str, Check); 10] = [
     (
         r"^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z][A-Za-z0-9_]*)+$",
         valid_package,
@@ -45,6 +48,15 @@ const PATTERNS: [(&str, Check); 7] = [
             && text.chars().any(|c| c.is_ascii_graphic())
     }),
     (r"^[a-z0-9-]{1,32}$", devices::valid_id),
+    (
+        r"^[A-Za-z0-9_.()+-]([A-Za-z0-9_.()+ -]*[A-Za-z0-9_.()+-])?$",
+        devices::valid_value,
+    ),
+    (r"^[A-Za-z0-9_.()+-]+$", devices::valid_code_name),
+    (
+        r"^[^\u0000-\u001f\u007f-\u009f]*[^\s\u0000-\u001f\u007f-\u009f][^\u0000-\u001f\u007f-\u009f]*$",
+        devices::valid_text,
+    ),
     (r"^0[xX][0-9A-Fa-f]{1,8}$", |text| {
         let digits = text.strip_prefix("0x").or_else(|| text.strip_prefix("0X"));
         digits
@@ -54,6 +66,10 @@ const PATTERNS: [(&str, Check); 7] = [
 
 fn schema() -> Value {
     serde_json::from_str(SCHEMA).unwrap()
+}
+
+fn devices_schema() -> Value {
+    serde_json::from_str(DEVICES_SCHEMA).unwrap()
 }
 
 /// The errors of `value` against `schema`, with their JSON paths.
@@ -171,6 +187,14 @@ fn errors(value: &Value) -> Vec<String> {
     errors
 }
 
+/// The errors of a device models file.
+fn device_errors(value: &Value) -> Vec<String> {
+    let schema = devices_schema();
+    let mut errors = Vec::new();
+    validate(&schema, &schema, value, "$", &mut errors);
+    errors
+}
+
 #[test]
 fn every_pattern_of_the_schema_has_a_check() {
     fn walk(value: &Value, found: &mut BTreeSet<String>) {
@@ -187,6 +211,7 @@ fn every_pattern_of_the_schema_has_a_check() {
     }
     let mut found = BTreeSet::new();
     walk(&schema(), &mut found);
+    walk(&devices_schema(), &mut found);
     let known: BTreeSet<String> = PATTERNS.iter().map(|(p, _)| (*p).to_owned()).collect();
     assert_eq!(found, known);
 }
@@ -235,6 +260,7 @@ fn the_built_in_table_follows_the_schema_and_the_contribution_rules() {
 #[test]
 fn the_examples_in_the_documentation_are_valid() {
     let mut examples = 0;
+    let mut device_examples = 0;
     for (name, text) in DOCS {
         // A Windows checkout may turn the documents' line ends into CRLF.
         let text = text.replace("\r\n", "\n");
@@ -246,6 +272,15 @@ fn the_examples_in_the_documentation_are_valid() {
             rest = &body[end + 3..];
             let value: Value = serde_json::from_str(example)
                 .unwrap_or_else(|error| panic!("{name}: {error}\n{example}"));
+            if value.get("devices").is_some() {
+                // A user's device models.
+                assert_eq!(device_errors(&value), Vec::<String>::new(), "{name}");
+                let models = devices::Custom::from_text(example, Locale::EnUs);
+                assert_eq!(models.notes, Vec::new(), "{name}");
+                assert!(!models.devices.is_empty(), "{name}");
+                device_examples += 1;
+                continue;
+            }
             assert_eq!(errors(&value), Vec::<String>::new(), "{name}\n{example}");
             let (entries, problems) = parse(example, Origin::User, Locale::EnUs);
             assert!(problems.is_empty(), "{name}: {problems:?}");
@@ -256,6 +291,91 @@ fn the_examples_in_the_documentation_are_valid() {
         }
     }
     assert!(examples >= 3, "{examples}");
+    assert_eq!(device_examples, 3);
+}
+
+#[test]
+fn the_device_schema_names_exactly_the_keys_the_client_knows() {
+    let schema = devices_schema();
+    let model = &schema["$defs"]["model"];
+    let keys: BTreeSet<&str> = model["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    assert_eq!(keys, devices::MODEL_KEYS.into_iter().collect());
+    let properties: BTreeSet<&str> = model["properties"]["properties"]["properties"]
+        .as_object()
+        .unwrap()
+        .keys()
+        .map(String::as_str)
+        .collect();
+    let known: BTreeSet<&str> = devices::RAMDISK_KEYS
+        .into_iter()
+        .chain(devices::VENDOR_KEYS)
+        .collect();
+    assert_eq!(properties, known);
+    let required: BTreeSet<&str> = model["properties"]["properties"]["required"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|key| key.as_str().unwrap())
+        .collect();
+    assert_eq!(required, devices::RAMDISK_KEYS.into_iter().collect());
+}
+
+#[test]
+fn the_built_in_models_follow_the_device_schema() {
+    let file: Value = serde_json::from_str(DEVICES).unwrap();
+    assert_eq!(device_errors(&file), Vec::<String>::new());
+}
+
+/// Models the client skips are refused by the schema too.
+#[test]
+fn the_device_schema_and_the_reader_refuse_the_same_mistakes() {
+    let model = |change: &dyn Fn(&mut Value)| {
+        let mut model = serde_json::json!({
+            "id": "mine",
+            "label": "Mine",
+            "properties": {
+                "ro.product.brand": "b", "ro.product.manufacturer": "m",
+                "ro.product.model": "M 1", "ro.product.device": "d", "ro.product.name": "n"
+            },
+            "gpu_identity": {"name": "Card 1"}
+        });
+        change(&mut model);
+        serde_json::json!({ "devices": [model] })
+    };
+    let good = model(&|_| {});
+    assert_eq!(device_errors(&good), Vec::<String>::new());
+    let custom = devices::Custom::from_text(&good.to_string(), Locale::EnUs);
+    assert_eq!((custom.devices.len(), custom.notes.len()), (1, 0));
+    let bad: [&dyn Fn(&mut Value); 12] = [
+        &|m| m["id"] = "Mine".into(),
+        &|m| m["label"] = "".into(),
+        &|m| m["label"] = "two\nlines".into(),
+        &|m| m["label"] = serde_json::json!({"en-US": "Mine"}),
+        &|m| m["good_for"] = 1.into(),
+        &|m| m["properties"]["ro.product.model"] = "M\nro.debuggable=1".into(),
+        &|m| m["properties"]["ro.product.model"] = "M=1".into(),
+        &|m| m["properties"]["ro.product.model"] = " M".into(),
+        &|m| m["properties"]["ro.product.device"] = "two words".into(),
+        &|m| m["properties"]["ro.debuggable"] = "1".into(),
+        &|m| {
+            m["properties"]
+                .as_object_mut()
+                .unwrap()
+                .remove("ro.product.name");
+        },
+        &|m| m["gpu_identity"]["vendor_id"] = 1.into(),
+    ];
+    for change in bad {
+        let file = model(change);
+        assert!(!device_errors(&file).is_empty(), "schema accepts {file}");
+        let custom = devices::Custom::from_text(&file.to_string(), Locale::EnUs);
+        assert!(custom.devices.is_empty(), "reader accepts {file}");
+    }
 }
 
 /// Files the parser refuses an entry of are refused by the schema too.

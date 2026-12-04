@@ -180,12 +180,12 @@ enum Action {
 
 #[derive(Subcommand)]
 enum ProfilesAction {
-    /// Confere um arquivo game-profiles.json e mostra o que ele faria.
+    /// Confere um arquivo game-profiles.json ou devices.json e mostra o que ele faria.
     Check {
-        /// O arquivo. Sem ele, o game-profiles.json da pasta de dados.
+        /// O arquivo. Sem ele, o game-profiles.json e o devices.json da pasta de dados.
         file: Option<PathBuf>,
     },
-    /// Lista os modelos de aparelho.
+    /// Lista os modelos de aparelho (os embutidos e os do seu devices.json).
     Devices,
 }
 
@@ -264,12 +264,17 @@ fn run(cli: Cli) -> Result<()> {
     }
     if let Action::Profiles { action } = &cli.command {
         let state = cli.state_dir.clone().unwrap_or_else(default_state_dir);
+        // The user's own device models, which profiles may name.
+        game_profiles::devices::load_user(&state, language);
         return match action {
             ProfilesAction::Check { file } => {
-                let file = file
-                    .clone()
-                    .unwrap_or_else(|| state.join(game_profiles::OVERRIDES_FILE));
-                let report = game_profiles::check_file(&file, language);
+                let report = match file {
+                    Some(file) if game_profiles::devices::is_models_file(file) => {
+                        game_profiles::devices::check_file(file, language)
+                    }
+                    Some(file) => game_profiles::check_file(file, language),
+                    None => game_profiles::check_data_dir(&state, language),
+                };
                 print!("{}", report.text);
                 if report.problems > 0 {
                     Err(UsageError(format!(
@@ -292,26 +297,37 @@ fn run(cli: Cli) -> Result<()> {
             }
         };
     }
+    // The user's own device models of the data directory, for every action
+    // that starts Android or shows a model.
+    game_profiles::devices::load_user(
+        &cli.state_dir.clone().unwrap_or_else(default_state_dir),
+        language,
+    );
     if let Action::Boot {
         device_model: Some(id),
         ..
     } = &cli.command
         && game_profiles::devices::find(id).is_none()
     {
-        return Err(UsageError(format!(
+        let mut message = format!(
             "{}: {id} ({})",
             language.pick(
                 "modelo de aparelho desconhecido",
                 "unknown device model",
                 "modelo de dispositivo desconocido",
             ),
-            game_profiles::devices::built_in()
+            game_profiles::devices::all()
                 .iter()
                 .map(|device| device.id.as_str())
                 .collect::<Vec<_>>()
                 .join(", ")
-        ))
-        .into());
+        );
+        let notes =
+            game_profiles::devices::user_file_lines(&game_profiles::devices::custom(), language);
+        if !notes.is_empty() {
+            message = format!("{message}\n{}", notes.trim_end());
+        }
+        return Err(UsageError(message).into());
     }
     if matches!(cli.command, Action::AudioOutputs) {
         let inventory = audio_output::inventory(language)?;

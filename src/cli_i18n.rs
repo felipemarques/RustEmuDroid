@@ -145,22 +145,22 @@ fn cli_command(l: Locale) -> Command {
             ))
             .mut_subcommand("check", |cmd| {
                 arguments(cmd.about(l.pick(
-                    "Confere um arquivo game-profiles.json e mostra o que ele faria.",
-                    "Check a game-profiles.json file and show what it would do.",
-                    "Comprueba un archivo game-profiles.json y muestra lo que haría.",
+                    "Confere um arquivo game-profiles.json ou devices.json e mostra o que ele faria.",
+                    "Check a game-profiles.json or devices.json file and show what it would do.",
+                    "Comprueba un archivo game-profiles.json o devices.json y muestra lo que haría.",
                 )), [
                     ("file", l.pick(
-                        "O arquivo. Sem ele, o game-profiles.json da pasta de dados (--state-dir).",
-                        "The file. Without it, the game-profiles.json of the data directory (--state-dir).",
-                        "El archivo. Sin él, el game-profiles.json de la carpeta de datos (--state-dir).",
+                        "O arquivo. Sem ele, o game-profiles.json e o devices.json da pasta de dados (--state-dir).",
+                        "The file. Without it, the game-profiles.json and devices.json of the data directory (--state-dir).",
+                        "El archivo. Sin él, el game-profiles.json y el devices.json de la carpeta de datos (--state-dir).",
                     )),
                 ])
             })
             .mut_subcommand("devices", |cmd| {
                 cmd.about(l.pick(
-                    "Lista os modelos de aparelho e os valores que o Android informa com cada um.",
-                    "List the device models and the values Android reports with each one.",
-                    "Enumera los modelos de dispositivo y los valores que Android comunica con cada uno.",
+                    "Lista os modelos de aparelho (os embutidos e os do seu devices.json) e para que serve cada um.",
+                    "List the device models (built in and from your devices.json) and what each one is good for.",
+                    "Enumera los modelos de dispositivo (los integrados y los de tu devices.json) y para qué sirve cada uno.",
                 ))
             })
         });

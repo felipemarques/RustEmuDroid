@@ -81,7 +81,7 @@
           }
         },
         "device": {
-          "description": "A device model preset by its id (src/game_profiles/devices.json; `rustemudroid profiles devices` lists them).",
+          "description": "A device model by its id: a built-in preset (src/game_profiles/devices.json) or one of the user's devices.json (devices.schema.json); `rustemudroid profiles devices` lists them.",
           "type": "string",
           "pattern": "^[a-z0-9-]{1,32}$"
         }

@@ -736,6 +736,27 @@ pub(crate) fn check_file(path: &Path, locale: Locale) -> Report {
     }
 }
 
+/// `rustemudroid profiles check` without a file: the data directory's
+/// `game-profiles.json` and `devices.json`, those that exist (the profile
+/// file is reported missing when neither does).
+pub(crate) fn check_data_dir(state_dir: &Path, locale: Locale) -> Report {
+    let profiles = state_dir.join(OVERRIDES_FILE);
+    let models = state_dir.join(devices::USER_FILE);
+    let mut report = Report {
+        text: String::new(),
+        problems: 0,
+    };
+    if profiles.exists() || !models.is_file() {
+        report = check_file(&profiles, locale);
+    }
+    if models.is_file() {
+        let more = devices::check_file(&models, locale);
+        report.text.push_str(&more.text);
+        report.problems += more.problems;
+    }
+    report
+}
+
 /// [`check_file`] for the text of a file.
 pub(crate) fn check_file_text(source: &str, locale: Locale) -> Report {
     let mut text = String::new();

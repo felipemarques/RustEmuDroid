@@ -11,6 +11,7 @@ Um perfil de jogo é um pequeno conjunto de ajustes que o RustEmuDroid aplica so
 | Tabela embutida | [`src/game_profiles/table.json`](../src/game_profiles/table.json), compilada no cliente | Contribuidores, por pull request |
 | Suas entradas | `game-profiles.json` ao lado do `launcher.json` na pasta de dados (`--state-dir`; por padrão `.rustemudroid/windows/` ou `.rustemudroid/linux/`) | Você |
 | Modelos de aparelho | [`src/game_profiles/devices.json`](../src/game_profiles/devices.json), compilado no cliente | Contribuidores |
+| Seus modelos de aparelho | `devices.json` ao lado do `launcher.json` na pasta de dados, lido pelo cliente antes de cada início do Android ([detalhes](#seus-modelos-de-aparelho)) | Você |
 
 Os dois arquivos de perfis têm o mesmo formato, descrito pelo JSON Schema [`src/game_profiles/schema.json`](../src/game_profiles/schema.json). **Configurações → Jogos → Perfis de jogos** lista cada entrada com sua origem, marca a que está em uso enquanto o jogo está em primeiro plano e tem uma chave por jogo: um jogo desligado não recebe nada de nenhum perfil. `RUSTEMUDROID_GAME_PROFILES=0` no ambiente do cliente desliga todos os perfis.
 
@@ -81,11 +82,15 @@ A impressão digital do sistema (build fingerprint) continua a da imagem, então
 
 Escolha um modelo para todos os apps de um perfil em **Configurações → Aparelho → Modelo do aparelho**, ou para um jogo com `device` no perfil dele. O modelo de um jogo pede um reinício quando o Android está com outro modelo; o reinício o mantém até o próximo início. Na linha de comando, `boot --device-model <id>` inicia o Android com um modelo.
 
-| Id | Nome |
-|---|---|
-| `phone-a` | Celular topo de linha A · GPU móvel mais recente |
-| `gaming-phone-b` | Celular gamer B · GPU móvel mais recente |
-| `phone-c` | Celular topo de linha C · GPU móvel da geração anterior |
+| Id | Nome | Bom para |
+|---|---|---|
+| `phone-a` | Celular topo de linha A · GPU móvel mais recente | Jogos que só oferecem taxas de quadros altas ou os gráficos máximos a celulares que conhecem |
+| `gaming-phone-b` | Celular gamer B · GPU móvel mais recente | Jogos que guardam as opções de taxa de quadros mais altas para celulares gamer com tela rápida |
+| `phone-c` | Celular topo de linha C · GPU móvel da geração anterior | Jogos cuja lista de celulares conhecidos é mais antiga e ainda não traz o chip mais recente |
+| `tablet-d` | Tablet topo de linha D · GPU móvel da geração anterior | Tablet: jogos que dão a tablets conhecidos opções próprias de qualidade, resolução ou layout |
+| `phone-e` | Celular topo de linha E · outra família de chip e de GPU | Jogos que só liberam as opções máximas para chips desta outra família, ou para comparar como um jogo trata outra GPU |
+
+As Configurações e `rustemudroid profiles devices` mostram a linha "bom para" embaixo de cada modelo.
 
 Bom saber:
 
@@ -93,6 +98,47 @@ Bom saber:
 - O Android define o nome do aparelho, que aparece em alguns apps e na rede local, a partir do modelo no primeiro início. Ele não volta sozinho.
 - O modelo não é uma certificação: a loja ainda pode dizer que um jogo não é compatível com o aparelho.
 - Jogos que leem o nome da placa de vídeo pelo driver OpenGL ES do próprio Android veem a placa do computador; com `"gles_driver": "angle"` veem a do modelo.
+- O `tablet-d` apresenta um tablet pelo modelo e pelo chip; o tamanho e a densidade da tela que o Android informa continuam os da instância, então um jogo que escolhe o layout só pelo tamanho da tela não muda.
+- O `phone-e` informa uma placa de vídeo de outra família que a dos outros modelos. Só o nome da placa muda: os IDs de fabricante e de placa continuam os do computador em todo modelo, então os drivers do Android e o ANGLE seguem os próprios caminhos. Um jogo que escolhe ajustes pela família da placa pode escolher outros com ele, melhores ou piores: compare antes de deixá-lo num jogo.
+- A regra que dá o ANGLE aos jogos da versão mais nova do motor quando o Android tem um modelo de aparelho vale para todo modelo, embutido ou seu.
+
+### Seus modelos de aparelho
+
+Usuários avançados podem acrescentar modelos num `devices.json` ao lado do `launcher.json` na pasta de dados, a mesma do `game-profiles.json`. Ele tem o formato do [`devices.json`](../src/game_profiles/devices.json) embutido, descrito pelo JSON Schema [`devices.schema.json`](../src/game_profiles/devices.schema.json). Os modelos dele aparecem depois dos embutidos em **Configurações → Aparelho → Modelo do aparelho**, marcados como *personalizado*, e funcionam com `boot --device-model <id>` e com `device` num perfil. O cliente lê o arquivo de novo quando as Configurações abrem e antes de cada início do Android, então uma mudança vale no próximo início.
+
+```json
+{
+  "version": 1,
+  "devices": [
+    {
+      "id": "my-phone",
+      "label": "Meu celular de teste",
+      "good_for": "Um jogo que estou testando",
+      "comment": "Valores só de exemplo; use os de um celular real.",
+      "properties": {
+        "ro.product.brand": "examplebrand",
+        "ro.product.manufacturer": "ExampleBrand",
+        "ro.product.model": "EX-1000 Pro",
+        "ro.product.device": "ex1000",
+        "ro.product.name": "ex1000_global",
+        "ro.product.board": "exboard",
+        "ro.soc.manufacturer": "ExampleChips",
+        "ro.soc.model": "EC-9000"
+      },
+      "gpu_identity": { "name": "Example GPU 900" }
+    }
+  ]
+}
+```
+
+- `id`: letras minúsculas, algarismos e hífens, até 32 caracteres. O id de um modelo embutido é recusado (um modelo embutido nunca é substituído) e, de dois modelos com o mesmo id, vale o primeiro.
+- `label` e o `good_for`, que é opcional: uma linha de texto para todos os idiomas, ou um objeto com `pt-BR`, `en-US` e `es-ES`.
+- `properties`: os cinco nomes `ro.product` são obrigatórios; `ro.product.board`, `ro.soc.manufacturer` e `ro.soc.model` são opcionais (sem eles ficam os da imagem). Nenhuma outra propriedade pode ser definida.
+- Os valores vão para os arquivos de propriedades do Android, um `chave=valor` por linha, por isso cada um é conferido: só letras e algarismos sem acento, espaços e `_ - . ( ) +`, sem espaço no começo ou no fim, até 91 caracteres (o que o Android guarda), e nenhum espaço em `ro.product.device`, `.name` e `.board`. Quebra de linha, `=`, `#` ou `\` são recusados.
+- `gpu_identity` leva só `name` (ASCII visível, até 255 caracteres). Sem ele, os jogos veem o nome da placa de vídeo do computador.
+- São lidos até 32 modelos e 64 KiB.
+
+Um modelo com erro é ignorado e nunca impede o Android de iniciar. O motivo aparece nos detalhes do início, embaixo da lista nas Configurações, em `rustemudroid profiles devices` e em `rustemudroid profiles check`. Sem um arquivo, `profiles check` confere o `devices.json` da pasta de dados junto com o `game-profiles.json`; com um `devices.json`, confere esse arquivo. Ele termina com código de saída 2 quando um modelo é ignorado. Alguns achados são só avisos, e o modelo é usado: uma chave que o cliente não conhece, a falta do `gpu_identity`, ou um fabricante de chip (`ro.soc.manufacturer`) que não vem com aquela família de placa de vídeo. Tire todos os valores de um mesmo celular real: os jogos comparam uns com os outros.
 
 ## Descobrir o nome do pacote de um jogo
 

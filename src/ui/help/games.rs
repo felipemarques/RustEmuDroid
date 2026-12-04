@@ -395,9 +395,18 @@ fn kinds(ui: &mut egui::Ui, l: Locale) {
         "Other games look at the whole phone: model, brand and chip. A **device model** makes Android present itself to every app as a known high-end phone, with that phone's graphics card name. Choose it in gear → **Device** → **Device model** (for every game) or with `device` in a game's profile. Android only reads the model when it starts, so the emulator asks before restarting. It works with the Android images the emulator knows.",
         "Otros juegos miran el móvil entero: modelo, marca y chip. Un **modelo de dispositivo** hace que Android se presente a todas las aplicaciones como un móvil de gama alta conocido, con el nombre de su tarjeta gráfica. Elígelo en engranaje → **Dispositivo** → **Modelo del dispositivo** (para todos los juegos) o con `device` en el perfil de un juego. Android solo lee el modelo al arrancar, así que el emulador pregunta antes de reiniciar. Funciona con las imágenes de Android que conoce el emulador.",
     ));
-    for device in crate::game_profiles::devices::built_in() {
-        bullet(ui, &format!("`{}`: {}", device.id, device.label(l)));
+    for device in crate::game_profiles::devices::all() {
+        let line = match device.good_for(l) {
+            Some(good_for) => format!("`{}`: {} — {good_for}", device.id, device.title(l)),
+            None => format!("`{}`: {}", device.id, device.title(l)),
+        };
+        bullet(ui, &line);
     }
+    prose(ui, l.pick(
+        "Para usuários avançados: um `devices.json` na pasta de dados, ao lado do `game-profiles.json`, acrescenta modelos próprios no mesmo formato. Cada valor é conferido antes de ir para o Android; um modelo com erro é ignorado, com o motivo nos detalhes do início.",
+        "For advanced users: a `devices.json` in the data folder, next to `game-profiles.json`, adds models of your own in the same format. Every value is checked before it reaches Android; a model with a mistake is skipped, with the reason in the boot details.",
+        "Para usuarios avanzados: un `devices.json` en la carpeta de datos, junto a `game-profiles.json`, añade modelos propios con el mismo formato. Cada valor se comprueba antes de llegar a Android; un modelo con un error se descarta, con el motivo en los detalles del arranque.",
+    ));
     subtitle(ui, l.pick(
         "Memória Vulkan compartilhada e opções de início (`shared_vulkan_memory`, `launch_extras`)",
         "Shared Vulkan memory and launch options (`shared_vulkan_memory`, `launch_extras`)",
