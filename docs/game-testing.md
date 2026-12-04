@@ -677,6 +677,36 @@ The developer's Android release includes a standalone ARM64 APK for an offline U
 
 On 2026-12-03, RustEmuDroid 1.6.0 on Windows ran the game on Android 17 Google Play x86-64 with the *High-end phone A* device model and reached its levels and its hub. In a level, a touch stick at the lower left moves the hero. A directional control mapped over it moved the hero while W, A, S or D was down. In the guest's touch device, the time from the finger's touch-down to its lift matched the time from key-down to key-up on the host within a millisecond, in single keys, two keys held together and 30 ms taps. After each release, the picture stopped changing within about 0.6 s, which includes the camera settling. The hub is a fixed overhead map with no stick: a touch sends the hero walking to the touched spot. With the same control there, the hero walked toward the control's place and went on for about 2.5 s after the key came up, until it arrived. The game also reads W, A, S and D itself. With no movement mapping, the hero walked in a level and in the hub only while the key was down.
 
+### Opening video colours
+
+On 2026-12-03, RustEmuDroid 1.8.2 on Windows (GeForce RTX 4070 Ti SUPER, Android 17 Google Play x86-64, *High-end phone A*) showed the game's opening video (`cs0_opening.mp4`, H.264 1920 × 1080, BT.709 limited range) in dark green and red, after **Begin**. The game's media player passes each decoded frame to Vulkan as a YUV hardware buffer (`YCbCr_420_888`; the guest Vulkan driver logs `Unhandled AHB format:35` for every frame). Fitted against the same frame decoded on the host, the picture equals a BT.709 limited-range conversion of a sample whose luma and blue-difference channels are 0 and whose red-difference channel holds the video's luma (mean error 2.2 of 255): the image reaches the game without its colour planes. The integrated Radeon 780M showed the same frame as bright green with correct luma (zero colour difference). The result was the same with Android's own guest drivers (`RUSTEMUDROID_GUEST_DRIVERS=0`), with the software decoder (`c2.android.avc.decoder`, engine feature `HardwareDecoder` off) and with the hardware decoder (`c2.goldfish.h264.decoder`). Chrome played the same file through the hardware decoder with correct colours.
+
+The engine's console variable `Android.EnableMediaPlayerBRIR=0` makes the player copy each frame as RGB through memory instead. With it in the game's launch command line, the video had correct colours and the game reached its first level afterwards. Android presentations during 10 s of the video, measured from 1 s after **Begin**:
+
+| Media player path | Colours | Presentations/s | P99 interval (ms) |
+|---|---|---:|---:|
+| Hardware buffer (game default) | Green and red | 38.35, 35.24, 39.96 | 69.4, 69.7, 63.8 |
+| RGB copy (`Android.EnableMediaPlayerBRIR=0`) | Correct | 13.5, 14.07, 16.74, 14.97, 15.6, 16.17 | 119.9, 134.4, 99.1, 126.2, 116.2, 101.7 |
+
+During the RGB copy the game's render thread used 69% of one core and Android 215% system time of 400%. The built-in game profile adds the variable; opened from Home, the client restarted the game with it and the video kept correct colours (16.17 presentations/s).
+
+### Frame pacing in the first level
+
+Same PC and profile (4 vCPUs, 8 GB, Ryzen 9 8945HS with 8 cores, stock engine 37.3.10), game opened from Home with its profile, opening video skipped, then 20 s standing and 25 s walking with the touch stick in the first level. Android presentations of the game's layer, the engine process's host CPU and the GeForce's use (`nvidia-smi`):
+
+| Run (one change each) | Standing presentations/s | Walking presentations/s | P50 / P95 / P99 interval, walking (ms) | Intervals over 50 ms, standing + walking | Engine CPU (% of one core) | GPU use |
+|---|---:|---:|---|---:|---:|---:|
+| Profile as shipped, fresh Android | 45.04 | 44.07 | 17.6 / 34.8 / 37.3 | 9 + 7 | 334–348 | 35–39% |
+| The same, game opened a second time | 44.16 | 42.90 | 17.9 / 35.1 / 49.9 | 13 + 11 | 333–347 | 36–37% |
+| 6 vCPUs instead of 4 | 46.56 | 47.11 | 17.3 / 34.8 / 37.1 | 7 + 4 | 386–409 | 34–38% |
+| Scalability groups at 0 (`sg.Shadow/Effects/PostProcess/ViewDistance/FoliageQuality=0`) | 47.60 | 47.34 | 17.1 / 34.6 / 49.5 | 7 + 9 | 347–358 | 35–37% |
+| `r.ScreenPercentage=50` (the profile's default is 80) | 45.87 | 44.17 | 17.5 / 34.9 / 47.7 | 9 + 7 | 343–352 | 34–35% |
+| `t.MaxFPS=30` | 44.86 | 44.34 | 17.6 / 35.3 / 49.3 | 7 + 10 | 341–347 | 36–37% |
+
+The game holds about 45 frames per second on a 60 Hz display, so its frames alternate between one and two refresh intervals (p50 17 ms, p95 35 ms): about two thirds of the intervals last one refresh and one third two. That alternation is the steady unevenness; the GPU stays near a third busy, the card used 3.3–3.5 GB, and halving the render resolution changed nothing. Inside Android the game's render thread used 70–92% of one vCPU, its RHI and game threads 35–50% each, and Android as a whole ran 92–115% user and 177–196% system time of 400%. The game's code is ARM64 only and runs through Android's ARM translation on the x86-64 image; its render thread is the limit. `t.MaxFPS=30` did not change the game's rate.
+
+The longer gaps repeat at the same places in every run: 267–367 ms about 13 s after the video (no log line from the game), 150–185 ms while walking at the moment the game logs `FlushAsyncLoading` (a load that waits on the game thread), and around 100 ms when Android's background services ran (a `system_server` collection and `artd` checks of Play services). A second launch of the game did not remove them. The game's Vulkan pipeline cache does not carry over between launches (`FVulkanChunkedPipelineCacheManager: Cache file params have changed`, a 16-byte `VulkanPSOChunks` file); the game's own precompilation (`Vulkan PSO Precaching = 1`) runs at load. Android had 3 GB free and 420 MB in swap with no low-memory kills.
+
 ## War Thunder Mobile
 
 The official War Thunder Mobile 1.27.0.114 APK (build 7444) contains ARM64 native code and requires Vulkan. The three runs used the same Android 17 Google Play x86-64 profile, installed game and downloaded data. The RTX and SwiftShader runs used RustEmuDroid 0.2.3. The Radeon run used 0.2.4. Each hardware run verified the active Vulkan adapter in the emulator log. [War Thunder Mobile system requirements](https://wtmobile.com/en/news/wtm-on-appgallery)
