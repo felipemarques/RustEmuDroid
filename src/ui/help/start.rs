@@ -24,9 +24,9 @@ pub(super) fn steps(l: Locale) -> [(&'static str, &'static str); 6] {
         (
             l.pick("Instale jogos", "Install games", "Instala juegos"),
             l.pick(
-                "Pela loja de aplicativos, dentro do Android, entrando com a sua conta. Ou pelo botão de instalar da biblioteca, que aceita um arquivo APK. Sem conta e sem APK, **Experimentar sem conta** (na tela inicial do emulador ou o presente na barra da direita) instala com um clique um jogo livre, de código aberto.",
-                "From the app store inside Android, signed in with your account. Or with the library's install button, which takes an APK file. With no account and no APK, **Try it without an account** (on the emulator's start screen, or the gift on the right-hand bar) installs a free, open-source game with one click.",
-                "Desde la tienda de aplicaciones dentro de Android, con tu cuenta. O con el botón de instalar de la biblioteca, que acepta un archivo APK. Sin cuenta y sin APK, **Probar sin cuenta** (en la pantalla inicial del emulador o el regalo de la barra derecha) instala con un clic un juego libre, de código abierto.",
+                "Pela loja de aplicativos, dentro do Android, entrando com a sua conta. Ou pelo botão de instalar da biblioteca, que aceita um arquivo APK, ou arrastando arquivos `.apk` para a janela. Sem conta e sem APK, **Experimentar sem conta** (na tela inicial do emulador ou o presente na barra da direita) instala com um clique um jogo livre, de código aberto.",
+                "From the app store inside Android, signed in with your account. Or with the library's install button, which takes an APK file, or by dragging `.apk` files onto the window. With no account and no APK, **Try it without an account** (on the emulator's start screen, or the gift on the right-hand bar) installs a free, open-source game with one click.",
+                "Desde la tienda de aplicaciones dentro de Android, con tu cuenta. O con el botón de instalar de la biblioteca, que acepta un archivo APK, o arrastrando archivos `.apk` a la ventana. Sin cuenta y sin APK, **Probar sin cuenta** (en la pantalla inicial del emulador o el regalo de la barra derecha) instala con un clic un juego libre, de código abierto.",
             ),
         ),
         (

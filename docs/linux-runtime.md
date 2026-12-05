@@ -19,6 +19,8 @@ The test game, a multiplayer party action game (x86-64 build), displayed its mai
 
 ![The test game on the Linux Android guest after opening Play, showing the single player, teams and free-for-all choices.](linux-bombsquad.webp)
 
+`.apk` files dragged from the file manager onto the client's window are installed in that window's Android in an X11 session, where the window receives dropped files through the X drag-and-drop protocol. In a Wayland session the window library the client uses does not hand dropped files to the window yet, so a drop does nothing there; install with the **Install APK** button, which opens the desktop's file picker.
+
 <a id="select-the-radeon-780m-for-opengl-es-in-wslg"></a>
 
 ## Select the integrated GPU for OpenGL ES in WSLg
