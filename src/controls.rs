@@ -638,6 +638,12 @@ impl Controls {
         (self.guest.adb.clone(), self.guest.serial.clone())
     }
 
+    /// The virtual device of this window's Android, to check that its serial
+    /// still belongs to this session.
+    pub(crate) fn avd(&self) -> &std::path::Path {
+        &self.guest.avd
+    }
+
     pub(crate) fn take_rotation(&mut self) -> bool {
         std::mem::take(&mut self.rotated)
     }
@@ -903,7 +909,7 @@ fn apk_abis(apk: &std::path::Path) -> Option<std::collections::BTreeSet<String>>
 
 /// When Android refused an APK for its ABIs and the APK has 32-bit native
 /// code only: those ABIs.
-fn thirty_two_bit_abis(apk: &std::path::Path, reply: &str) -> Option<Vec<String>> {
+pub(crate) fn thirty_two_bit_abis(apk: &std::path::Path, reply: &str) -> Option<Vec<String>> {
     if !reply.contains("INSTALL_FAILED_NO_MATCHING_ABIS") {
         return None;
     }
@@ -920,7 +926,7 @@ fn thirty_two_bit_abis(apk: &std::path::Path, reply: &str) -> Option<Vec<String>
 }
 
 /// Whether Android runs 32-bit apps, from `ro.product.cpu.abilist32`.
-fn runs_32_bit_apps(abilist32: &str) -> bool {
+pub(crate) fn runs_32_bit_apps(abilist32: &str) -> bool {
     abilist32.split(',').any(|abi| !abi.trim().is_empty())
 }
 

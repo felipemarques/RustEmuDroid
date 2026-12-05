@@ -1,3 +1,5 @@
+mod apk_drop;
+mod apk_install;
 pub(crate) mod brand;
 mod capture_panel;
 mod chrome;
@@ -298,6 +300,8 @@ struct Launcher {
     updates: Option<updates::Updates>,
     /// Try RustEmuDroid: free games installed with one click.
     try_it: try_it::TryIt,
+    /// APK files dropped on the window, installed in its Android.
+    apk_drop: apk_drop::ApkDrop,
 }
 
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -389,6 +393,7 @@ impl Launcher {
             instance_settings: None,
             updates: None,
             try_it: Default::default(),
+            apk_drop: Default::default(),
         }
     }
 
@@ -940,6 +945,7 @@ impl eframe::App for Launcher {
         if self.try_it.open {
             self.show_try_it(ctx);
         }
+        self.apk_drop_frame(ctx);
         self.show_runtime_setup(ctx);
         self.show_prefs_problem(ctx);
         self.update_frame(ctx);

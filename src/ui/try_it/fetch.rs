@@ -3,13 +3,11 @@
 //! while it arrives, wait for Android, install it and open it.
 
 use super::catalog::{self, Decision, GuestFacts, InstallReply, Item};
+use crate::ui::apk_install::{self, adb, open};
 use crate::ui::i18n::Locale;
 use sha2::{Digest, Sha256};
 use std::{
-    ffi::OsStr,
     io::{Read, Write},
-    path::PathBuf,
-    process::Command,
     sync::{
         Arc, Mutex,
         atomic::{AtomicBool, AtomicU64, Ordering},
@@ -18,11 +16,7 @@ use std::{
 };
 
 /// The Android of this window, given by the window once Android is ready.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) struct Link {
-    pub adb: PathBuf,
-    pub serial: String,
-}
+pub(super) use apk_install::Link;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(super) enum Stage {
@@ -206,72 +200,12 @@ pub(super) fn download(
         .to_owned())
 }
 
-fn adb(link: &Link, args: impl IntoIterator<Item = impl AsRef<OsStr>>) -> Result<String, String> {
-    let mut command = Command::new(&link.adb);
-    #[cfg(windows)]
-    {
-        use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000); // CREATE_NO_WINDOW for the adb client.
-    }
-    let out = command
-        .args(["-s", &link.serial])
-        .args(args)
-        .stdin(std::process::Stdio::null())
-        .output()
-        .map_err(|error| error.to_string())?;
-    let text = format!(
-        "{}\n{}",
-        String::from_utf8_lossy(&out.stdout).trim(),
-        String::from_utf8_lossy(&out.stderr).trim()
-    );
-    if out.status.success() {
-        Ok(text.trim().to_owned())
-    } else {
-        Err(text.trim().to_owned())
-    }
-}
-
 fn facts(link: &Link, package: &str) -> Result<GuestFacts, String> {
     let abis = catalog::parse_abis(&adb(link, ["shell", "getprop", "ro.product.cpu.abilist"])?);
     let installed = adb(link, ["shell", "dumpsys", "package", package])
         .ok()
         .and_then(|reply| catalog::installed_version(&reply, package));
     Ok(GuestFacts { abis, installed })
-}
-
-fn open(link: &Link, package: &str, l: Locale) -> Result<(), String> {
-    let reply = adb(
-        link,
-        [
-            "shell",
-            "cmd",
-            "package",
-            "resolve-activity",
-            "--brief",
-            "--user",
-            "current",
-            "-a",
-            "android.intent.action.MAIN",
-            "-c",
-            "android.intent.category.LAUNCHER",
-            package,
-        ],
-    )?;
-    let activity = reply
-        .lines()
-        .rev()
-        .map(str::trim)
-        .find(|line| line.starts_with(package) && line.contains('/'))
-        .ok_or_else(|| format!("{} {reply}", text::open_failed(l)))?
-        .to_owned();
-    let out = adb(
-        link,
-        ["shell", "am", "start", "--user", "current", "-n", &activity],
-    )?;
-    if out.contains("Error") {
-        return Err(format!("{} {out}", text::open_failed(l)));
-    }
-    Ok(())
 }
 
 /// Waits for the window to hand over Android. `None` when canceled.
@@ -321,14 +255,23 @@ pub(super) fn run(item: &Item, shared: &Arc<Shared>, l: Locale) -> Result<Finish
         return Err(canceled());
     }
     shared.set(Stage::Installing);
-    let path = apk.path().as_os_str().to_owned();
-    let reply =
-        adb(&link, [OsStr::new("install"), OsStr::new("-r"), &path]).unwrap_or_else(|error| error);
+    let reply = apk_install::install(&link, apk.path());
     match catalog::install_reply(&reply) {
         InstallReply::Installed => {}
-        InstallReply::OtherCopy => return Err(text::other_copy(l).to_owned()),
-        InstallReply::NoSpace => return Err(text::no_space(l).to_owned()),
-        InstallReply::Refused(reply) => return Err(format!("{} {reply}", text::install_failed(l))),
+        InstallReply::OtherCopy | InstallReply::Downgrade => {
+            return Err(text::other_copy(l).to_owned());
+        }
+        InstallReply::NoSpace => return Err(apk_install::text::no_space(l).to_owned()),
+        InstallReply::NoMatchingAbis | InstallReply::OlderSdk | InstallReply::Invalid => {
+            return Err(format!(
+                "{} {}",
+                apk_install::text::install_failed(l),
+                reply.trim()
+            ));
+        }
+        InstallReply::Refused(reply) => {
+            return Err(format!("{} {reply}", apk_install::text::install_failed(l)));
+        }
     }
     drop(apk);
     shared.set(Stage::Opening);
@@ -393,35 +336,11 @@ pub(super) mod text {
         )
     }
 
-    pub(in crate::ui::try_it) fn install_failed(l: Locale) -> &'static str {
-        l.pick(
-            "O Android recusou a instalação.",
-            "Android refused the installation.",
-            "Android ha rechazado la instalación.",
-        )
-    }
-
     pub(in crate::ui::try_it) fn other_copy(l: Locale) -> &'static str {
         l.pick(
             "Outra cópia deste app, assinada por outra fonte, já está instalada. Abra-a pela biblioteca ou desinstale-a antes.",
             "Another copy of this app, signed by another source, is already installed. Open it from the library or uninstall it first.",
             "Ya hay otra copia de esta aplicación, firmada por otra fuente. Ábrela desde la biblioteca o desinstálala antes.",
-        )
-    }
-
-    pub(in crate::ui::try_it) fn no_space(l: Locale) -> &'static str {
-        l.pick(
-            "Falta espaço no Android para instalar.",
-            "Android is out of space for the installation.",
-            "Android no tiene espacio para la instalación.",
-        )
-    }
-
-    pub(in crate::ui::try_it) fn open_failed(l: Locale) -> &'static str {
-        l.pick(
-            "Instalado, mas o Android não o abriu.",
-            "Installed, but Android did not open it.",
-            "Instalado, pero Android no lo ha abierto.",
         )
     }
 

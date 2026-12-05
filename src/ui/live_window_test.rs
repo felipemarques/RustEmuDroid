@@ -836,3 +836,309 @@ fn capture_mascot_in_every_accent() {
     )
     .unwrap();
 }
+
+/// Where a file dropped on the middle of the Android picture goes: the
+/// window the system finds under that point (visible, enabled, not
+/// transparent to the pointer, as for a drag), then up its parents to the
+/// first one with a registered drop target, as OLE looks for it. Returns
+/// whether that is `window`, and the chain with class names and processes.
+fn drop_target_under_panel(window: windows_sys::Win32::Foundation::HWND) -> (bool, Vec<String>) {
+    use windows_sys::Win32::{
+        Foundation::{POINT, RECT},
+        Graphics::Gdi::{ClientToScreen, ScreenToClient},
+        UI::WindowsAndMessaging::{
+            CWP_SKIPDISABLED, CWP_SKIPINVISIBLE, CWP_SKIPTRANSPARENT, ChildWindowFromPointEx,
+            GetClassNameW, GetClientRect, GetParent, GetPropW, GetWindowThreadProcessId,
+            WindowFromPoint,
+        },
+    };
+    let describe = |hwnd| {
+        let mut class = [0_u16; 128];
+        let mut pid = 0;
+        // SAFETY: plain queries of a window handle with buffers of the given size.
+        let length = unsafe {
+            GetWindowThreadProcessId(hwnd, &mut pid);
+            GetClassNameW(hwnd, class.as_mut_ptr(), 128)
+        };
+        let own = if pid == std::process::id() {
+            "this process"
+        } else {
+            "other process"
+        };
+        format!(
+            "{hwnd:?} {} ({own})",
+            String::from_utf16_lossy(&class[..length.max(0) as usize])
+        )
+    };
+    let prop: Vec<u16> = "OleDropTargetInterface\0".encode_utf16().collect();
+    let mut chain = Vec::new();
+    // SAFETY: Win32 window queries on live handles; the point is a plain struct.
+    unsafe {
+        let mut rect: RECT = std::mem::zeroed();
+        GetClientRect(window, &mut rect);
+        // The middle of the panel: left of the 46-point tool rail, under the title bar.
+        let mut screen = POINT {
+            x: (rect.right - 46) / 2,
+            y: (rect.bottom + 42) / 2,
+        };
+        ClientToScreen(window, &mut screen);
+        chain.push(format!("point {} {}", screen.x, screen.y));
+        let topmost = WindowFromPoint(screen);
+        chain.push(format!("topmost on the desktop: {}", describe(topmost)));
+        let mut deepest = window;
+        loop {
+            let mut local = screen;
+            ScreenToClient(deepest, &mut local);
+            let child = ChildWindowFromPointEx(
+                deepest,
+                local,
+                CWP_SKIPINVISIBLE | CWP_SKIPDISABLED | CWP_SKIPTRANSPARENT,
+            );
+            if child.is_null() || child == deepest {
+                break;
+            }
+            deepest = child;
+        }
+        let mut current = deepest;
+        while !current.is_null() {
+            let registered = !GetPropW(current, prop.as_ptr()).is_null();
+            chain.push(format!(
+                "{}{}",
+                describe(current),
+                if registered { " [drop target]" } else { "" }
+            ));
+            if registered {
+                return (current == window, chain);
+            }
+            current = GetParent(current);
+        }
+    }
+    (false, chain)
+}
+
+#[test]
+#[ignore = "boots the selected idle profile, drops APK files on its window and installs them"]
+fn dropped_apks_install_in_this_windows_android() {
+    use super::apk_drop::State;
+    struct DropTest {
+        app: Launcher,
+        apks: Vec<PathBuf>,
+        dir: PathBuf,
+        step: usize,
+        dropped: bool,
+        hovering: bool,
+        pending: bool,
+        next: Instant,
+        deadline: Instant,
+        package: Option<String>,
+        report: Vec<String>,
+        finished: Rc<Cell<bool>>,
+    }
+    impl DropTest {
+        fn note(&mut self, line: String) {
+            println!("apk-drop: {line}");
+            self.report.push(line);
+        }
+        fn capture(&mut self, ctx: &egui::Context, name: &'static str) {
+            self.pending = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::new(name)));
+        }
+    }
+    impl App for DropTest {
+        fn raw_input_hook(&mut self, _: &egui::Context, raw: &mut egui::RawInput) {
+            // Dropped while Android starts: the files wait for it.
+            if !self.dropped && self.app.task.is_some() && !self.app.home_ready {
+                for apk in &self.apks {
+                    raw.dropped_files.push(egui::DroppedFile {
+                        path: Some(apk.clone()),
+                        ..Default::default()
+                    });
+                }
+                self.dropped = true;
+                println!(
+                    "apk-drop: dropped {} files while Android starts",
+                    self.apks.len()
+                );
+            }
+            if self.hovering {
+                raw.hovered_files.push(egui::HoveredFile {
+                    path: Some(self.apks[0].clone()),
+                    ..Default::default()
+                });
+            }
+            for event in &raw.events {
+                if let egui::Event::Screenshot {
+                    user_data, image, ..
+                } = event
+                    && let Some(name) = user_data
+                        .data
+                        .as_ref()
+                        .and_then(|v| v.downcast_ref::<&str>())
+                {
+                    WindowTest::save(&self.dir, name, image);
+                    self.pending = false;
+                    self.hovering = false;
+                    self.step += 1;
+                    self.next = Instant::now() + Duration::from_millis(500);
+                }
+            }
+        }
+
+        fn update(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+            self.app.update(ctx, frame);
+            assert!(!self.app.failed, "{}", self.app.status);
+            assert!(
+                Instant::now() < self.deadline,
+                "timed out at step {}",
+                self.step
+            );
+            ctx.request_repaint_after(Duration::from_millis(30));
+            if self.pending || Instant::now() < self.next {
+                return;
+            }
+            match self.step {
+                0 if self.dropped && self.app.home_ready && !self.app.apk_drop.busy() => {
+                    let entries = self.app.apk_drop.entries.clone();
+                    for entry in &entries {
+                        self.note(format!("{}: {:?}", entry.name, entry.state));
+                    }
+                    self.package = entries.iter().find_map(|entry| match &entry.state {
+                        State::Installed { package } => package.clone(),
+                        _ => None,
+                    });
+                    self.step = 1;
+                }
+                1 => self.capture(ctx, "apk-drop-notice"),
+                2 => {
+                    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+                    let handle = frame.window_handle().unwrap();
+                    let RawWindowHandle::Win32(handle) = handle.as_raw() else {
+                        unreachable!()
+                    };
+                    let through = self
+                        .app
+                        .display
+                        .as_ref()
+                        .is_some_and(crate::display::Display::frames_bypassed);
+                    self.note(format!("engine picture held in the window: {through}"));
+                    let (ours, chain) = drop_target_under_panel(handle.hwnd.get() as _);
+                    for line in chain {
+                        self.note(format!("drop chain: {line}"));
+                    }
+                    self.note(format!("drop on the picture reaches this window: {ours}"));
+                    assert!(ours, "the drop target under the picture is not this window");
+                    self.hovering = true;
+                    self.step = 3;
+                    self.next = Instant::now() + Duration::from_millis(400);
+                }
+                3 => self.capture(ctx, "apk-drop-layer"),
+                4 => {
+                    let index = self.app.apk_drop.entries.iter().position(|entry| {
+                        matches!(entry.state, State::Installed { package: Some(_) })
+                    });
+                    let index = index.expect("one APK installed with its package");
+                    self.app.open_dropped(index, ctx);
+                    self.step = 5;
+                }
+                5 if !self.app.apk_drop.busy() => {
+                    let entries = self.app.apk_drop.entries.clone();
+                    for entry in &entries {
+                        self.note(format!("after Open, {}: {:?}", entry.name, entry.state));
+                    }
+                    self.step = 6;
+                    self.next = Instant::now() + Duration::from_secs(4);
+                }
+                6 => {
+                    let package = self.package.clone().unwrap();
+                    let top = self
+                        .app
+                        .controls
+                        .as_ref()
+                        .unwrap()
+                        .guest_output(&["shell", "dumpsys", "activity", "top-resumed"])
+                        .unwrap_or_default();
+                    let front = top.contains(&format!("packageName={package}"))
+                        || top.contains(&format!("{package}/"));
+                    self.note(format!("{package} in front after Open: {front}"));
+                    assert!(front, "{top}");
+                    self.capture(ctx, "apk-drop-opened");
+                }
+                7 => {
+                    let packages: Vec<String> = self
+                        .app
+                        .apk_drop
+                        .entries
+                        .iter()
+                        .filter_map(|entry| match &entry.state {
+                            State::Installed { package } => package.clone(),
+                            _ => None,
+                        })
+                        .chain(self.package.clone())
+                        .collect();
+                    let controls = self.app.controls.as_ref().unwrap();
+                    for package in packages {
+                        let reply = controls.guest_output(&["uninstall", &package]);
+                        println!("apk-drop: uninstall {package}: {reply:?}");
+                    }
+                    std::fs::write(self.dir.join("report.txt"), self.report.join("\n")).unwrap();
+                    self.app.stop.store(true, Ordering::Release);
+                    self.step = 8;
+                }
+                8 if self.app.task.is_none() => {
+                    self.finished.set(true);
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                    self.step = 9;
+                }
+                _ => {}
+            }
+        }
+    }
+    let state =
+        PathBuf::from(std::env::var_os("RUSTEMUDROID_TEST_STATE").expect("select an idle profile"));
+    let apks: Vec<PathBuf> = std::env::var("RUSTEMUDROID_TEST_APKS")
+        .expect("list the APK files to drop, separated by ';'")
+        .split(';')
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .collect();
+    let dir = PathBuf::from(
+        std::env::var_os("RUSTEMUDROID_TEST_CAPTURES").expect("choose a capture directory"),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let prefs = state.join("launcher.json");
+    let mut config = LaunchConfig::load(None, state, None, &prefs);
+    if let Ok(tag) = std::env::var("RUSTEMUDROID_TEST_LOCALE") {
+        config.locale = serde_json::from_value(serde_json::Value::String(tag))
+            .expect("expected pt-br, en-us or es-es");
+    }
+    let done = Rc::new(Cell::new(false));
+    let finished = done.clone();
+    let (mut options, brand) = branded_window().unwrap();
+    options.event_loop_builder = Some(Box::new(|builder| {
+        builder.with_any_thread(true);
+    }));
+    eframe::run_native(
+        "RustEmuDroid · drop test",
+        options,
+        Box::new(move |cc| {
+            let texture = install_window(cc, brand);
+            let now = Instant::now();
+            Ok(Box::new(DropTest {
+                app: Launcher::new(texture, config, prefs, true),
+                apks,
+                dir,
+                step: 0,
+                dropped: false,
+                hovering: false,
+                pending: false,
+                next: now,
+                deadline: now + Duration::from_secs(480),
+                package: None,
+                report: Vec::new(),
+                finished,
+            }))
+        }),
+    )
+    .unwrap();
+    assert!(done.get(), "the window closed before Android had stopped");
+}

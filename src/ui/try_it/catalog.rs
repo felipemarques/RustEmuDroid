@@ -385,30 +385,8 @@ pub(super) fn installed_version(reply: &str, package: &str) -> Option<u64> {
     })
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum InstallReply {
-    Installed,
-    /// Another copy of the app, signed by someone else, is installed.
-    OtherCopy,
-    /// Android has no room for it.
-    NoSpace,
-    Refused(String),
-}
-
-/// Reads the answer of `adb install`.
-pub(super) fn install_reply(reply: &str) -> InstallReply {
-    if reply.lines().any(|line| line.trim() == "Success") {
-        InstallReply::Installed
-    } else if reply.contains("INSTALL_FAILED_UPDATE_INCOMPATIBLE")
-        || reply.contains("INSTALL_FAILED_VERSION_DOWNGRADE")
-    {
-        InstallReply::OtherCopy
-    } else if reply.contains("INSTALL_FAILED_INSUFFICIENT_STORAGE") {
-        InstallReply::NoSpace
-    } else {
-        InstallReply::Refused(reply.trim().to_owned())
-    }
-}
+/// Android's answer to `adb install`, shared with APKs dropped on the window.
+pub(super) use crate::ui::apk_install::{InstallReply, install_reply};
 
 /// `size` bytes as the dialog shows them: megabytes, with the language's
 /// decimal mark under 10 MB.
